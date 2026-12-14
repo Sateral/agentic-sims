@@ -4,8 +4,8 @@ import { redirect } from "next/navigation";
 import { youtubeAuthUrl } from "@reels/platforms";
 
 /** Starts the Google consent flow. A one-time state cookie guards the callback against forged requests. */
-export async function GET() {
+export async function GET(req: Request) {
   const state = randomUUID();
   (await cookies()).set("yt_oauth_state", state, { httpOnly: true, sameSite: "lax", maxAge: 600, path: "/" });
-  redirect(youtubeAuthUrl(state));
+  redirect(youtubeAuthUrl(state, new URL(req.url).origin));
 }

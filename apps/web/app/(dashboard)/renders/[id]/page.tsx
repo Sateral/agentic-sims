@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Separator } from "@/components/ui/separator";
 import { getRender } from "@/lib/data";
 import { ago, bytes, platformName, seconds } from "@/lib/format";
+import { videoOnThisMachine } from "@/lib/video";
 import { retry } from "../actions";
 
 const value = (v: unknown) => (typeof v === "number" && !Number.isInteger(v) ? v.toFixed(2) : String(v));
@@ -53,7 +54,7 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_1fr]">
         <Card className="aspect-[9/16] overflow-hidden bg-black p-0">
-          {r.status === "done" ? (
+          {videoOnThisMachine(r) ? (
             <video src={`/api/renders/${r.id}/video`} controls playsInline className="size-full" />
           ) : (
             <div className="flex size-full flex-col items-center justify-center gap-4 p-8 text-center text-sm text-muted-foreground">
@@ -63,6 +64,12 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
                   <span className="tabular-nums">
                     {r.framesDone} / {r.framesTotal ?? "?"} frames ({Math.round(r.progress * 100)}%)
                   </span>
+                </>
+              )}
+              {r.status === "done" && (
+                <>
+                  <span className="font-medium text-foreground">The video is on the worker PC</span>
+                  <span>Open the dashboard on that machine to play it.{posts.some((p) => p.url) ? " Or watch the published post below." : ""}</span>
                 </>
               )}
               {r.status === "queued" && "Waiting for the worker. Is npm run worker running?"}

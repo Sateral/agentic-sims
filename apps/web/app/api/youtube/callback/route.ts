@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   else if (!expected || params.get("state") !== expected) message = "The sign-in link expired. Try connecting again.";
   else {
     try {
-      const { channel } = await connectYouTube(params.get("code") ?? "");
+      const { channel } = await connectYouTube(params.get("code") ?? "", new URL(req.url).origin);
       message = `Connected ${channel}`;
     } catch (err) {
       message = err instanceof Error ? err.message : "Could not connect YouTube";

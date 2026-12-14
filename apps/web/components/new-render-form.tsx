@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { ChevronDown, Loader2, Play } from "lucide-react";
 import type { Simulation } from "@reels/db";
-import { createRender, type FormState } from "@/app/renders/actions";
+import { createRender, type FormState } from "@/app/(dashboard)/renders/actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";

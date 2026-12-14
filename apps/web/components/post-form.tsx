@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { Loader2 } from "lucide-react";
 import { YouTubeIcon } from "./youtube-icon";
-import { postToYouTube, type FormState } from "@/app/renders/actions";
+import { postToYouTube, type FormState } from "@/app/(dashboard)/renders/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
