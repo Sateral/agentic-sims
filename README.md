@@ -89,6 +89,14 @@ Then open **Settings → Connect YouTube** and pick your channel. A finished ren
 form; the worker does the upload and the post's link appears on the render page. Until Google audits the API
 project, every upload is forced to private, whatever privacy you pick.
 
+## Analytics
+
+The worker measures every published post on a schedule: hourly for its first 2 days, every 6 hours until
+day 7, then daily until day 30. Views, likes and comments are live; shares and the share of each video
+watched come from YouTube Analytics, which lags by a day or two. **Analytics** in the dashboard charts them
+and filters by publish date, simulation, platform and whether a clip was on top; **Refresh now** measures
+everything at once.
+
 ## Adding a simulation
 
 Create `simulations/<your-id>/index.ts` that default-exports `defineSimulation({...})`. It appears in the
