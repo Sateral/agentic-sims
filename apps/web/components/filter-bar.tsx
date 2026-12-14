@@ -2,44 +2,65 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTransition } from "react";
+import { CalendarDays } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-interface Filter {
-  name: string;
-  label: string;
+interface Option {
   value: string;
-  options: { value: string; label: string }[];
+  label: string;
 }
 
-/** One row of selects above the charts; each change updates the URL, which re-renders the page. */
-export function FilterBar({ filters }: { filters: Filter[] }) {
+/** Changing a filter rewrites the URL; the server page re-renders with the new slice. */
+function useParam() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const [pending, start] = useTransition();
-
-  function set(name: string, value: string) {
+  const set = (name: string, value: string, fallback = "") => {
     const next = new URLSearchParams(params);
-    if (value) next.set(name, value);
+    if (value && value !== fallback) next.set(name, value);
     else next.delete(name);
     start(() => router.replace(`${pathname}?${next}`, { scroll: false }));
-  }
+  };
+  return { set, pending };
+}
 
+const ALL = "_all";
+
+/** One row of selects above the charts. An empty value means "all". */
+export function FilterBar({ filters }: { filters: { name: string; label: string; value: string; options: Option[]; icon?: "calendar" }[] }) {
+  const { set, pending } = useParam();
   return (
-    <div className="flex flex-wrap items-end gap-3" data-pending={pending || undefined}>
+    <div className="flex flex-wrap items-center gap-2 transition-opacity data-[pending]:opacity-60" data-pending={pending || undefined}>
       {filters.map((f) => (
-        <label key={f.name} className="space-y-1 text-xs text-muted">
-          <span>{f.label}</span>
-          <select
-            value={f.value}
-            onChange={(e) => set(f.name, e.target.value)}
-            className="block rounded-md border border-line bg-panel px-3 py-2 text-sm text-zinc-100 outline-none focus:border-accent"
-          >
+        <Select key={f.name} value={f.value || ALL} onValueChange={(v) => set(f.name, v === ALL ? "" : v)}>
+          <SelectTrigger size="sm" aria-label={f.label} className="min-w-36 bg-card">
+            {f.icon === "calendar" && <CalendarDays />}
+            <span className="text-muted-foreground">{f.label}:</span>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
             {f.options.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
+              <SelectItem key={o.value || ALL} value={o.value || ALL}>{o.label}</SelectItem>
             ))}
-          </select>
-        </label>
+          </SelectContent>
+        </Select>
       ))}
     </div>
+  );
+}
+
+/** Segmented switch (Weekly / Monthly style) bound to one URL parameter. */
+export function SegmentedParam({ name, value, fallback, options }: { name: string; value: string; fallback: string; options: Option[] }) {
+  const { set } = useParam();
+  return (
+    <Tabs value={value} onValueChange={(v) => set(name, v, fallback)}>
+      <TabsList className="h-8">
+        {options.map((o) => (
+          <TabsTrigger key={o.value} value={o.value} className="px-2.5 text-xs">{o.label}</TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
   );
 }

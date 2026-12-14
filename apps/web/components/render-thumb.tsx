@@ -1,0 +1,16 @@
+import { Clapperboard } from "lucide-react";
+import type { Render } from "@reels/db";
+import { cn } from "@/lib/utils";
+
+/** A 9:16 frame from the finished video (the browser fetches just enough of the file to show it). */
+export function RenderThumb({ render, className }: { render: Pick<Render, "id" | "status">; className?: string }) {
+  return (
+    <div className={cn("relative aspect-[9/16] w-9 shrink-0 overflow-hidden rounded-md border bg-muted", className)}>
+      {render.status === "done" ? (
+        <video src={`/api/renders/${render.id}/video#t=2`} preload="metadata" muted playsInline className="size-full object-cover" />
+      ) : (
+        <Clapperboard className="absolute inset-0 m-auto size-3.5 text-muted-foreground" />
+      )}
+    </div>
+  );
+}
