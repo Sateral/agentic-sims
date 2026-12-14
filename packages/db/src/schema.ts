@@ -84,6 +84,17 @@ export const posts = reels.table(
   (t) => [unique().on(t.renderId, t.platform)],
 );
 
+/** A connected platform account (one per platform for now: your own channel). */
+export const accounts = reels.table("accounts", {
+  platform: platform().primaryKey(),
+  /** Channel / user id on the platform, and its display name. */
+  externalId: text().notNull(),
+  name: text().notNull(),
+  refreshToken: text().notNull(),
+  scopes: text().notNull(),
+  connectedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});
+
 /** Cumulative counters for a post at one moment; growth is the difference between snapshots. */
 export const metricSnapshots = reels.table(
   "metric_snapshots",
@@ -107,4 +118,5 @@ export const metricSnapshots = reels.table(
 export type Simulation = typeof simulations.$inferSelect;
 export type Render = typeof renders.$inferSelect;
 export type Post = typeof posts.$inferSelect;
+export type Account = typeof accounts.$inferSelect;
 export type MetricSnapshot = typeof metricSnapshots.$inferSelect;

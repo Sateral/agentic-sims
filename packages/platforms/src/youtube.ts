@@ -1,0 +1,93 @@
+import { createReadStream } from "node:fs";
+import { auth, youtube } from "@googleapis/youtube";
+import { eq } from "drizzle-orm";
+import { accounts, db, loadEnv } from "@reels/db";
+
+const SCOPES = [
+  "https://www.googleapis.com/auth/youtube.upload",
+  "https://www.googleapis.com/auth/youtube.readonly",
+  "https://www.googleapis.com/auth/yt-analytics.readonly",
+];
+
+export const YOUTUBE_REDIRECT_PATH = "/api/youtube/callback";
+
+function oauthClient() {
+  loadEnv();
+  const { YOUTUBE_CLIENT_ID: id, YOUTUBE_CLIENT_SECRET: secret } = process.env;
+  if (!id || !secret) throw new Error("Set YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET in .env (see README).");
+  const base = process.env.APP_URL ?? "http://localhost:3000";
+  return new auth.OAuth2(id, secret, `${base}${YOUTUBE_REDIRECT_PATH}`);
+}
+
+export function youtubeConfigured(): boolean {
+  loadEnv();
+  return Boolean(process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET);
+}
+
+/** Google consent page. `prompt: consent` makes Google return a refresh token every time. */
+export function youtubeAuthUrl(state: string): string {
+  return oauthClient().generateAuthUrl({ access_type: "offline", prompt: "consent", scope: SCOPES, state });
+}
+
+/** Exchanges the callback code for tokens and stores the channel as the connected account. */
+export async function connectYouTube(code: string): Promise<{ channel: string }> {
+  const client = oauthClient();
+  const { tokens } = await client.getToken(code);
+  if (!tokens.refresh_token) throw new Error("Google returned no refresh token; try connecting again.");
+  client.setCredentials(tokens);
+  const res = await youtube({ version: "v3", auth: client }).channels.list({ part: ["snippet"], mine: true });
+  const channel = res.data.items?.[0];
+  if (!channel?.id) throw new Error("This Google account has no YouTube channel.");
+  const row = {
+    platform: "youtube" as const,
+    externalId: channel.id,
+    name: channel.snippet?.title ?? channel.id,
+    refreshToken: tokens.refresh_token,
+    scopes: tokens.scope ?? SCOPES.join(" "),
+    connectedAt: new Date(),
+  };
+  await db().insert(accounts).values(row).onConflictDoUpdate({ target: accounts.platform, set: row });
+  return { channel: row.name };
+}
+
+/** An authorized client for the connected channel (access tokens refresh automatically). */
+export async function youtubeClient() {
+  const [account] = await db().select().from(accounts).where(eq(accounts.platform, "youtube"));
+  if (!account) throw new Error("YouTube is not connected. Connect it on the Settings page.");
+  const client = oauthClient();
+  client.setCredentials({ refresh_token: account.refreshToken });
+  return youtube({ version: "v3", auth: client });
+}
+
+export type Privacy = "private" | "unlisted" | "public";
+
+/**
+ * Uploads a vertical video. YouTube files any vertical video up to 3 minutes as a Short;
+ * #Shorts in the title is optional. Videos from an unaudited API project are locked to private.
+ */
+export async function uploadToYouTube(opts: {
+  filePath: string;
+  title: string;
+  description?: string;
+  tags?: string[];
+  privacy: Privacy;
+}): Promise<{ id: string; url: string }> {
+  const yt = await youtubeClient();
+  const res = await yt.videos.insert({
+    part: ["snippet", "status"],
+    notifySubscribers: true,
+    requestBody: {
+      snippet: {
+        title: opts.title.slice(0, 100),
+        description: opts.description ?? "",
+        tags: opts.tags,
+        categoryId: "28", // Science & Technology
+      },
+      status: { privacyStatus: opts.privacy, selfDeclaredMadeForKids: false },
+    },
+    media: { mimeType: "video/mp4", body: createReadStream(opts.filePath) },
+  });
+  const id = res.data.id;
+  if (!id) throw new Error("YouTube accepted the upload but returned no video id");
+  return { id, url: `https://www.youtube.com/shorts/${id}` };
+}

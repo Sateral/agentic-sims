@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db, simulations } from "@reels/db";
 import { revalidatePath } from "next/cache";
-import { enqueueRender, retryRender } from "@reels/worker";
+import { enqueuePost, enqueueRender, retryRender } from "@reels/worker";
 
 export interface FormState {
   error?: string;
@@ -48,4 +48,25 @@ export async function createRender(_prev: FormState, form: FormData): Promise<Fo
 export async function retry(renderId: string): Promise<void> {
   await retryRender(renderId);
   revalidatePath(`/renders/${renderId}`);
+}
+
+const PRIVACY = ["private", "unlisted", "public"] as const;
+
+export async function postToYouTube(renderId: string, _prev: FormState, form: FormData): Promise<FormState> {
+  const title = String(form.get("title") ?? "").trim();
+  if (!title) return { error: "Add a title." };
+  const privacy = PRIVACY.find((p) => p === form.get("privacy")) ?? "private";
+  try {
+    await enqueuePost({
+      renderId,
+      platform: "youtube",
+      title,
+      description: String(form.get("description") ?? "").trim() || undefined,
+      privacy,
+    });
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Could not queue the upload" };
+  }
+  revalidatePath(`/renders/${renderId}`);
+  return {};
 }

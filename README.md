@@ -75,6 +75,20 @@ Schema changes: edit `packages/db/src/schema.ts`, run `npm run db:generate`, com
 `packages/db/drizzle/`, then `npm run db:migrate`. The v2 tables live in the `reels` Postgres schema, so the
 legacy Prisma tables in `public` are left alone.
 
+## Posting to YouTube
+
+One-time setup in [Google Cloud Console](https://console.cloud.google.com/):
+
+1. Create a project and enable **YouTube Data API v3** and **YouTube Analytics API**.
+2. Configure the OAuth consent screen as **External**, and add your Google account as a test user.
+3. Create an OAuth client of type **Web application** with the redirect URI
+   `http://localhost:3000/api/youtube/callback`.
+4. Put its ID and secret in `.env` as `YOUTUBE_CLIENT_ID` and `YOUTUBE_CLIENT_SECRET`, then restart the dashboard.
+
+Then open **Settings → Connect YouTube** and pick your channel. A finished render shows a **Post to YouTube**
+form; the worker does the upload and the post's link appears on the render page. Until Google audits the API
+project, every upload is forced to private, whatever privacy you pick.
+
 ## Adding a simulation
 
 Create `simulations/<your-id>/index.ts` that default-exports `defineSimulation({...})`. It appears in the

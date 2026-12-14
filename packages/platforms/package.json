@@ -1,0 +1,12 @@
+{
+  "name": "@reels/platforms",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@googleapis/youtube": "^42.0.0",
+    "@reels/db": "*",
+    "drizzle-orm": "^0.45.4"
+  }
+}

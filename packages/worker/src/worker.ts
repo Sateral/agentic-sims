@@ -1,8 +1,9 @@
 import { eq } from "drizzle-orm";
-import { db, renders } from "@reels/db";
+import { db, posts, renders } from "@reels/db";
+import { uploadToYouTube } from "@reels/platforms";
 import { getSimulation, pickSeed, renderVideo, scanSeeds } from "@reels/renderer";
 import { syncCatalog } from "./catalog";
-import { QUEUES, queue, type RenderJob } from "./queue";
+import { QUEUES, queue, type PublishJob, type RenderJob } from "./queue";
 
 /** Picks a seed whose ending lands between 25 and 55 s (milliseconds of headless simulation). */
 async function autoSeed(sim: string, params: Record<string, unknown>): Promise<number> {
@@ -66,6 +67,36 @@ await db()
   .update(renders)
   .set({ status: "failed", error: "The worker stopped during this render." })
   .where(eq(renders.status, "rendering"));
+await db().update(posts).set({ status: "failed", error: "The worker stopped during this upload." }).where(eq(posts.status, "uploading"));
+
+/** Uploads one post and records its URL (or the error) for the dashboard. */
+async function runPublish({ postId, privacy }: PublishJob): Promise<void> {
+  const [row] = await db()
+    .select({ post: posts, filePath: renders.filePath })
+    .from(posts)
+    .innerJoin(renders, eq(posts.renderId, renders.id))
+    .where(eq(posts.id, postId));
+  if (!row) throw new Error(`Post ${postId} not found`);
+  if (row.post.status === "published") return;
+  if (!row.filePath) throw new Error("The render has no video file yet");
+  const update = (values: Partial<typeof posts.$inferInsert>) => db().update(posts).set(values).where(eq(posts.id, postId));
+
+  await update({ status: "uploading", error: null });
+  try {
+    if (row.post.platform !== "youtube") throw new Error(`Publishing to ${row.post.platform} is not built yet`);
+    const { id, url } = await uploadToYouTube({
+      filePath: row.filePath,
+      title: row.post.title,
+      description: row.post.description ?? undefined,
+      privacy,
+    });
+    await update({ status: "published", remoteId: id, url, publishedAt: new Date() });
+    console.log(`[publish] ${row.post.platform}: ${url}`);
+  } catch (err) {
+    await update({ status: "failed", error: err instanceof Error ? err.message : String(err) });
+    throw err;
+  }
+}
 
 const sims = await syncCatalog();
 console.log(`Simulations available: ${sims.join(", ") || "none"}`);
@@ -74,7 +105,10 @@ const q = await queue("worker");
 await q.work<RenderJob>(QUEUES.render, { localConcurrency: 1, pollingIntervalSeconds: 5 }, async ([job]) => {
   await runRender(job.data.renderId);
 });
-console.log("Worker ready. Waiting for render jobs (Ctrl+C to stop).");
+await q.work<PublishJob>(QUEUES.publish, { localConcurrency: 1, pollingIntervalSeconds: 5 }, async ([job]) => {
+  await runPublish(job.data);
+});
+console.log("Worker ready. Waiting for render and publish jobs (Ctrl+C to stop).");
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, async () => {

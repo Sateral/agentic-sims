@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@reels/db": "*",
+    "@reels/platforms": "*",
     "@reels/worker": "*",
     "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.91.0",

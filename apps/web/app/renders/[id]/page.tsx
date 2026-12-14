@@ -6,6 +6,7 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { ProgressBar } from "@/components/progress-bar";
 import { StatusBadge } from "@/components/status-badge";
 import { retry } from "../actions";
+import { PostForm } from "@/components/post-form";
 
 export default async function RenderPage(props: PageProps<"/renders/[id]">) {
   await connection();
@@ -13,7 +14,10 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
   const data = await getRender(id);
   if (!data) notFound();
   const { render: r, posts } = data;
-  const active = r.status === "queued" || r.status === "rendering";
+  const active =
+    r.status === "queued" || r.status === "rendering" || posts.some((p) => p.status === "queued" || p.status === "uploading");
+  const youtubePost = posts.find((p) => p.platform === "youtube");
+  const canPost = r.status === "done" && (!youtubePost || youtubePost.status === "failed");
 
   const facts: [string, React.ReactNode][] = [
     ["Simulation", r.sim],
@@ -80,11 +84,14 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
                     <span className="w-20 capitalize">{p.platform}</span>
                     <StatusBadge status={p.status} />
                     {p.url && <a href={p.url} target="_blank" rel="noreferrer" className="truncate text-accent hover:underline">{p.url}</a>}
+                    {p.status === "failed" && <span className="truncate text-rose-300">{p.error}</span>}
                   </li>
                 ))}
               </ul>
             )}
           </section>
+
+          {canPost && <PostForm renderId={r.id} defaultTitle={`${r.hook ?? r.sim} #shorts`} />}
 
           <section className="space-y-2">
             <h2 className="font-medium">Parameters</h2>
