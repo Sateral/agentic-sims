@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
 import { databaseUrl, db, renders, type Render } from "@reels/db";
 
@@ -9,10 +10,14 @@ export interface RenderJob {
 
 let boss: Promise<PgBoss> | undefined;
 
-/** Shared pg-boss instance. Uses the direct (non-pooled) URL, as the queue needs session features. */
-export function queue(): Promise<PgBoss> {
+/**
+ * Shared pg-boss instance, on the direct (non-pooled) URL as the queue needs session features.
+ * "producer" only sends jobs (the dashboard, CLI); "worker" also runs queue maintenance.
+ */
+export function queue(role: "producer" | "worker" = "producer"): Promise<PgBoss> {
   boss ??= (async () => {
-    const b = new PgBoss({ connectionString: databaseUrl("direct"), max: 4 });
+    const worker = role === "worker";
+    const b = new PgBoss({ connectionString: databaseUrl("direct"), max: worker ? 4 : 2, supervise: worker, schedule: worker });
     b.on("error", (err) => console.error("[queue]", err));
     await b.start();
     await b.createQueue(QUEUES.render);
@@ -38,7 +43,26 @@ export async function enqueueRender(req: EnqueueRender): Promise<Render> {
     .insert(renders)
     .values({ sim: req.sim, seed: req.seed ?? null, overrides: req.params ?? {}, clip: req.clip ?? null })
     .returning();
-  const q = await queue();
-  await q.send(QUEUES.render, { renderId: row.id } satisfies RenderJob, { retryLimit: 1, expireInSeconds: 60 * 60 });
+  try {
+    await sendRenderJob(row.id);
+  } catch (err) {
+    // Never leave a row that no job will ever pick up.
+    await db().delete(renders).where(eq(renders.id, row.id));
+    throw err;
+  }
   return row;
+}
+
+/** Puts a failed render back in the queue with the same simulation, seed and parameters. */
+export async function retryRender(renderId: string): Promise<void> {
+  await db()
+    .update(renders)
+    .set({ status: "queued", progress: 0, framesDone: 0, error: null, completedAt: null })
+    .where(eq(renders.id, renderId));
+  await sendRenderJob(renderId);
+}
+
+async function sendRenderJob(renderId: string): Promise<void> {
+  const q = await queue();
+  await q.send(QUEUES.render, { renderId } satisfies RenderJob, { retryLimit: 1, expireInSeconds: 60 * 60 });
 }

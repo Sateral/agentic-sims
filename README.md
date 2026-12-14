@@ -15,6 +15,7 @@ packages/audio          procedural synth + mixer: simulation events -> WAV
 packages/renderer       CLI: headless Chromium -> raw frames -> ffmpeg H.264 + AAC
 packages/db             Drizzle schema (Postgres schema "reels"): renders, posts, metric snapshots
 packages/worker         pg-boss job queue: runs queued renders and records progress
+apps/web                Next.js dashboard: start renders, watch progress, play videos
 ```
 
 1. A simulation is a pure, seeded state machine. The same seed always produces the same video.
@@ -64,7 +65,11 @@ npm run db:migrate                             # create or update the tables (sa
 npm run worker                                 # leave running: processes queued renders one at a time
 npm run enqueue -- ring-escape --seed auto     # queue a render; its progress is stored in reels.renders
 npm run db:studio                              # browse the tables
+npm run dashboard                              # http://localhost:3000
 ```
+
+Keep `npm run worker` running alongside the dashboard: the dashboard queues renders, the worker makes them.
+The worker also publishes the list of simulations (and their parameters) that the dashboard shows.
 
 Schema changes: edit `packages/db/src/schema.ts`, run `npm run db:generate`, commit the new file in
 `packages/db/drizzle/`, then `npm run db:migrate`. The v2 tables live in the `reels` Postgres schema, so the
