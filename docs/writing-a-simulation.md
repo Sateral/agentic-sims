@@ -1,0 +1,56 @@
+# Writing a simulation
+
+A simulation is a folder in `simulations/` with an `index.ts` that default-exports `defineSimulation`.
+Nothing else needs registering. `simulations/ring-escape` is a complete example.
+
+```ts
+import { z } from "zod";
+import { defineSimulation } from "@reels/core";
+
+export default defineSimulation({
+  id: "my-sim",                 // unique; used on the command line and in file names
+  name: "My simulation",
+  params: z.object({            // every field needs a default: params.parse({}) must work
+    balls: z.number().int().default(3),
+  }),
+  vary: (rng) => ({ balls: rng.int(2, 5) }),   // optional per-seed variation
+  video: { maxSeconds: 60, tailSeconds: 2.5 },  // optional; defaults to 1080x1920 at 60 fps
+
+  init(params, { rng, width, height }) { return { /* state */ }; },
+  step(state, { dt, time, rng, emit }) {
+    // advance by dt seconds (always 1/240); call emit("hit", { ... }) for things that make sound
+  },
+  isFinished(state) { return false; },
+
+  view({ pixi, stage, width, height, params, rng }) {
+    const g = new pixi.Graphics();
+    stage.addChild(g);
+    return {
+      update(state, frame) {
+        // redraw from state; frame.events holds this frame's events for effects
+      },
+    };
+  },
+
+  sounds: {
+    hit: { preset: "pop", note: 72 },                         // fixed sound
+    bounce: (event, i) => ({ preset: "marimba", note: 60 + (i % 12) }), // or computed per event
+  },
+  hooks: ["Who wins with {balls} balls?"],   // caption pool; {param} placeholders are filled in
+});
+```
+
+## Rules
+
+- **Deterministic only.** Use the `rng` you are given, never `Math.random`, `Date` or `performance.now`.
+  `npm test` runs every simulation twice per seed and fails if anything differs.
+- **Logic and drawing stay apart.** `init`, `step` and `isFinished` must not touch PixiJS; only `view` draws.
+  This lets `npm run scan` run thousands of seeds in seconds without a browser.
+- **Use the `pixi` module passed to `view`**, not an import of `pixi.js`, so simulations load in plain Node.
+- Physics can be anything: hand-written, a WebAssembly engine such as Rapier, or a grid algorithm.
+
+## Sound presets
+
+`pluck`, `marimba`, `pop`, `shatter`, `chime`, `kick`, `whoosh` are synthesized, so no audio files are needed.
+`note` is a MIDI number (60 = middle C). For your own samples use `{ file: "sounds/hit.wav" }`, relative to the
+simulation folder; files must be 16-bit, 48 kHz WAV.

@@ -1,0 +1,191 @@
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import type { AddressInfo } from "node:net";
+import { chromium } from "playwright";
+import { WebSocketServer } from "ws";
+import { createServer } from "vite";
+import { resolveVideo, type VideoSettings } from "@reels/core";
+import { encodeWav, mixEvents, SAMPLE_RATE } from "@reels/audio";
+import { getSimulation, REPO_ROOT } from "./discover";
+import { runFfmpeg } from "./ffmpeg";
+import type { RenderResult } from "../../player/src/render-mode";
+
+export interface RenderOptions {
+  sim: string;
+  seed: number;
+  params?: Record<string, unknown>;
+  video?: Partial<VideoSettings>;
+  outDir?: string;
+  /** x264 quality, lower is better. 17 is visually lossless for this kind of content. */
+  crf?: number;
+  /** x264 speed/size trade-off: ultrafast..veryslow. Default medium. */
+  preset?: string;
+  log?: (msg: string) => void;
+}
+
+export interface RenderOutput {
+  file: string;
+  manifest: string;
+  frames: number;
+  seconds: number;
+  finishTime: number | null;
+  renderSeconds: number;
+}
+
+export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
+  const log = opts.log ?? ((m: string) => console.log(m));
+  const started = Date.now();
+  const { def, dir: simDir } = await getSimulation(opts.sim);
+  const video = resolveVideo(def, opts.video);
+  const outDir = resolve(opts.outDir ?? join(REPO_ROOT, "out", def.id));
+  mkdirSync(outDir, { recursive: true });
+  const base = `${def.id}-seed${opts.seed}`;
+  const work = join(tmpdir(), `reels-${base}-${process.pid}`);
+  mkdirSync(work, { recursive: true });
+  const silentVideo = join(work, "video.mp4");
+  const audioFile = join(work, "audio.wav");
+  const finalFile = join(outDir, `${base}.mp4`);
+
+  // 1. Serve the player page (same code as the live preview).
+  const vite = await createServer({
+    configFile: join(REPO_ROOT, "packages/player/vite.config.ts"),
+    server: { port: 0, host: "127.0.0.1" },
+    logLevel: "error",
+  });
+  await vite.listen();
+  const pageUrl = `http://127.0.0.1:${(vite.httpServer!.address() as AddressInfo).port}/?mode=render`;
+
+  // 2. Socket that receives raw frames and feeds ffmpeg.
+  const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+  await new Promise<void>((r) => wss.once("listening", () => r()));
+  const socketUrl = `ws://127.0.0.1:${(wss.address() as AddressInfo).port}`;
+
+  const encoder = runFfmpeg(
+    [
+      "-y",
+      "-f", "rawvideo",
+      "-pix_fmt", "rgba",
+      "-s", `${video.width}x${video.height}`,
+      "-r", String(video.fps),
+      "-i", "pipe:0",
+      "-vf", "vflip", // readPixels returns rows bottom-up
+      "-c:v", "libx264",
+      "-preset", opts.preset ?? "medium",
+      "-crf", String(opts.crf ?? 17),
+      "-pix_fmt", "yuv420p",
+      "-r", String(video.fps),
+      silentVideo,
+    ],
+    true,
+  );
+
+  let received = 0;
+  let lastLog = Date.now();
+  const maxFrames = Math.ceil(video.maxSeconds * video.fps);
+  wss.on("connection", (ws) => {
+    ws.on("message", (data: Buffer) => {
+      received++;
+      const ok = encoder.stdin.write(data);
+      const ack = () => ws.send("k");
+      if (ok) ack();
+      else encoder.stdin.once("drain", ack);
+      if (Date.now() - lastLog > 3000) {
+        lastLog = Date.now();
+        const rate = received / ((Date.now() - started) / 1000);
+        log(`  frame ${received} (${(received / video.fps).toFixed(1)} s of video, up to ${maxFrames}) at ${rate.toFixed(1)} frames/s`);
+      }
+    });
+  });
+
+  // 3. Drive the page in headless Chromium.
+  // Full Chromium in new headless mode can use the real GPU; on Windows that
+  // goes through ANGLE/Direct3D. Without a GPU it falls back to SwiftShader (CPU).
+  const gpuArgs = process.platform === "win32" ? ["--use-angle=d3d11"] : [];
+  const browser = await chromium.launch({
+    channel: "chromium",
+    args: ["--ignore-gpu-blocklist", "--enable-gpu", "--enable-unsafe-swiftshader", ...gpuArgs],
+  });
+  let result: RenderResult;
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    page.on("console", (m) => {
+      if (m.type() === "error") log(`  [page] ${m.text()}`);
+    });
+    page.on("pageerror", (e) => log(`  [page] ${e.message}`));
+    await page.goto(pageUrl);
+    await page.waitForFunction(() => window.__reels?.ready, null, { timeout: 60_000 });
+    const gpu = await page.evaluate(() => {
+      const gl = document.createElement("canvas").getContext("webgl2");
+      const ext = gl?.getExtension("WEBGL_debug_renderer_info");
+      return gl ? String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : "no WebGL";
+    });
+    log(`Rendering ${def.id} seed ${opts.seed} at ${video.width}x${video.height}, ${video.fps} fps`);
+    log(`  graphics: ${gpu}${/swiftshader|llvmpipe|software/i.test(gpu) ? " (software rendering, slow)" : ""}`);
+    result = await page.evaluate(
+      (o) => window.__reels.render(o),
+      { sim: def.id, seed: opts.seed, params: opts.params, video: opts.video, socketUrl },
+    );
+  } finally {
+    await browser.close();
+    wss.close();
+    await vite.close();
+  }
+  encoder.stdin.end();
+  await encoder.done;
+  const per = (ms: number) => (ms / Math.max(1, result.frames)).toFixed(1);
+  log(`  per frame: draw ${per(result.timing.draw)} ms, readback ${per(result.timing.read)} ms, waiting on encoder ${per(result.timing.send)} ms`);
+  if (received !== result.frames) throw new Error(`Frame count mismatch: page sent ${result.frames}, received ${received}`);
+
+  // 4. Sound: the event log becomes a WAV, then gets muxed with the video.
+  const seconds = result.frames / video.fps;
+  const audio = mixEvents({
+    events: result.events,
+    sounds: def.sounds ?? {},
+    durationSeconds: seconds,
+    resolveFile: (f) => resolve(simDir, f),
+  });
+  writeFileSync(audioFile, encodeWav(audio, SAMPLE_RATE));
+  await runFfmpeg([
+    "-y",
+    "-i", silentVideo,
+    "-i", audioFile,
+    "-c:v", "copy",
+    "-c:a", "aac",
+    "-b:a", "192k",
+    "-shortest",
+    "-movflags", "+faststart",
+    finalFile,
+  ]).done;
+  rmSync(work, { recursive: true, force: true });
+
+  const manifest = join(outDir, `${base}.json`);
+  const renderSeconds = (Date.now() - started) / 1000;
+  writeFileSync(
+    manifest,
+    JSON.stringify(
+      {
+        sim: def.id,
+        seed: opts.seed,
+        hook: result.hook,
+        params: result.params,
+        video: result.video,
+        frames: result.frames,
+        seconds,
+        finishTime: result.finishTime,
+        eventCounts: countBy(result.events.map((e) => e.type)),
+        renderSeconds,
+        createdAt: new Date().toISOString(),
+      },
+      null,
+      2,
+    ),
+  );
+  return { file: finalFile, manifest, frames: result.frames, seconds, finishTime: result.finishTime, renderSeconds };
+}
+
+function countBy(items: string[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const i of items) out[i] = (out[i] ?? 0) + 1;
+  return out;
+}
