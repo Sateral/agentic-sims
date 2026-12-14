@@ -10,5 +10,5 @@ export default defineConfig({
   // v2 tables live in their own schema, so the legacy Prisma tables in public are untouched.
   schemaFilter: ["reels"],
   casing: "snake_case",
-  dbCredentials: { url: process.env.DATABASE_URL_DIRECT ?? process.env.DATABASE_URL! },
+  dbCredentials: { url: process.env.DATABASE_URL_DIRECT || process.env.DATABASE_URL! },
 });
