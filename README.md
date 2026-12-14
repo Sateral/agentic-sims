@@ -13,6 +13,8 @@ packages/core           plugin contract, seeded RNG, fixed-timestep runner
 packages/player         Vite page: live preview, and the page the renderer drives
 packages/audio          procedural synth + mixer: simulation events -> WAV
 packages/renderer       CLI: headless Chromium -> raw frames -> ffmpeg H.264 + AAC
+packages/db             Drizzle schema (Postgres schema "reels"): renders, posts, metric snapshots
+packages/worker         pg-boss job queue: runs queued renders and records progress
 ```
 
 1. A simulation is a pure, seeded state machine. The same seed always produces the same video.
@@ -52,6 +54,21 @@ the gyan.dev full build, set via `FFMPEG_PATH`.
 
 The render log prints which graphics device Chromium is using. With a real GPU a 60 s video renders in a few
 minutes; on a machine without one (SwiftShader) it runs at about 2 frames per second.
+
+## Database and worker
+
+Copy `.env.example` to `.env` and fill in the Neon connection strings (pooled and direct). Then:
+
+```bash
+npm run db:migrate                             # create or update the tables (safe to re-run)
+npm run worker                                 # leave running: processes queued renders one at a time
+npm run enqueue -- ring-escape --seed auto     # queue a render; its progress is stored in reels.renders
+npm run db:studio                              # browse the tables
+```
+
+Schema changes: edit `packages/db/src/schema.ts`, run `npm run db:generate`, commit the new file in
+`packages/db/drizzle/`, then `npm run db:migrate`. The v2 tables live in the `reels` Postgres schema, so the
+legacy Prisma tables in `public` are left alone.
 
 ## Adding a simulation
 
