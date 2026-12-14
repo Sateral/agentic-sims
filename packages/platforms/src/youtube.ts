@@ -12,12 +12,15 @@ const SCOPES = [
 
 export const YOUTUBE_REDIRECT_PATH = "/api/youtube/callback";
 
-function oauthClient() {
+/**
+ * `origin` is where the dashboard is being used (http://localhost:3000 or the hosted URL), so the
+ * consent flow returns to the same place. Each origin must be an authorized redirect URI in Google Cloud.
+ */
+function oauthClient(origin = process.env.APP_URL || "http://localhost:3000") {
   loadEnv();
   const { YOUTUBE_CLIENT_ID: id, YOUTUBE_CLIENT_SECRET: secret } = process.env;
   if (!id || !secret) throw new Error("Set YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET in .env (see README).");
-  const base = process.env.APP_URL ?? "http://localhost:3000";
-  return new auth.OAuth2(id, secret, `${base}${YOUTUBE_REDIRECT_PATH}`);
+  return new auth.OAuth2(id, secret, `${origin}${YOUTUBE_REDIRECT_PATH}`);
 }
 
 export function youtubeConfigured(): boolean {
@@ -26,13 +29,13 @@ export function youtubeConfigured(): boolean {
 }
 
 /** Google consent page. `prompt: consent` makes Google return a refresh token every time. */
-export function youtubeAuthUrl(state: string): string {
-  return oauthClient().generateAuthUrl({ access_type: "offline", prompt: "consent", scope: SCOPES, state });
+export function youtubeAuthUrl(state: string, origin?: string): string {
+  return oauthClient(origin).generateAuthUrl({ access_type: "offline", prompt: "consent", scope: SCOPES, state });
 }
 
 /** Exchanges the callback code for tokens and stores the channel as the connected account. */
-export async function connectYouTube(code: string): Promise<{ channel: string }> {
-  const client = oauthClient();
+export async function connectYouTube(code: string, origin?: string): Promise<{ channel: string }> {
+  const client = oauthClient(origin);
   const { tokens } = await client.getToken(code);
   if (!tokens.refresh_token) throw new Error("Google returned no refresh token; try connecting again.");
   client.setCredentials(tokens);

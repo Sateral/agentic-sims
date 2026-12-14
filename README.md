@@ -89,6 +89,22 @@ Then open **Settings → Connect YouTube** and pick your channel. A finished ren
 form; the worker does the upload and the post's link appears on the render page. Until Google audits the API
 project, every upload is forced to private, whatever privacy you pick.
 
+## Hosting the dashboard on Vercel
+
+The dashboard can run on Vercel while the worker keeps rendering on your PC: both talk through the
+Neon database, so renders and posts queued from the hosted dashboard are picked up by `npm run worker`.
+
+1. In Vercel, **Add New → Project**, import this repository, set **Root Directory** to `apps/web`
+   (framework Next.js is detected; keep the default install and build commands).
+2. Add these environment variables (Production): `DATABASE_URL`, `DATABASE_URL_DIRECT`,
+   `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, and `DASHBOARD_PASSWORD` (anyone with the URL can
+   otherwise queue renders and post to your channel).
+3. Deploy. In Google Cloud, add `https://<your-app>.vercel.app/api/youtube/callback` as another
+   authorized redirect URI so Connect YouTube also works from the hosted dashboard.
+
+Video files stay on the PC that rendered them, so the hosted dashboard shows a placeholder instead of
+the player; published posts link to the platform. Every push to `main` redeploys.
+
 ## Analytics
 
 The worker measures every published post on a schedule: hourly for its first 2 days, every 6 hours until
