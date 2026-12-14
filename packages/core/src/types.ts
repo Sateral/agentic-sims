@@ -1,0 +1,111 @@
+import type { z } from "zod";
+import type { Rng } from "./rng";
+
+/** Something that happened in a simulation step. Drives sound and visual effects. */
+export interface SimEvent {
+  type: string;
+  /** Seconds since the start of the simulation. */
+  time: number;
+  data?: Record<string, number | string | boolean>;
+}
+
+export interface VideoSettings {
+  width: number;
+  height: number;
+  fps: number;
+  /** Hard cap on video length. */
+  maxSeconds: number;
+  /** How long to keep rendering after `isFinished` turns true (outro). */
+  tailSeconds: number;
+}
+
+export interface InitContext {
+  rng: Rng;
+  width: number;
+  height: number;
+}
+
+export interface StepContext {
+  rng: Rng;
+  /** Fixed physics timestep in seconds. */
+  dt: number;
+  /** Seconds since start, at the beginning of this step. */
+  time: number;
+  emit(type: string, data?: SimEvent["data"]): void;
+}
+
+/** What the view sees for each video frame. */
+export interface FrameInfo {
+  frame: number;
+  time: number;
+  /** Events emitted since the previous frame. */
+  events: SimEvent[];
+  finished: boolean;
+  /** Time the simulation finished, if it has. */
+  finishTime: number | null;
+}
+
+/**
+ * The drawing side of a simulation. `pixi` is the PixiJS module, passed in so
+ * simulation logic never depends on a renderer and can run in plain Node.
+ */
+export interface ViewContext<P> {
+  pixi: typeof import("pixi.js");
+  app: import("pixi.js").Application;
+  /** Container the view draws into, sized width x height. */
+  stage: import("pixi.js").Container;
+  width: number;
+  height: number;
+  params: P;
+  seed: number;
+  /** Seeded generator for purely visual randomness (particles, sparkles). */
+  rng: Rng;
+  /** Hook caption chosen for this video (drawn by the shared overlay). */
+  hook: string;
+}
+
+export interface SimView<S> {
+  update(state: S, frame: FrameInfo): void;
+  destroy?(): void;
+}
+
+/** A sound to play for one event. Presets are synthesized, so no audio files are needed. */
+export type SoundCue =
+  | {
+      preset: "pluck" | "marimba" | "pop" | "shatter" | "chime" | "kick" | "whoosh";
+      /** MIDI note number (60 = middle C). Ignored by unpitched presets. */
+      note?: number;
+      /** 0..1, default 0.6 */
+      gain?: number;
+      /** -1 (left) .. 1 (right) */
+      pan?: number;
+    }
+  | { file: string; gain?: number; pan?: number };
+
+/** Maps one event to a sound. `index` counts events of this type so far (0-based). */
+export type SoundRule = SoundCue | ((event: SimEvent, index: number) => SoundCue | SoundCue[] | null);
+
+export interface SimulationDefinition<P extends Record<string, unknown> = any, S = any> {
+  id: string;
+  name: string;
+  description?: string;
+  /** Zod schema with defaults for every field: `schema.parse({})` must succeed. */
+  params: z.ZodType<P>;
+  /** Random variations applied per seed before user overrides. */
+  vary?(rng: Rng): Partial<P>;
+  video?: Partial<VideoSettings>;
+  init(params: P, ctx: InitContext): S;
+  step(state: S, ctx: StepContext): void;
+  isFinished(state: S): boolean;
+  view(ctx: ViewContext<P>): SimView<S>;
+  sounds?: Record<string, SoundRule>;
+  /** Caption pool; `{name}` placeholders are filled from params. */
+  hooks?: string[] | ((params: P) => string[]);
+}
+
+/** Identity helper that gives full type inference when writing a simulation. */
+export function defineSimulation<P extends Record<string, unknown>, S>(
+  def: SimulationDefinition<P, S>,
+): SimulationDefinition<P, S> {
+  return def;
+}
