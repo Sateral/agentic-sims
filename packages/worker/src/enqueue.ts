@@ -11,8 +11,8 @@ const params = Object.fromEntries(
     return [k, Number.isFinite(Number(v)) && v !== "" ? Number(v) : v];
   }),
 );
-const seed = values.seed && values.seed !== "auto" ? Number(values.seed) : "auto";
+const seed = values.seed && values.seed !== "auto" ? Number(values.seed) : null;
 const row = await enqueueRender({ sim: positionals[0] ?? "", seed, params, clip: values.clip });
-console.log(`Queued render ${row.id} (${row.sim}, seed ${row.seed}). Run "npm run worker" to process it.`);
+console.log(`Queued render ${row.id} (${row.sim}, seed ${row.seed ?? "auto"}). Run "npm run worker" to process it.`);
 await (await queue()).stop({ graceful: false });
 process.exit(0);
