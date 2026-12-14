@@ -1,11 +1,16 @@
 import { eq } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
-import { databaseUrl, db, renders, type Render } from "@reels/db";
+import { databaseUrl, db, posts, renders, type Post, type Render } from "@reels/db";
 
-export const QUEUES = { render: "render" } as const;
+export const QUEUES = { render: "render", publish: "publish" } as const;
 
 export interface RenderJob {
   renderId: string;
+}
+
+export interface PublishJob {
+  postId: string;
+  privacy: "private" | "unlisted" | "public";
 }
 
 let boss: Promise<PgBoss> | undefined;
@@ -20,7 +25,7 @@ export function queue(role: "producer" | "worker" = "producer"): Promise<PgBoss>
     const b = new PgBoss({ connectionString: databaseUrl("direct"), max: worker ? 4 : 2, supervise: worker, schedule: worker });
     b.on("error", (err) => console.error("[queue]", err));
     await b.start();
-    await b.createQueue(QUEUES.render);
+    for (const name of Object.values(QUEUES)) await b.createQueue(name);
     return b;
   })();
   return boss;
@@ -65,4 +70,30 @@ export async function retryRender(renderId: string): Promise<void> {
 async function sendRenderJob(renderId: string): Promise<void> {
   const q = await queue();
   await q.send(QUEUES.render, { renderId } satisfies RenderJob, { retryLimit: 1, expireInSeconds: 60 * 60 });
+}
+
+export interface EnqueuePost {
+  renderId: string;
+  platform: Post["platform"];
+  title: string;
+  description?: string;
+  privacy: PublishJob["privacy"];
+}
+
+/** Records a post (one per render per platform) and queues the upload. Re-posting a failed post reuses its row. */
+export async function enqueuePost(req: EnqueuePost): Promise<Post> {
+  const values = { renderId: req.renderId, platform: req.platform, title: req.title, description: req.description ?? null };
+  const [row] = await db()
+    .insert(posts)
+    .values(values)
+    .onConflictDoUpdate({
+      target: [posts.renderId, posts.platform],
+      set: { ...values, status: "queued", error: null },
+      setWhere: eq(posts.status, "failed"),
+    })
+    .returning();
+  if (!row) throw new Error(`This render already has a ${req.platform} post that is not failed`);
+  const q = await queue();
+  await q.send(QUEUES.publish, { postId: row.id, privacy: req.privacy } satisfies PublishJob, { retryLimit: 2, retryDelay: 60 });
+  return row;
 }

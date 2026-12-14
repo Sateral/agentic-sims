@@ -15,6 +15,13 @@
       "when": 1797273494929,
       "tag": "0001_simulation_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797273858028,
+      "tag": "0002_platform_accounts",
+      "breakpoints": true
     }
   ]
 }
