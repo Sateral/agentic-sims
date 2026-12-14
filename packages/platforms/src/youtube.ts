@@ -1,5 +1,6 @@
 import { createReadStream } from "node:fs";
 import { auth, youtube } from "@googleapis/youtube";
+import { youtubeAnalytics } from "@googleapis/youtubeanalytics";
 import { eq } from "drizzle-orm";
 import { accounts, db, loadEnv } from "@reels/db";
 
@@ -50,13 +51,17 @@ export async function connectYouTube(code: string): Promise<{ channel: string }>
   return { channel: row.name };
 }
 
-/** An authorized client for the connected channel (access tokens refresh automatically). */
-export async function youtubeClient() {
+/** OAuth client for the connected channel; access tokens refresh automatically. */
+async function channelAuth() {
   const [account] = await db().select().from(accounts).where(eq(accounts.platform, "youtube"));
   if (!account) throw new Error("YouTube is not connected. Connect it on the Settings page.");
   const client = oauthClient();
   client.setCredentials({ refresh_token: account.refreshToken });
-  return youtube({ version: "v3", auth: client });
+  return client;
+}
+
+export async function youtubeClient() {
+  return youtube({ version: "v3", auth: await channelAuth() });
 }
 
 export type Privacy = "private" | "unlisted" | "public";
@@ -90,4 +95,63 @@ export async function uploadToYouTube(opts: {
   const id = res.data.id;
   if (!id) throw new Error("YouTube accepted the upload but returned no video id");
   return { id, url: `https://www.youtube.com/shorts/${id}` };
+}
+
+export interface VideoMetrics {
+  views: number;
+  likes: number;
+  comments: number;
+  shares: number;
+  avgViewSeconds: number | null;
+  avgViewPercent: number | null;
+}
+
+const chunk = <T>(items: T[], size: number) =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, i * size + size));
+
+/**
+ * Current counts for each video. Views, likes and comments come from the Data API (live, 1 quota
+ * unit per 50 videos). Shares and retention come from the Analytics API, which lags by a day or two,
+ * so they stay null until YouTube has them.
+ */
+export async function youtubeMetrics(videoIds: string[], since: Date): Promise<Map<string, VideoMetrics>> {
+  const authClient = await channelAuth();
+  const yt = youtube({ version: "v3", auth: authClient });
+  const result = new Map<string, VideoMetrics>();
+
+  for (const ids of chunk(videoIds, 50)) {
+    const res = await yt.videos.list({ part: ["statistics"], id: ids, maxResults: 50 });
+    for (const v of res.data.items ?? []) {
+      if (!v.id) continue;
+      const n = (x?: string | null) => Number(x ?? 0);
+      result.set(v.id, {
+        views: n(v.statistics?.viewCount),
+        likes: n(v.statistics?.likeCount),
+        comments: n(v.statistics?.commentCount),
+        shares: 0,
+        avgViewSeconds: null,
+        avgViewPercent: null,
+      });
+    }
+  }
+
+  const analytics = youtubeAnalytics({ version: "v2", auth: authClient });
+  const day = (d: Date) => d.toISOString().slice(0, 10);
+  for (const ids of chunk([...result.keys()], 200)) {
+    const res = await analytics.reports.query({
+      ids: "channel==MINE",
+      startDate: day(since),
+      endDate: day(new Date()),
+      dimensions: "video",
+      filters: `video==${ids.join(",")}`,
+      metrics: "shares,averageViewDuration,averageViewPercentage",
+      maxResults: 200,
+      sort: "-shares",
+    });
+    for (const [id, shares, seconds, percent] of (res.data.rows ?? []) as [string, number, number, number][]) {
+      const m = result.get(id);
+      if (m) Object.assign(m, { shares, avgViewSeconds: seconds, avgViewPercent: percent });
+    }
+  }
+  return result;
 }

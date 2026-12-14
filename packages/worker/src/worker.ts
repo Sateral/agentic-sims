@@ -3,7 +3,8 @@ import { db, posts, renders } from "@reels/db";
 import { uploadToYouTube } from "@reels/platforms";
 import { getSimulation, pickSeed, renderVideo, scanSeeds } from "@reels/renderer";
 import { syncCatalog } from "./catalog";
-import { QUEUES, queue, type PublishJob, type RenderJob } from "./queue";
+import { collectMetrics } from "./metrics";
+import { QUEUES, queue, type MetricsJob, type PublishJob, type RenderJob } from "./queue";
 
 /** Picks a seed whose ending lands between 25 and 55 s (milliseconds of headless simulation). */
 async function autoSeed(sim: string, params: Record<string, unknown>): Promise<number> {
@@ -108,7 +109,13 @@ await q.work<RenderJob>(QUEUES.render, { localConcurrency: 1, pollingIntervalSec
 await q.work<PublishJob>(QUEUES.publish, { localConcurrency: 1, pollingIntervalSeconds: 5 }, async ([job]) => {
   await runPublish(job.data);
 });
-console.log("Worker ready. Waiting for render and publish jobs (Ctrl+C to stop).");
+// Hourly check; each post is only measured when its own interval is due (see metrics.ts).
+await q.schedule(QUEUES.metrics, "5 * * * *");
+await q.work<MetricsJob>(QUEUES.metrics, { localConcurrency: 1, pollingIntervalSeconds: 10 }, async ([job]) => {
+  const n = await collectMetrics(job.data?.force);
+  if (n > 0) console.log(`[metrics] ${n} snapshot${n === 1 ? "" : "s"}`);
+});
+console.log("Worker ready. Waiting for render, publish and metrics jobs (Ctrl+C to stop).");
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, async () => {

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Clapperboard, LayoutDashboard, Settings, Shapes } from "lucide-react";
+import { ChartLine, Clapperboard, LayoutDashboard, Settings, Shapes } from "lucide-react";
 import "./globals.css";
 
 export const metadata: Metadata = { title: "Simulation Reels" };
@@ -8,6 +8,7 @@ export const metadata: Metadata = { title: "Simulation Reels" };
 const nav = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/renders", label: "Renders", icon: Clapperboard },
+  { href: "/analytics", label: "Analytics", icon: ChartLine },
   { href: "/simulations", label: "Simulations", icon: Shapes },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
