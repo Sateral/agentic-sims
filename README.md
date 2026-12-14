@@ -46,6 +46,10 @@ npm test                                       # determinism checks for every si
 Videos land in `out/<sim>/<sim>-seed<N>.mp4`, with a `.json` next to each one recording the seed, parameters,
 hook text and event counts, so any video can be reproduced exactly.
 
+On Windows, Chromium draws through Direct3D, so a discrete GPU does the rendering. To also encode on the GPU,
+pass `--encoder amf` (AMD) or `--encoder nvenc` (NVIDIA); this needs an ffmpeg build with that encoder, such as
+the gyan.dev full build, set via `FFMPEG_PATH`.
+
 The render log prints which graphics device Chromium is using. With a real GPU a 60 s video renders in a few
 minutes; on a machine without one (SwiftShader) it runs at about 2 frames per second.
 

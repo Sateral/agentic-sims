@@ -21,6 +21,11 @@ export interface RenderOptions {
   crf?: number;
   /** x264 speed/size trade-off: ultrafast..veryslow. Default medium. */
   preset?: string;
+  /**
+   * Video encoder. x264 (CPU, default, best quality per MB), amf (AMD GPU),
+   * nvenc (NVIDIA GPU). GPU encoders need an ffmpeg build that includes them.
+   */
+  encoder?: "x264" | "amf" | "nvenc";
   log?: (msg: string) => void;
 }
 
@@ -70,9 +75,7 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
       "-r", String(video.fps),
       "-i", "pipe:0",
       "-vf", "vflip", // readPixels returns rows bottom-up
-      "-c:v", "libx264",
-      "-preset", opts.preset ?? "medium",
-      "-crf", String(opts.crf ?? 17),
+      ...encoderArgs(opts),
       "-pix_fmt", "yuv420p",
       "-r", String(video.fps),
       silentVideo,
@@ -182,6 +185,20 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
     ),
   );
   return { file: finalFile, manifest, frames: result.frames, seconds, finishTime: result.finishTime, renderSeconds };
+}
+
+function encoderArgs(opts: RenderOptions): string[] {
+  const q = String(opts.crf ?? 17);
+  switch (opts.encoder ?? "x264") {
+    case "amf":
+      return ["-c:v", "h264_amf", "-quality", "quality", "-rc", "cqp", "-qp_i", q, "-qp_p", q];
+    case "nvenc":
+      return ["-c:v", "h264_nvenc", "-preset", "p6", "-rc", "constqp", "-qp", q];
+    case "x264":
+      return ["-c:v", "libx264", "-preset", opts.preset ?? "medium", "-crf", q];
+    default:
+      throw new Error(`Unknown encoder "${opts.encoder}" (use x264, amf or nvenc)`);
+  }
 }
 
 function countBy(items: string[]): Record<string, number> {

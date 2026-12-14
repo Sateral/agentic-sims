@@ -10,6 +10,7 @@ const HELP = `Simulation Reels
   npm run render -- <sim> [--seed 42 | --seed auto] [--param key=value ...]
                          [--fps 60] [--max-seconds 60] [--out dir] [--min 25] [--max 55]
                          [--preset medium]   (x264 preset; ultrafast..veryslow)
+                         [--encoder x264|amf|nvenc]   (amf = AMD GPU, nvenc = NVIDIA GPU)
 
 --seed auto scans seeds and renders the first one that finishes between --min and --max seconds.
 `;
@@ -38,6 +39,7 @@ async function main() {
       "max-seconds": { type: "string" },
       out: { type: "string" },
       preset: { type: "string" },
+      encoder: { type: "string" },
       from: { type: "string" },
       count: { type: "string" },
       min: { type: "string" },
@@ -85,6 +87,7 @@ async function main() {
         params,
         outDir: values.out,
         preset: values.preset,
+        encoder: values.encoder as "x264" | "amf" | "nvenc" | undefined,
         video: {
           ...(values.fps ? { fps: Number(values.fps) } : {}),
           ...(values["max-seconds"] ? { maxSeconds: Number(values["max-seconds"]) } : {}),
