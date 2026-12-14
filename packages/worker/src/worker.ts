@@ -17,6 +17,8 @@ async function autoSeed(sim: string, params: Record<string, unknown>): Promise<n
 async function runRender(renderId: string): Promise<void> {
   const [row] = await db().select().from(renders).where(eq(renders.id, renderId));
   if (!row) throw new Error(`Render ${renderId} not found`);
+  // A job can run twice (an expired job retried after a manual retry); never redo finished work.
+  if (row.status === "done") return;
   const update = (values: Partial<typeof renders.$inferInsert>) =>
     db().update(renders).set(values).where(eq(renders.id, renderId));
 
@@ -62,12 +64,12 @@ async function runRender(renderId: string): Promise<void> {
 // pg-boss retries the job once it expires; until then the dashboard shows why it stalled.
 await db()
   .update(renders)
-  .set({ status: "failed", error: "Worker stopped during the render; it will be retried" })
+  .set({ status: "failed", error: "The worker stopped during this render." })
   .where(eq(renders.status, "rendering"));
 
 const sims = await syncCatalog();
 console.log(`Simulations available: ${sims.join(", ") || "none"}`);
-const q = await queue();
+const q = await queue("worker");
 // One render at a time: each one already uses the whole GPU and encoder.
 await q.work<RenderJob>(QUEUES.render, { localConcurrency: 1, pollingIntervalSeconds: 5 }, async ([job]) => {
   await runRender(job.data.renderId);
