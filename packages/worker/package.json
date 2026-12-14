@@ -1,0 +1,13 @@
+{
+  "name": "@reels/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/queue.ts" },
+  "dependencies": {
+    "@reels/db": "*",
+    "@reels/renderer": "*",
+    "drizzle-orm": "^0.45.4",
+    "pg-boss": "^12.42.0"
+  }
+}

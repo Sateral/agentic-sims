@@ -1,11 +1,11 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import type { AddressInfo } from "node:net";
 import { chromium } from "playwright";
 import { WebSocketServer } from "ws";
 import { createServer } from "vite";
-import { resolveVideo, type VideoSettings } from "@reels/core";
+import { resolveVideo, SimRun, type VideoSettings } from "@reels/core";
 import { encodeWav, mixEvents, SAMPLE_RATE } from "@reels/audio";
 import { getSimulation, REPO_ROOT } from "./discover";
 import { runFfmpeg } from "./ffmpeg";
@@ -27,10 +27,18 @@ export interface RenderOptions {
    */
   encoder?: "x264" | "amf" | "nvenc";
   log?: (msg: string) => void;
+  /** Called about once a second while frames are captured. */
+  onProgress?: (p: { frames: number; totalFrames: number; fps: number }) => void;
+  /** Where to write the final video; defaults to out/<sim>/<sim>-seed<N>.mp4. */
+  fileName?: string;
 }
 
 export interface RenderOutput {
   file: string;
+  fileBytes: number;
+  params: Record<string, unknown>;
+  hook: string;
+  eventCounts: Record<string, number>;
   manifest: string;
   frames: number;
   seconds: number;
@@ -50,7 +58,7 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
   mkdirSync(work, { recursive: true });
   const silentVideo = join(work, "video.mp4");
   const audioFile = join(work, "audio.wav");
-  const finalFile = join(outDir, `${base}.mp4`);
+  const finalFile = join(outDir, opts.fileName ?? `${base}.mp4`);
 
   // 1. Serve the player page (same code as the live preview).
   const vite = await createServer({
@@ -85,7 +93,9 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
 
   let received = 0;
   let lastLog = Date.now();
-  const maxFrames = Math.ceil(video.maxSeconds * video.fps);
+  let lastProgress = 0;
+  // The simulation is deterministic, so a quick headless run gives the exact frame count up front.
+  const expectedFrames = new SimRun(def, { seed: opts.seed, params: opts.params, video: opts.video }).runToEnd().frame + 1;
   wss.on("connection", (ws) => {
     ws.on("message", (data: Buffer) => {
       received++;
@@ -93,10 +103,14 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
       const ack = () => ws.send("k");
       if (ok) ack();
       else encoder.stdin.once("drain", ack);
+      if (opts.onProgress && Date.now() - lastProgress > 1000) {
+        lastProgress = Date.now();
+        opts.onProgress({ frames: received, totalFrames: expectedFrames, fps: received / ((Date.now() - started) / 1000) });
+      }
       if (Date.now() - lastLog > 3000) {
         lastLog = Date.now();
         const rate = received / ((Date.now() - started) / 1000);
-        log(`  frame ${received} (${(received / video.fps).toFixed(1)} s of video, up to ${maxFrames}) at ${rate.toFixed(1)} frames/s`);
+        log(`  frame ${received} of ${expectedFrames} (${Math.round((100 * received) / expectedFrames)}%) at ${rate.toFixed(1)} frames/s`);
       }
     });
   });
@@ -138,6 +152,9 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
   await encoder.done;
   const per = (ms: number) => (ms / Math.max(1, result.frames)).toFixed(1);
   log(`  per frame: draw ${per(result.timing.draw)} ms, readback ${per(result.timing.read)} ms, waiting on encoder ${per(result.timing.send)} ms`);
+  if (result.frames !== expectedFrames) {
+    log(`  warning: browser run took ${result.frames} frames but the headless run predicted ${expectedFrames}; the simulation may not be deterministic`);
+  }
   if (received !== result.frames) throw new Error(`Frame count mismatch: page sent ${result.frames}, received ${received}`);
 
   // 4. Sound: the event log becomes a WAV, then gets muxed with the video.
@@ -162,7 +179,7 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
   ]).done;
   rmSync(work, { recursive: true, force: true });
 
-  const manifest = join(outDir, `${base}.json`);
+  const manifest = finalFile.replace(/\.mp4$/, ".json");
   const renderSeconds = (Date.now() - started) / 1000;
   writeFileSync(
     manifest,
@@ -184,7 +201,18 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
       2,
     ),
   );
-  return { file: finalFile, manifest, frames: result.frames, seconds, finishTime: result.finishTime, renderSeconds };
+  return {
+    file: finalFile,
+    fileBytes: statSync(finalFile).size,
+    params: result.params,
+    hook: result.hook,
+    eventCounts: countBy(result.events.map((e) => e.type)),
+    manifest,
+    frames: result.frames,
+    seconds,
+    finishTime: result.finishTime,
+    renderSeconds,
+  };
 }
 
 function encoderArgs(opts: RenderOptions): string[] {

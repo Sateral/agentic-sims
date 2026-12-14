@@ -13,7 +13,12 @@
     "scan": "tsx packages/renderer/src/cli.ts scan",
     "sims": "tsx packages/renderer/src/cli.ts list",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "tsx --test packages/renderer/test/simulations.test.ts"
+    "test": "tsx --test packages/renderer/test/simulations.test.ts",
+    "db:generate": "npm run generate -w @reels/db",
+    "db:migrate": "npm run migrate -w @reels/db",
+    "db:studio": "npm run studio -w @reels/db",
+    "worker": "tsx packages/worker/src/worker.ts",
+    "enqueue": "tsx packages/worker/src/enqueue.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
