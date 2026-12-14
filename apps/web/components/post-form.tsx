@@ -1,26 +1,43 @@
 "use client";
 
 import { useActionState } from "react";
+import { Loader2 } from "lucide-react";
+import { YouTubeIcon } from "./youtube-icon";
 import { postToYouTube, type FormState } from "@/app/renders/actions";
-
-const field = "w-full rounded-md border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-accent";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 
 export function PostForm({ renderId, defaultTitle }: { renderId: string; defaultTitle: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(postToYouTube.bind(null, renderId), {});
   return (
-    <form action={action} className="space-y-3 rounded-xl border border-line bg-panel p-4">
-      <input name="title" defaultValue={defaultTitle} maxLength={100} required className={field} />
-      <textarea name="description" rows={2} placeholder="Description (optional)" className={field} />
-      <div className="flex items-center gap-3">
-        <select name="privacy" defaultValue="private" className={`${field} w-auto`}>
-          <option value="private">Private</option>
-          <option value="unlisted">Unlisted</option>
-          <option value="public">Public</option>
-        </select>
-        <button disabled={pending} className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-bg disabled:opacity-60">
+    <form action={action} className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="title">Title</Label>
+        <Input id="title" name="title" defaultValue={defaultTitle} maxLength={100} required />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="description">Description</Label>
+        <Textarea id="description" name="description" rows={2} placeholder="Optional" />
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Select name="privacy" defaultValue="private">
+          <SelectTrigger className="w-32">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="private">Private</SelectItem>
+            <SelectItem value="unlisted">Unlisted</SelectItem>
+            <SelectItem value="public">Public</SelectItem>
+          </SelectContent>
+        </Select>
+        <Button type="submit" disabled={pending}>
+          {pending ? <Loader2 className="animate-spin" /> : <YouTubeIcon />}
           {pending ? "Queueing..." : "Post to YouTube"}
-        </button>
-        {state.error && <span className="text-sm text-rose-300">{state.error}</span>}
+        </Button>
+        {state.error && <span className="text-sm text-destructive">{state.error}</span>}
       </div>
     </form>
   );

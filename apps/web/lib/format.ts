@@ -19,3 +19,6 @@ export function ago(date: Date | null | undefined): string {
   for (const [unit, size] of units) if (Math.abs(diff) >= size) return relative.format(Math.round(diff / size), unit);
   return "just now";
 }
+
+const PLATFORMS: Record<string, string> = { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram" };
+export const platformName = (p: string) => PLATFORMS[p] ?? p;

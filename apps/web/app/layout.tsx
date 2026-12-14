@@ -1,33 +1,30 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ChartLine, Clapperboard, LayoutDashboard, Settings, Shapes } from "lucide-react";
+import { cookies } from "next/headers";
+import { GeistMono } from "geist/font/mono";
+import { GeistSans } from "geist/font/sans";
+import { AppSidebar } from "@/components/app-sidebar";
+import { SiteHeader } from "@/components/site-header";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { sidebarData } from "@/lib/data";
 import "./globals.css";
 
 export const metadata: Metadata = { title: "Simulation Reels" };
 
-const nav = [
-  { href: "/", label: "Overview", icon: LayoutDashboard },
-  { href: "/renders", label: "Renders", icon: Clapperboard },
-  { href: "/analytics", label: "Analytics", icon: ChartLine },
-  { href: "/simulations", label: "Simulations", icon: Shapes },
-  { href: "/settings", label: "Settings", icon: Settings },
-];
-
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const [jar, data] = await Promise.all([cookies(), sidebarData()]);
   return (
-    <html lang="en">
-      <body className="flex min-h-screen">
-        <aside className="w-56 shrink-0 border-r border-line bg-panel px-3 py-5">
-          <div className="mb-6 px-3 text-sm font-semibold tracking-wide">Simulation Reels</div>
-          <nav className="flex flex-col gap-1">
-            {nav.map(({ href, label, icon: Icon }) => (
-              <Link key={href} href={href} className="flex items-center gap-2 rounded-md px-3 py-2 text-sm text-muted hover:bg-line/60 hover:text-zinc-100">
-                <Icon size={16} /> {label}
-              </Link>
-            ))}
-          </nav>
-        </aside>
-        <main className="min-w-0 flex-1 px-8 py-7">{children}</main>
+    <html lang="en" className={`dark ${GeistSans.variable} ${GeistMono.variable}`}>
+      <body className="font-sans">
+        <TooltipProvider delayDuration={200}>
+          <SidebarProvider defaultOpen={jar.get("sidebar_state")?.value !== "false"}>
+            <AppSidebar {...data} />
+            <SidebarInset>
+              <SiteHeader />
+              <div className="mx-auto w-full max-w-7xl flex-1 px-6 py-8 lg:px-10">{children}</div>
+            </SidebarInset>
+          </SidebarProvider>
+        </TooltipProvider>
       </body>
     </html>
   );

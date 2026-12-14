@@ -1,12 +1,19 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { getRender } from "@/lib/data";
-import { bytes, seconds } from "@/lib/format";
+import { ExternalLink, RotateCcw } from "lucide-react";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { PageHeader } from "@/components/page-header";
+import { PostForm } from "@/components/post-form";
 import { ProgressBar } from "@/components/progress-bar";
 import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { getRender } from "@/lib/data";
+import { ago, bytes, platformName, seconds } from "@/lib/format";
 import { retry } from "../actions";
-import { PostForm } from "@/components/post-form";
+
+const value = (v: unknown) => (typeof v === "number" && !Number.isInteger(v) ? v.toFixed(2) : String(v));
 
 export default async function RenderPage(props: PageProps<"/renders/[id]">) {
   await connection();
@@ -20,30 +27,36 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
   const canPost = r.status === "done" && (!youtubePost || youtubePost.status === "failed");
 
   const facts: [string, React.ReactNode][] = [
-    ["Simulation", r.sim],
-    ["Seed", r.seed ?? "picked when rendering starts"],
+    ["Seed", r.seed ?? "Picked when rendering starts"],
     ["Length", seconds(r.durationSeconds)],
     ["Finishes at", seconds(r.finishTime)],
     ["Render time", seconds(r.renderSeconds)],
     ["File size", bytes(r.fileBytes)],
-    ["Clip on top", r.clip ?? "none"],
-    ["Events", r.eventCounts ? Object.entries(r.eventCounts).map(([k, v]) => `${v} ${k}`).join(", ") : "-"],
+    ["Clip on top", r.clip ?? "None"],
   ];
+  const params = Object.entries((r.params ?? r.overrides) as Record<string, unknown>);
 
   return (
-    <div className="space-y-6">
+    <>
       <AutoRefresh active={active} />
-      <div className="flex items-center gap-3">
-        <h1 className="text-xl font-semibold">{r.hook ?? r.sim}</h1>
-        <StatusBadge status={r.status} />
-      </div>
+      <PageHeader
+        title={r.hook ?? r.sim}
+        description={
+          <span className="flex items-center gap-2">
+            <StatusBadge status={r.status} />
+            <span>
+              {r.sim} · created {ago(r.createdAt)}
+            </span>
+          </span>
+        }
+      />
 
-      <div className="grid grid-cols-[minmax(0,360px)_1fr] gap-8">
-        <div className="aspect-[9/16] overflow-hidden rounded-xl border border-line bg-black">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_1fr]">
+        <Card className="aspect-[9/16] overflow-hidden bg-black p-0">
           {r.status === "done" ? (
-            <video src={`/api/renders/${r.id}/video`} controls playsInline className="h-full w-full" />
+            <video src={`/api/renders/${r.id}/video`} controls playsInline className="size-full" />
           ) : (
-            <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center text-sm text-muted">
+            <div className="flex size-full flex-col items-center justify-center gap-4 p-8 text-center text-sm text-muted-foreground">
               {r.status === "rendering" && (
                 <>
                   <ProgressBar value={r.progress} />
@@ -54,53 +67,81 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
               )}
               {r.status === "queued" && "Waiting for the worker. Is npm run worker running?"}
               {r.status === "failed" && (
-                <form action={retry.bind(null, r.id)} className="space-y-3">
-                  <p className="text-rose-300">{r.error}</p>
-                  <button className="rounded-md border border-line px-3 py-1.5 text-zinc-100 hover:bg-line/60">Retry render</button>
+                <form action={retry.bind(null, r.id)} className="space-y-4">
+                  <p className="text-destructive">{r.error}</p>
+                  <Button variant="outline" size="sm">
+                    <RotateCcw /> Retry render
+                  </Button>
                 </form>
               )}
             </div>
           )}
-        </div>
+        </Card>
 
         <div className="space-y-6">
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
-            {facts.map(([k, v]) => (
-              <div key={k}>
-                <dt className="text-muted">{k}</dt>
-                <dd className="break-words">{v}</dd>
-              </div>
-            ))}
-          </dl>
+          <Card>
+            <CardContent className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3">
+              {facts.map(([k, v]) => (
+                <div key={k} className="space-y-1">
+                  <div className="text-xs text-muted-foreground">{k}</div>
+                  <div className="truncate font-medium tabular-nums">{v}</div>
+                </div>
+              ))}
+              {r.eventCounts && (
+                <div className="col-span-full flex flex-wrap gap-2 border-t pt-4">
+                  {Object.entries(r.eventCounts).map(([k, n]) => (
+                    <span key={k} className="rounded-md bg-muted px-2 py-1 text-xs">
+                      <span className="font-medium tabular-nums">{n}</span> <span className="text-muted-foreground">{k}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
-          <section className="space-y-2">
-            <h2 className="font-medium">Posts</h2>
-            {posts.length === 0 ? (
-              <p className="text-sm text-muted">Not posted anywhere yet.</p>
-            ) : (
-              <ul className="space-y-1 text-sm">
-                {posts.map((p) => (
-                  <li key={p.id} className="flex items-center gap-3">
-                    <span className="w-20 capitalize">{p.platform}</span>
-                    <StatusBadge status={p.status} />
-                    {p.url && <a href={p.url} target="_blank" rel="noreferrer" className="truncate text-accent hover:underline">{p.url}</a>}
-                    {p.status === "failed" && <span className="truncate text-rose-300">{p.error}</span>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          <Card>
+            <CardHeader>
+              <CardTitle>Posts</CardTitle>
+              <CardDescription>{posts.length ? "Where this video is published." : "Not posted anywhere yet."}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {posts.map((p) => (
+                <div key={p.id} className="flex flex-wrap items-center gap-3 text-sm">
+                  <span className="w-20 font-medium">{platformName(p.platform)}</span>
+                  <StatusBadge status={p.status} />
+                  {p.url && (
+                    <a href={p.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-primary hover:underline">
+                      {p.url.replace("https://www.", "")} <ExternalLink className="size-3.5" />
+                    </a>
+                  )}
+                  {p.status === "failed" && <span className="text-destructive">{p.error}</span>}
+                </div>
+              ))}
+              {canPost && (
+                <>
+                  {posts.length > 0 && <Separator />}
+                  <PostForm renderId={r.id} defaultTitle={`${r.hook ?? r.sim} #shorts`} />
+                </>
+              )}
+            </CardContent>
+          </Card>
 
-          {canPost && <PostForm renderId={r.id} defaultTitle={`${r.hook ?? r.sim} #shorts`} />}
-
-          <section className="space-y-2">
-            <h2 className="font-medium">Parameters</h2>
-            <pre className="overflow-auto rounded-lg border border-line bg-panel p-3 text-xs text-muted">
-              {JSON.stringify(r.params ?? r.overrides, null, 2)}
-            </pre>
-          </section>
+          <Card>
+            <CardHeader>
+              <CardTitle>Parameters</CardTitle>
+              <CardDescription>The exact values this video was rendered with.</CardDescription>
+            </CardHeader>
+            <CardContent className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
+              {params.map(([k, v]) => (
+                <div key={k} className="flex items-baseline justify-between gap-3 border-b border-dashed pb-2">
+                  <span className="text-muted-foreground">{k}</span>
+                  <span className="font-mono text-xs tabular-nums">{value(v)}</span>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
         </div>
       </div>
-    </div>
+    </>
   );
 }

@@ -1,7 +1,13 @@
 import { eq } from "drizzle-orm";
 import { connection } from "next/server";
+import { Camera, Music } from "lucide-react";
+import { YouTubeIcon } from "@/components/youtube-icon";
 import { accounts, db } from "@reels/db";
 import { youtubeConfigured } from "@reels/platforms";
+import { PageHeader } from "@/components/page-header";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ago } from "@/lib/format";
 
 export default async function SettingsPage(props: PageProps<"/settings">) {
@@ -11,40 +17,69 @@ export default async function SettingsPage(props: PageProps<"/settings">) {
   const configured = youtubeConfigured();
 
   return (
-    <div className="max-w-2xl space-y-6">
-      <h1 className="text-xl font-semibold">Settings</h1>
-      {typeof notice === "string" && <p className="rounded-lg border border-line bg-panel px-4 py-3 text-sm">{notice}</p>}
+    <div className="max-w-3xl">
+      <PageHeader title="Settings" description="Connect the channels videos are posted to." />
+      {typeof notice === "string" && (
+        <Card className="mb-6 py-3">
+          <CardContent className="text-sm">{notice}</CardContent>
+        </Card>
+      )}
 
-      <section className="space-y-3 rounded-xl border border-line bg-panel p-5">
-        <div className="flex items-center justify-between">
-          <h2 className="font-medium">YouTube</h2>
-          {youtube && <span className="text-sm text-emerald-300">Connected</span>}
-        </div>
-        {!configured ? (
-          <p className="text-sm text-muted">
-            Add <code>YOUTUBE_CLIENT_ID</code> and <code>YOUTUBE_CLIENT_SECRET</code> to <code>.env</code>, then restart the dashboard.
-          </p>
-        ) : (
-          <>
-            {youtube && (
-              <p className="text-sm text-muted">
-                {youtube.name} · connected {ago(youtube.connectedAt)}
-              </p>
+      <div className="space-y-4">
+        <Card>
+          <CardHeader className="flex flex-row items-start gap-4">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+              <YouTubeIcon className="size-5" />
+            </span>
+            <div className="flex-1 space-y-1.5">
+              <CardTitle className="flex items-center gap-2">
+                YouTube
+                {youtube && (
+                  <Badge variant="outline" className="gap-1.5 rounded-full font-normal">
+                    <span className="size-1.5 rounded-full bg-success" /> Connected
+                  </Badge>
+                )}
+              </CardTitle>
+              <CardDescription>
+                {youtube ? `${youtube.name} · connected ${ago(youtube.connectedAt)}` : "Uploads Shorts and reads their views and retention."}
+              </CardDescription>
+            </div>
+            {configured && (
+              <Button asChild variant={youtube ? "outline" : "default"}>
+                <a href="/api/youtube/connect">{youtube ? "Reconnect" : "Connect"}</a>
+              </Button>
             )}
-            <a href="/api/youtube/connect" className="inline-block rounded-md bg-accent px-4 py-2 text-sm font-medium text-bg">
-              {youtube ? "Reconnect" : "Connect YouTube"}
-            </a>
-          </>
-        )}
-        <p className="text-xs text-muted">
-          Uploads from an API project that hasn&apos;t passed Google&apos;s audit are locked to private until the audit clears.
-        </p>
-      </section>
+          </CardHeader>
+          <CardContent className="text-sm text-muted-foreground">
+            {configured ? (
+              "Until Google audits the API project, every upload is forced to private."
+            ) : (
+              <>
+                Add <code className="text-foreground">YOUTUBE_CLIENT_ID</code> and <code className="text-foreground">YOUTUBE_CLIENT_SECRET</code> to{" "}
+                <code className="text-foreground">.env</code>, then restart the dashboard.
+              </>
+            )}
+          </CardContent>
+        </Card>
 
-      <section className="space-y-1 rounded-xl border border-line bg-panel p-5">
-        <h2 className="font-medium">TikTok and Instagram</h2>
-        <p className="text-sm text-muted">Not built yet. They need their own app approvals first.</p>
-      </section>
+        {[
+          { name: "TikTok", icon: Music },
+          { name: "Instagram Reels", icon: Camera },
+        ].map(({ name, icon: Icon }) => (
+          <Card key={name} className="opacity-70">
+            <CardHeader className="flex flex-row items-start gap-4">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+                <Icon className="size-5 text-muted-foreground" />
+              </span>
+              <div className="flex-1 space-y-1.5">
+                <CardTitle>{name}</CardTitle>
+                <CardDescription>Not built yet. It needs its own app approval first.</CardDescription>
+              </div>
+              <Badge variant="secondary">Coming later</Badge>
+            </CardHeader>
+          </Card>
+        ))}
+      </div>
     </div>
   );
 }
