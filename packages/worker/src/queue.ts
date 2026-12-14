@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
 import { databaseUrl, db, posts, renders, type Post, type Render } from "@reels/db";
 
-export const QUEUES = { render: "render", publish: "publish" } as const;
+export const QUEUES = { render: "render", publish: "publish", metrics: "metrics" } as const;
 
 export interface RenderJob {
   renderId: string;
@@ -11,6 +11,11 @@ export interface RenderJob {
 export interface PublishJob {
   postId: string;
   privacy: "private" | "unlisted" | "public";
+}
+
+export interface MetricsJob {
+  /** Snapshot every published post now, instead of only the ones that are due. */
+  force?: boolean;
 }
 
 let boss: Promise<PgBoss> | undefined;
@@ -96,4 +101,10 @@ export async function enqueuePost(req: EnqueuePost): Promise<Post> {
   const q = await queue();
   await q.send(QUEUES.publish, { postId: row.id, privacy: req.privacy } satisfies PublishJob, { retryLimit: 2, retryDelay: 60 });
   return row;
+}
+
+/** Asks the worker to snapshot metrics for every published post now (the dashboard's refresh button). */
+export async function refreshMetrics(): Promise<void> {
+  const q = await queue();
+  await q.send(QUEUES.metrics, { force: true } satisfies MetricsJob, { singletonKey: "refresh", singletonSeconds: 60 });
 }
