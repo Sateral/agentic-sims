@@ -43,6 +43,7 @@ npm run sims                                   # list simulations
 npm run scan -- ring-escape                    # which seeds finish between 25 and 55 s
 npm run render -- ring-escape --seed auto      # pick a good seed and render it
 npm run render -- ring-escape --seed 49 --param rings=20 --param balls=2
+npm run render -- maze-race --seed auto --param favorite=dfs   # pick a maze DFS wins
 npm test                                       # determinism checks for every simulation
 ```
 
