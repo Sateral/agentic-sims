@@ -45,6 +45,9 @@ export interface State {
   clock: number;
   finished: number;
   countdown: number;
+  /** Racer currently closest to the exit, or -1 before anyone pulls ahead. */
+  leader: number;
+  nextBeat: number;
   time: number;
 }
 
@@ -132,6 +135,8 @@ export function init(p: Params, { rng }: InitContext): State {
     clock: 0,
     finished: 0,
     countdown: 0,
+    leader: -1,
+    nextBeat: INTRO,
     time: 0,
   };
 }
@@ -166,12 +171,40 @@ export function step(s: State, { dt, time, emit }: StepContext): void {
         r.foundAt = s.time;
         placedThisTick++;
         emit("found", { racer: i, place: r.place, explored: r.order.length, path: r.path.length });
-      } else {
-        emit("visit", { racer: i, closeness: 1 - d / s.startDist });
       }
     });
     s.finished += placedThisTick;
+    updateLeader(s, emit);
   }
+
+  // One soft beat that speeds up and climbs in pitch as the race leader nears
+  // the exit, instead of a sound per tile (four racers made that a wall of beeps).
+  if (s.finished < s.racers.length && s.time >= s.nextBeat) {
+    const close = leaderCloseness(s);
+    emit("beat", { closeness: close });
+    s.nextBeat += 0.5 - 0.25 * close;
+  }
+}
+
+function leaderCloseness(s: State): number {
+  let best = s.startDist;
+  for (const r of s.racers) if (!r.place) best = Math.min(best, r.best);
+  return 1 - best / s.startDist;
+}
+
+/** Emits "lead" when a racer still searching gets strictly closer to the exit than the current leader. */
+function updateLeader(s: State, emit: StepContext["emit"]): void {
+  const current = s.leader >= 0 && !s.racers[s.leader].place ? s.racers[s.leader].best : s.startDist;
+  let next = s.leader >= 0 && !s.racers[s.leader].place ? s.leader : -1;
+  let best = current;
+  s.racers.forEach((r, i) => {
+    if (!r.place && r.best < best) {
+      best = r.best;
+      next = i;
+    }
+  });
+  if (next !== s.leader && next >= 0) emit("lead", { racer: next });
+  s.leader = next;
 }
 
 export function isFinished(s: State): boolean {

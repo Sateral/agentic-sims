@@ -4,8 +4,10 @@ import { view } from "./view";
 
 // Each racer plays from its own side of the stereo field, matching its panel.
 const PAN = [-0.55, 0.55, -0.55, 0.55];
-// A pentatonic ladder: the closer a racer gets to the exit, the higher its notes.
+// A pentatonic ladder: the closer the leader gets to the exit, the higher and faster the beat.
 const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+// A pluck when a racer takes the lead, one note per racer so you learn who it is by ear.
+const LEAD_NOTES = [67, 71, 74, 79];
 
 export default defineSimulation({
   id: "maze-race",
@@ -30,11 +32,14 @@ export default defineSimulation({
       { preset: "kick", gain: 0.8 },
       { preset: "chime", note: 84, gain: 0.45 },
     ],
-    visit: (ev): SoundCue => {
-      const racer = Number(ev.data?.racer ?? 0);
+    beat: (ev): SoundCue => {
       const close = Math.max(0, Math.min(1, Number(ev.data?.closeness ?? 0)));
-      const note = 60 + PENTA[Math.round(close * (PENTA.length - 1))];
-      return { preset: "pop", note, gain: 0.11, pan: PAN[racer] };
+      const note = 57 + PENTA[Math.round(close * (PENTA.length - 1))];
+      return { preset: "marimba", note, gain: 0.32 };
+    },
+    lead: (ev): SoundCue => {
+      const racer = Number(ev.data?.racer ?? 0);
+      return { preset: "pluck", note: LEAD_NOTES[racer], gain: 0.3, pan: PAN[racer] };
     },
     found: (ev): SoundCue[] => {
       const place = Number(ev.data?.place ?? 1);
