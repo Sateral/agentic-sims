@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 import { DEFAULT_FINISH_WINDOW, type SimulationDefinition } from "@reels/core";
 import { discoverSimulations, getSimulation } from "./discover";
 import { renderVideo } from "./render";
-import { pickSeed, scanSeeds } from "./scan";
+import { findSeed, scanSeeds } from "./scan";
 
 const HELP = `Simulation Reels
 
@@ -79,7 +79,7 @@ async function main() {
       if (!values.seed || values.seed === "auto") {
         const [min, max] = windowFor(def);
         const from = Math.floor(Math.random() * 1e6);
-        const hit = pickSeed(scanSeeds(def, from, 500, params), min, max);
+        const hit = findSeed(def, from, 500, [min, max], params);
         if (!hit) throw new Error(`No seed in ${from}..${from + 500} finishes within ${min}-${max} s; widen --min/--max`);
         seed = hit.seed;
         console.log(`Picked seed ${seed} (finishes at ${hit.finishTime!.toFixed(1)} s)`);

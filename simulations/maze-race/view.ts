@@ -4,13 +4,15 @@ import { BEAT, INTRO, type Params, type Racer, type State } from "./logic";
 
 /** Each algorithm keeps its colour and one-line character across videos. */
 const LOOKS: Record<AlgorithmId, { color: number; style: string }> = {
-  bfs: { color: 0x7db4ff, style: "Spreads out evenly" },
+  bfs: { color: 0x8fc1ff, style: "Spreads out evenly" },
   dfs: { color: 0xff8468, style: "Commits to one path" },
   astar: { color: 0xffd54a, style: "Plans the shortest way" },
   greedy: { color: 0x5fe3a1, style: "Runs at the exit" },
+  twoway: { color: 0xd3a6ff, style: "Starts from both ends" },
+  tremaux: { color: 0xffa9cf, style: "Marks where it has been" },
+  wall: { color: 0xc6e85a, style: "Never lets go of the wall" },
+  random: { color: 0xf3ead9, style: "Guesses every time" },
 };
-/** Background, which is also the colour of the maze walls. */
-const THEMES = [0x2b4bc4, 0x6a3493, 0x0e6b63, 0xa63a28];
 const INK = 0x14110f;
 const WHITE = 0xffffff;
 const FONT = "Bricolage Grotesque, Arial, sans-serif";
@@ -28,6 +30,40 @@ function mix(a: number, b: number, t: number): number {
   return ch(16) | ch(8) | ch(0);
 }
 
+/** Hue ranges, in degrees, that look good behind the maze: violet to brick red, and green to teal. */
+const HUES = [
+  [290, 392],
+  [145, 238],
+] as const;
+
+/**
+ * Background colour, which is also the maze walls. `start` picks a range and a
+ * place in it; the colour then drifts back and forth, crossing most of the
+ * range in one video. Brightness never changes, so white text and the racers
+ * stay readable. Pure blue looks harsh on a phone and dark yellow looks muddy,
+ * so neither is in range.
+ */
+function wallColor(start: number, time: number): number {
+  const [from, to] = HUES[start < 0.5 ? 0 : 1];
+  const swing = ((start * 4) % 2) + time * 0.04;
+  const place = 1 - Math.abs((swing % 2) - 1);
+  const hue = ((from + (to - from) * place) * Math.PI) / 180;
+  const [L, a, b] = [0.45, 0.13 * Math.cos(hue), 0.13 * Math.sin(hue)];
+  // OKLab to sRGB.
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const channel = (v: number) => {
+    const c = Math.max(0, Math.min(1, v));
+    return Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
+  };
+  return (
+    (channel(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s) << 16) |
+    (channel(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s) << 8) |
+    channel(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s)
+  );
+}
+
 const clamp = (t: number) => Math.max(0, Math.min(1, t));
 const easeOut = (t: number) => 1 - (1 - clamp(t)) ** 3;
 
@@ -37,11 +73,11 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   type Gfx = InstanceType<typeof Graphics>;
   type Label = InstanceType<typeof Text>;
 
-  const theme = THEMES[params.theme];
   const label = (text: string, size: number, fill: number, weight: "600" | "800" = "800"): Label =>
     new Text({ text, style: { fontFamily: FONT, fontWeight: weight, fontSize: size, fill } });
 
-  stage.addChild(new Graphics().rect(0, 0, width, height).fill({ color: theme }));
+  const background = new Graphics().rect(0, 0, width, height).fill({ color: WHITE });
+  stage.addChild(background);
 
   const headline = label(hook, 82, WHITE);
   headline.anchor.set(0.5);
@@ -101,6 +137,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       const edge = i === 0 ? MARGIN : width - MARGIN;
       // Name plate in the racer's colour, with the distance left next to it.
       const name = label(r.name, 72, INK);
+      name.scale.set(Math.min(1, 236 / name.width));
       const plateWidth = name.width + 48;
       const plate = new Graphics().roundRect(0, 0, plateWidth, 96, 18).fill({ color: look.color });
       plate.position.set(i === 0 ? edge : edge - plateWidth, 296);
@@ -175,7 +212,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     }
     const big = r.place ? (r.place === 1 ? "1st" : "2nd") : String(r.best);
     if (b.big.text !== big) b.big.text = big;
-    const small = r.place ? `${r.order.length} checked` : "squares away";
+    const small = r.place ? `${r.order.length} moves` : "squares away";
     if (b.small.text !== small) b.small.text = small;
   }
 
@@ -220,6 +257,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
 
       s.racers.forEach((r, i) => drawRacer(s, r, runners[i], f.time));
       drawMarkers(s, f.time);
+      background.tint = wallColor(params.color, f.time);
 
       if (s.finished) {
         if (!announced) announce(s);

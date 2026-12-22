@@ -11,16 +11,40 @@ export interface Maze {
   open: Uint8Array;
 }
 
-export type Shape = "full" | "disc" | "heart";
+export const SHAPES = ["full", "disc", "heart", "diamond", "hexagon", "cross", "ring", "blob"] as const;
+export type Shape = (typeof SHAPES)[number];
 
-/** Whether a cell belongs to the shape; u and v run from -1 to 1 across the grid, v pointing down. */
-const SHAPES: Record<Shape, (u: number, v: number) => boolean> = {
-  full: () => true,
-  disc: (u, v) => u * u + v * v <= 1.04,
-  // Two circles for the lobes, a wedge for the point.
-  heart: (u, v) =>
-    (Math.abs(u) - 0.5) ** 2 + (v + 0.45) ** 2 <= 0.28 || (v >= -0.3 && Math.abs(u) <= 0.79 * (1.05 - v)),
-};
+/** Whether a cell belongs to the maze; u and v run from -1 to 1 across the grid, v pointing down. */
+type Outline = (u: number, v: number) => boolean;
+
+function outline(shape: Shape, rng: Rng): Outline {
+  switch (shape) {
+    case "full":
+      return () => true;
+    case "disc":
+      return (u, v) => u * u + v * v <= 1.04;
+    case "heart":
+      // Two circles for the lobes, a wedge for the point.
+      return (u, v) =>
+        (Math.abs(u) - 0.5) ** 2 + (v + 0.45) ** 2 <= 0.28 || (v >= -0.3 && Math.abs(u) <= 0.79 * (1.05 - v));
+    case "diamond":
+      return (u, v) => Math.abs(u) + Math.abs(v) <= 1.12;
+    case "hexagon":
+      return (u, v) => Math.abs(u) <= 1.3 - 0.75 * Math.abs(v);
+    case "cross":
+      return (u, v) => Math.abs(u) <= 0.5 || Math.abs(v) <= 0.45;
+    case "ring":
+      return (u, v) => u * u + v * v <= 1.04 && u * u + v * v >= 0.13;
+    case "blob": {
+      // A new outline every time: a circle bent by a few random waves.
+      const waves = [2, 3, 4, 5].map((k) => ({ k, size: rng.range(0.03, 0.34 / k), phase: rng.range(0, Math.PI * 2) }));
+      return (u, v) => {
+        const angle = Math.atan2(v, u);
+        return Math.hypot(u, v) <= waves.reduce((r, w) => r + w.size * Math.cos(w.k * angle + w.phase), 0.93);
+      };
+    }
+  }
+}
 
 const DIRS = [
   [1, 0],
@@ -29,32 +53,47 @@ const DIRS = [
   [0, -1],
 ] as const;
 
-/** Perfect maze by randomized depth-first carving, then `braid` of the dead ends opened up to add loops. */
-export function generateMaze(cols: number, rows: number, shape: Shape, braid: number, rng: Rng): Maze {
+export interface MazeOptions {
+  cols: number;
+  rows: number;
+  shape: Shape;
+  /** 0 carves long winding corridors, 1 many short branches. */
+  branching: number;
+  /** Share of dead ends opened into loops. */
+  braid: number;
+}
+
+/** Carves outwards from one cell until the outline is full, then opens some dead ends. */
+export function generateMaze({ cols, rows, shape, branching, braid }: MazeOptions, rng: Rng): Maze {
   const width = cols * 2 + 1;
   const open = new Uint8Array(width * (rows * 2 + 1));
   const at = (x: number, y: number) => y * width + x;
+  const within = outline(shape, rng);
   const inside = (x: number, y: number) => {
     const col = (x - 1) / 2;
     const row = (y - 1) / 2;
     if (col < 0 || row < 0 || col >= cols || row >= rows) return false;
-    return SHAPES[shape]((2 * (col + 0.5)) / cols - 1, (2 * (row + 0.5)) / rows - 1);
+    return within((2 * (col + 0.5)) / cols - 1, (2 * (row + 0.5)) / rows - 1);
   };
 
-  const first: [number, number] = [2 * Math.floor(cols / 2) + 1, 2 * Math.floor(rows / 2) + 1];
-  const stack = [first];
-  open[at(...first)] = 1;
-  while (stack.length) {
-    const [x, y] = stack[stack.length - 1];
+  // Start in the middle column, at the first cell inside the outline.
+  let y0 = 2 * Math.floor(rows / 2) + 1;
+  const x0 = 2 * Math.floor(cols / 2) + 1;
+  while (y0 > 1 && !inside(x0, y0)) y0 -= 2;
+  const active: [number, number][] = [[x0, y0]];
+  open[at(x0, y0)] = 1;
+  while (active.length) {
+    const i = rng.next() < branching ? rng.int(0, active.length - 1) : active.length - 1;
+    const [x, y] = active[i];
     const options = DIRS.filter(([dx, dy]) => inside(x + dx * 2, y + dy * 2) && !open[at(x + dx * 2, y + dy * 2)]);
     if (!options.length) {
-      stack.pop();
+      active.splice(i, 1);
       continue;
     }
     const [dx, dy] = rng.pick(options);
     open[at(x + dx, y + dy)] = 1;
     open[at(x + dx * 2, y + dy * 2)] = 1;
-    stack.push([x + dx * 2, y + dy * 2]);
+    active.push([x + dx * 2, y + dy * 2]);
   }
 
   // Loops make the race interesting: without them there is only one route to find.
