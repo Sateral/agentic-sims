@@ -1,15 +1,26 @@
 import type { Rng } from "@reels/core";
 
 /**
- * A maze stored as a tile grid of size (2n+1) x (2n+1): odd coordinates are
- * cells, the tiles between them are walls or openings, the border is wall.
+ * A maze stored as a tile grid of (2 cols + 1) x (2 rows + 1): odd coordinates
+ * are cells, the tiles between them are walls or openings, the border is wall.
  */
 export interface Maze {
-  /** Tiles per side. */
-  size: number;
-  /** 1 = open, 0 = wall; index = y * size + x. */
+  /** Tiles per row. */
+  width: number;
+  /** 1 = open, 0 = wall; index = y * width + x. */
   open: Uint8Array;
 }
+
+export type Shape = "full" | "disc" | "heart";
+
+/** Whether a cell belongs to the shape; u and v run from -1 to 1 across the grid, v pointing down. */
+const SHAPES: Record<Shape, (u: number, v: number) => boolean> = {
+  full: () => true,
+  disc: (u, v) => u * u + v * v <= 1.04,
+  // Two circles for the lobes, a wedge for the point.
+  heart: (u, v) =>
+    (Math.abs(u) - 0.5) ** 2 + (v + 0.45) ** 2 <= 0.28 || (v >= -0.3 && Math.abs(u) <= 0.79 * (1.05 - v)),
+};
 
 const DIRS = [
   [1, 0],
@@ -19,19 +30,23 @@ const DIRS = [
 ] as const;
 
 /** Perfect maze by randomized depth-first carving, then `braid` of the dead ends opened up to add loops. */
-export function generateMaze(cells: number, braid: number, rng: Rng): Maze {
-  const size = cells * 2 + 1;
-  const open = new Uint8Array(size * size);
-  const at = (x: number, y: number) => y * size + x;
-  const stack: [number, number][] = [[1, 1]];
-  open[at(1, 1)] = 1;
+export function generateMaze(cols: number, rows: number, shape: Shape, braid: number, rng: Rng): Maze {
+  const width = cols * 2 + 1;
+  const open = new Uint8Array(width * (rows * 2 + 1));
+  const at = (x: number, y: number) => y * width + x;
+  const inside = (x: number, y: number) => {
+    const col = (x - 1) / 2;
+    const row = (y - 1) / 2;
+    if (col < 0 || row < 0 || col >= cols || row >= rows) return false;
+    return SHAPES[shape]((2 * (col + 0.5)) / cols - 1, (2 * (row + 0.5)) / rows - 1);
+  };
+
+  const first: [number, number] = [2 * Math.floor(cols / 2) + 1, 2 * Math.floor(rows / 2) + 1];
+  const stack = [first];
+  open[at(...first)] = 1;
   while (stack.length) {
     const [x, y] = stack[stack.length - 1];
-    const options = DIRS.filter(([dx, dy]) => {
-      const nx = x + dx * 2;
-      const ny = y + dy * 2;
-      return nx > 0 && ny > 0 && nx < size - 1 && ny < size - 1 && !open[at(nx, ny)];
-    });
+    const options = DIRS.filter(([dx, dy]) => inside(x + dx * 2, y + dy * 2) && !open[at(x + dx * 2, y + dy * 2)]);
     if (!options.length) {
       stack.pop();
       continue;
@@ -42,36 +57,33 @@ export function generateMaze(cells: number, braid: number, rng: Rng): Maze {
     stack.push([x + dx * 2, y + dy * 2]);
   }
 
-  // Loops make the race interesting: without them every algorithm walks the same single path.
-  for (let y = 1; y < size - 1; y += 2) {
-    for (let x = 1; x < size - 1; x += 2) {
+  // Loops make the race interesting: without them there is only one route to find.
+  for (let y = 1; y < rows * 2; y += 2) {
+    for (let x = 1; x < cols * 2; x += 2) {
+      if (!open[at(x, y)]) continue;
       const walls = DIRS.filter(([dx, dy]) => !open[at(x + dx, y + dy)]);
       if (walls.length !== 3 || rng.next() >= braid) continue;
-      const inner = walls.filter(([dx, dy]) => {
-        const nx = x + dx * 2;
-        const ny = y + dy * 2;
-        return nx > 0 && ny > 0 && nx < size - 1 && ny < size - 1;
-      });
+      const inner = walls.filter(([dx, dy]) => inside(x + dx * 2, y + dy * 2));
       if (!inner.length) continue;
       const [dx, dy] = rng.pick(inner);
       open[at(x + dx, y + dy)] = 1;
     }
   }
-  return { size, open };
+  return { width, open };
 }
 
 export function neighbors(maze: Maze, tile: number): number[] {
-  const { size, open } = maze;
-  const x = tile % size;
-  const y = (tile - x) / size;
+  const { width, open } = maze;
+  const x = tile % width;
+  const y = (tile - x) / width;
   const out: number[] = [];
   for (const [dx, dy] of DIRS) {
-    const n = (y + dy) * size + (x + dx);
+    const n = (y + dy) * width + (x + dx);
     if (open[n]) out.push(n);
   }
   return out;
 }
 
-export function manhattan(size: number, a: number, b: number): number {
-  return Math.abs((a % size) - (b % size)) + Math.abs(Math.floor(a / size) - Math.floor(b / size));
+export function manhattan(width: number, a: number, b: number): number {
+  return Math.abs((a % width) - (b % width)) + Math.abs(Math.floor(a / width) - Math.floor(b / width));
 }

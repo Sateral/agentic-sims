@@ -3,6 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/player.ts" },
-  "dependencies": { "@reels/core": "*", "pixi.js": "^8.23.0" }
+  "exports": {
+    ".": "./src/player.ts"
+  },
+  "dependencies": {
+    "@fontsource/bricolage-grotesque": "^5.3.2",
+    "@reels/core": "*",
+    "pixi.js": "^8.23.0"
+  }
 }

@@ -49,8 +49,14 @@ export default defineSimulation({
 - **Use the `pixi` module passed to `view`**, not an import of `pixi.js`, so simulations load in plain Node.
 - Physics can be anything: hand-written, a WebAssembly engine such as Rapier, or a grid algorithm.
 
+## Text
+
+"Bricolage Grotesque" (weights 600 and 800) is bundled and loaded before the view starts. The hook caption is drawn
+for you; set `ownsHook: true` to draw `ctx.hook` yourself.
+
 ## Sound presets
 
-`pluck`, `marimba`, `pop`, `shatter`, `chime`, `kick`, `whoosh` are synthesized, so no audio files are needed.
+Effects: `pluck`, `marimba`, `pop`, `shatter`, `chime`, `kick`, `whoosh`. Music: `pad`, `bass`, `keys`, `hat`, `snap`.
+All are synthesized, so no audio files are needed. Add `reverb: 0.3` to a sound to place it in a room.
 `note` is a MIDI number (60 = middle C). For your own samples use `{ file: "sounds/hit.wav" }`, relative to the
 simulation folder; files must be 16-bit, 48 kHz WAV.

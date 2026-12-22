@@ -5,23 +5,20 @@ import { manhattan, neighbors, type Maze } from "./maze";
 export interface Search {
   /** Tiles in the order the algorithm explored them; the last one is the goal. */
   order: number[];
+  /** For each entry of `order`, the tile it was reached from (the start points at itself). */
+  from: number[];
   /** Start to goal, the route the algorithm found. */
   path: number[];
 }
 
 export type AlgorithmId = "bfs" | "dfs" | "astar" | "greedy";
 
-export const ALGORITHMS: { id: AlgorithmId; name: string }[] = [
-  { id: "bfs", name: "BFS" },
-  { id: "dfs", name: "DFS" },
-  { id: "astar", name: "A*" },
-  { id: "greedy", name: "GREEDY" },
-];
+export const ALGORITHM_NAMES: Record<AlgorithmId, string> = { bfs: "BFS", dfs: "DFS", astar: "A*", greedy: "Greedy" };
 
 function finish(order: number[], parent: Map<number, number>, goal: number): Search {
   const path = [goal];
   while (parent.has(path[path.length - 1])) path.push(parent.get(path[path.length - 1])!);
-  return { order, path: path.reverse() };
+  return { order, from: order.map((tile) => parent.get(tile) ?? tile), path: path.reverse() };
 }
 
 function bfs(maze: Maze, start: number, goal: number): Search {
@@ -70,7 +67,7 @@ function dfs(maze: Maze, start: number, goal: number, rng: Rng): Search {
 
 /** Best-first search. A* ranks by distance walked + estimate left; greedy only by the estimate. */
 function bestFirst(maze: Maze, start: number, goal: number, greedy: boolean): Search {
-  const h = (t: number) => manhattan(maze.size, t, goal);
+  const h = (t: number) => manhattan(maze.width, t, goal);
   const order: number[] = [];
   const parent = new Map<number, number>();
   const cost = new Map([[start, 0]]);

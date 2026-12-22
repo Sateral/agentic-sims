@@ -11,6 +11,9 @@ export const DEFAULT_VIDEO: VideoSettings = {
   tailSeconds: 2.5,
 };
 
+/** Used for automatic seeds when a simulation sets no `finishWindow`. */
+export const DEFAULT_FINISH_WINDOW: [number, number] = [25, 55];
+
 export interface RunOptions {
   seed: number;
   /** Overrides applied on top of defaults and per-seed variations. */

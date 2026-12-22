@@ -1,29 +1,39 @@
 import { z } from "zod";
 import type { InitContext, Rng, StepContext } from "@reels/core";
-import { ALGORITHMS, runSearch, type AlgorithmId } from "./algorithms";
+import { ALGORITHM_NAMES, runSearch, type AlgorithmId } from "./algorithms";
 import { generateMaze, manhattan, type Maze } from "./maze";
 
+const algorithm = z.enum(["bfs", "dfs", "astar", "greedy"]);
+
 export const params = z.object({
-  /** Cells per side of the maze (the tile grid is 2n+1). */
-  cells: z.number().int().min(5).max(30).default(15),
+  /** The two algorithms in this race. */
+  first: algorithm.default("bfs"),
+  second: algorithm.default("dfs"),
+  /** Cells across the maze; the height follows from the space on screen. */
+  cells: z.number().int().min(8).max(24).default(14),
+  shape: z.enum(["full", "disc", "heart"]).default("full"),
   /** Share of dead ends opened into loops, 0..1. */
   braid: z.number().min(0).max(1).default(0.35),
   /** Seconds from GO until the last racer reaches the exit. */
-  raceSeconds: z.number().min(5).max(55).default(28),
-  /** Algorithm the maze is picked to favour, or "any" for the closest race. Results are always real searches. */
-  favorite: z.enum(["any", "bfs", "dfs", "astar", "greedy"]).default("any"),
-  /** Mazes to try when looking for a close race. */
-  attempts: z.number().int().min(1).max(400).default(120),
+  raceSeconds: z.number().min(5).max(55).default(18),
+  /** Look for a maze this racer wins. Only the maze is chosen; the searches always run for real. */
+  winner: z.enum(["any", "first", "second"]).default("any"),
+  /** Mazes to try when looking for a good race. */
+  attempts: z.number().int().min(1).max(400).default(150),
+  /** Colour scheme, 0..3. */
+  theme: z.number().int().min(0).max(3).default(0),
 });
 export type Params = z.infer<typeof params>;
 
-/** Seconds of countdown before the race starts. */
-export const INTRO = 1.3;
+/** The soundtrack runs at 120 BPM; the countdown is three beats of it. */
+export const BEAT = 0.5;
+export const INTRO = 3 * BEAT;
 
 export interface Racer {
   id: AlgorithmId;
   name: string;
   order: number[];
+  from: number[];
   path: number[];
   /** Tiles explored so far. */
   progress: number;
@@ -47,19 +57,36 @@ export interface State {
   countdown: number;
   /** Racer currently closest to the exit, or -1 before anyone pulls ahead. */
   leader: number;
-  nextBeat: number;
+  /** A lead change waiting for the next sixteenth note, or -1. */
+  pendingLead: number;
+  /** Sixteenth notes played so far. */
+  pulse: number;
+  /** How full the soundtrack is, 0..3. Changes only at the start of a bar. */
+  intensity: number;
   time: number;
 }
 
+// BFS against A* is left out: A* is a smarter BFS and practically never loses.
+const MATCHUPS = [
+  ["bfs", "dfs"],
+  ["bfs", "dfs"],
+  ["dfs", "astar"],
+  ["greedy", "astar"],
+  ["dfs", "greedy"],
+  ["bfs", "greedy"],
+] as const;
+
 export function vary(rng: Rng): Partial<Params> {
-  // BFS checks every tile in rings around the start, so on a long maze it can't
-  // come first; it races as the slow-but-sure underdog that finds the shortest route.
-  const favorite = rng.pick(["any", "dfs", "dfs", "astar", "astar", "greedy", "greedy"] as const);
+  const [first, second] = rng.pick(MATCHUPS);
   return {
-    cells: rng.int(13, 17),
-    braid: rng.range(0.2, 0.5),
-    raceSeconds: rng.range(24, 32),
-    favorite,
+    first,
+    second,
+    cells: rng.int(13, 16),
+    shape: rng.pick(["full", "full", "disc", "heart"] as const),
+    braid: rng.range(0.25, 0.55),
+    raceSeconds: rng.range(16, 20),
+    winner: rng.pick(["first", "second"] as const),
+    theme: rng.int(0, 3),
   };
 }
 
@@ -71,53 +98,46 @@ interface Candidate {
   score: number;
 }
 
-function randomCell(rng: Rng, cells: number, size: number, xr: [number, number], yr: [number, number]): number {
-  const x = 1 + 2 * rng.int(Math.floor(xr[0] * (cells - 1)), Math.floor(xr[1] * (cells - 1)));
-  const y = 1 + 2 * rng.int(Math.floor(yr[0] * (cells - 1)), Math.floor(yr[1] * (cells - 1)));
-  return y * size + x;
-}
-
-/**
- * Lower is better: a close fight for first, nobody done in the opening
- * seconds, and (when set) the favourite on top. Every number comes from
- * really running the four searches on that maze.
- */
-function score(counts: number[], favorite: Params["favorite"]): number {
-  const sorted = [...counts].sort((a, b) => a - b);
-  const [c1, c2] = sorted;
-  const last = sorted[sorted.length - 1];
-  let s = (c2 - c1) / c1;
-  if (c1 === c2) s += 1; // a tie for first is an anticlimax
-  if (c1 / last < 0.4) s += (0.4 - c1 / last) * 4; // winner done too early, the rest drags
-  if (favorite !== "any") {
-    const fav = counts[ALGORITHMS.findIndex((a) => a.id === favorite)];
-    if (fav !== c1 || c1 === c2) s += 10;
-  }
+/** Lower is better. Every number comes from really running both searches on that maze. */
+function score([a, b]: number[], openTiles: number, winner: Params["winner"]): number {
+  const least = Math.min(a, b);
+  // Close, but with a gap the eye can see (about a second).
+  let s = Math.abs(Math.abs(a - b) / least - 0.06);
+  // Both should have to roam: nobody wants a winner who walks straight out.
+  s += 3 * Math.max(0, 0.5 - least / openTiles);
+  if (a === b) s += 1;
+  if (winner !== "any" && (winner === "first") !== a < b) s += 10;
   return s;
 }
 
 export function init(p: Params, { rng }: InitContext): State {
+  const ids = [p.first, p.second];
+  const rows = Math.round(p.cells * 1.1);
   let best: Candidate | null = null;
   for (let i = 0; i < p.attempts; i++) {
-    const maze = generateMaze(p.cells, p.braid, rng);
-    const size = maze.size;
-    // Start and exit in opposite corners' regions, flipped at random.
-    const flip = rng.next() < 0.5;
-    const a = randomCell(rng, p.cells, size, [0, 0.35], flip ? [0.65, 1] : [0, 0.35]);
-    const b = randomCell(rng, p.cells, size, [0.65, 1], flip ? [0, 0.35] : [0.65, 1]);
-    const [start, goal] = rng.next() < 0.5 ? [a, b] : [b, a];
-    const dfsRng = rng.fork(`dfs${i}`);
-    const searches = ALGORITHMS.map((alg) => runSearch(alg.id, maze, start, goal, dfsRng));
-    const s = score(searches.map((x) => x.order.length), p.favorite);
+    const maze = generateMaze(p.cells, rows, p.shape, p.braid, rng);
+    const cells: number[] = [];
+    maze.open.forEach((open, t) => {
+      if (open && (t % maze.width) % 2 === 1 && Math.floor(t / maze.width) % 2 === 1) cells.push(t);
+    });
+    const start = rng.pick(cells);
+    const far = cells.filter((t) => manhattan(maze.width, start, t) >= p.cells);
+    if (!far.length) continue;
+    const goal = rng.pick(far);
+    const searchRng = rng.fork(`search${i}`);
+    const searches = ids.map((id) => runSearch(id, maze, start, goal, searchRng));
+    const s = score(searches.map((x) => x.order.length), maze.open.reduce((n, o) => n + o, 0), p.winner);
     if (!best || s < best.score) best = { maze, start, goal, searches, score: s };
-    if (s < 0.08) break;
+    if (s < 0.02) break;
   }
-  const { maze, start, goal, searches } = best!;
-  const startDist = manhattan(maze.size, start, goal);
-  const racers = ALGORITHMS.map((alg, i) => ({
-    id: alg.id,
-    name: alg.name,
+  if (!best) throw new Error("No maze with a start and exit far enough apart; use more cells or attempts");
+  const { maze, start, goal, searches } = best;
+  const startDist = manhattan(maze.width, start, goal);
+  const racers = ids.map((id, i) => ({
+    id,
+    name: ALGORITHM_NAMES[id],
     order: searches[i].order,
+    from: searches[i].from,
     path: searches[i].path,
     progress: 0,
     place: 0,
@@ -136,7 +156,9 @@ export function init(p: Params, { rng }: InitContext): State {
     finished: 0,
     countdown: 0,
     leader: -1,
-    nextBeat: INTRO,
+    pendingLead: -1,
+    pulse: 0,
+    intensity: 1,
     time: 0,
   };
 }
@@ -164,36 +186,35 @@ export function step(s: State, { dt, time, emit }: StepContext): void {
     s.racers.forEach((r, i) => {
       if (r.place) return;
       const tile = r.order[r.progress++];
-      const d = manhattan(s.maze.size, tile, s.goal);
+      const d = manhattan(s.maze.width, tile, s.goal);
       if (d < r.best) r.best = d;
       if (r.progress === r.order.length) {
         r.place = s.finished + 1; // racers finishing on the same tick share a place
         r.foundAt = s.time;
         placedThisTick++;
-        emit("found", { racer: i, place: r.place, explored: r.order.length, path: r.path.length });
+        emit("found", { racer: i, place: r.place, explored: r.order.length, pulse: s.pulse });
       }
     });
     s.finished += placedThisTick;
-    updateLeader(s, emit);
+    updateLeader(s);
   }
 
-  // One soft beat that speeds up and climbs in pitch as the race leader nears
-  // the exit, instead of a sound per tile (four racers made that a wall of beeps).
-  if (s.finished < s.racers.length && s.time >= s.nextBeat) {
-    const close = leaderCloseness(s);
-    emit("beat", { closeness: close });
-    s.nextBeat += 0.5 - 0.25 * close;
+  // The soundtrack's clock. The music fills out as the first racer gets close
+  // to finishing, then drops back once someone has won.
+  while (s.finished < s.racers.length && s.time >= INTRO + (s.pulse * BEAT) / 4) {
+    if (s.pulse % 16 === 0) {
+      const done = Math.max(...s.racers.map((r) => r.progress / r.order.length));
+      s.intensity = s.finished ? 0 : done > 0.68 ? 3 : done > 0.25 ? 2 : 1;
+    }
+    emit("beat", { pulse: s.pulse, intensity: s.intensity });
+    if (s.pendingLead >= 0) emit("lead", { racer: s.pendingLead, pulse: s.pulse });
+    s.pendingLead = -1;
+    s.pulse++;
   }
 }
 
-function leaderCloseness(s: State): number {
-  let best = s.startDist;
-  for (const r of s.racers) if (!r.place) best = Math.min(best, r.best);
-  return 1 - best / s.startDist;
-}
-
-/** Emits "lead" when a racer still searching gets strictly closer to the exit than the current leader. */
-function updateLeader(s: State, emit: StepContext["emit"]): void {
+/** Notes a lead change when a racer still searching gets strictly closer to the exit than the current leader. */
+function updateLeader(s: State): void {
   const current = s.leader >= 0 && !s.racers[s.leader].place ? s.racers[s.leader].best : s.startDist;
   let next = s.leader >= 0 && !s.racers[s.leader].place ? s.leader : -1;
   let best = current;
@@ -203,7 +224,7 @@ function updateLeader(s: State, emit: StepContext["emit"]): void {
       next = i;
     }
   });
-  if (next !== s.leader && next >= 0) emit("lead", { racer: next });
+  if (next !== s.leader && next >= 0) s.pendingLead = next;
   s.leader = next;
 }
 
