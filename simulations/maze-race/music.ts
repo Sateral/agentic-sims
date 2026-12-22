@@ -65,10 +65,10 @@ export function beat(ev: SimEvent): SoundCue[] {
     chord.forEach((note, i) => cues.push({ preset: "pad", note, gain: 0.13, pan: (i - 1) * 0.5, reverb: 0.3 }));
   }
   if (song.bassLine.includes(at)) {
-    cues.push({ preset: "bass", note: root, gain: at === 0 ? 0.36 : 0.27 });
+    cues.push({ preset: "bass", note: root, gain: at === 0 ? 0.28 : 0.2 });
   }
   if (intensity >= 1) {
-    if (at % (intensity >= 2 ? 4 : 8) === 0) cues.push({ preset: "kick", gain: 0.42 });
+    if (at % (intensity >= 2 ? 4 : 8) === 0) cues.push({ preset: "kick", gain: 0.36 });
     if (at % 4 === 2) cues.push({ preset: "hat", note: 60 + (at % 3), gain: 0.16, pan: 0.2 });
   }
   if (intensity >= 2 && at % 8 === 4) cues.push({ preset: "snap", gain: 0.26, reverb: 0.25 });
