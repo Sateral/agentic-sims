@@ -1,4 +1,4 @@
-import type { SimView, ViewContext } from "@reels/core";
+import { driftingColor, type SimView, type ViewContext } from "@reels/core";
 import type { AlgorithmId } from "./algorithms";
 import { BEAT, INTRO, type Params, type Racer, type State } from "./logic";
 
@@ -28,40 +28,6 @@ const COOL = 0.6;
 function mix(a: number, b: number, t: number): number {
   const ch = (s: number) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t) << s;
   return ch(16) | ch(8) | ch(0);
-}
-
-/** Hue ranges, in degrees, that look good behind the maze: violet to brick red, and green to teal. */
-const HUES = [
-  [290, 392],
-  [145, 238],
-] as const;
-
-/**
- * Background colour, which is also the maze walls. `start` picks a range and a
- * place in it; the colour then drifts back and forth, crossing most of the
- * range in one video. Brightness never changes, so white text and the racers
- * stay readable. Pure blue looks harsh on a phone and dark yellow looks muddy,
- * so neither is in range.
- */
-function wallColor(start: number, time: number): number {
-  const [from, to] = HUES[start < 0.5 ? 0 : 1];
-  const swing = ((start * 4) % 2) + time * 0.04;
-  const place = 1 - Math.abs((swing % 2) - 1);
-  const hue = ((from + (to - from) * place) * Math.PI) / 180;
-  const [L, a, b] = [0.45, 0.13 * Math.cos(hue), 0.13 * Math.sin(hue)];
-  // OKLab to sRGB.
-  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  const channel = (v: number) => {
-    const c = Math.max(0, Math.min(1, v));
-    return Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
-  };
-  return (
-    (channel(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s) << 16) |
-    (channel(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s) << 8) |
-    channel(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s)
-  );
 }
 
 const clamp = (t: number) => Math.max(0, Math.min(1, t));
@@ -257,7 +223,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
 
       s.racers.forEach((r, i) => drawRacer(s, r, runners[i], f.time));
       drawMarkers(s, f.time);
-      background.tint = wallColor(params.color, f.time);
+      background.tint = driftingColor(params.color, f.time);
 
       if (s.finished) {
         if (!announced) announce(s);
