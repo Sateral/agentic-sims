@@ -27,4 +27,16 @@ for (const { def } of sims.values()) {
     assert.equal(a.finishTime, b.finishTime);
     assert.equal(a.events.length, b.events.length);
   });
+
+  test(`${def.id}: no event keeps repeating after the finish`, () => {
+    // Steps go on during the outro, so an unguarded emit plays its sound over and over.
+    for (const seed of [1, 2, 3]) {
+      const run = new SimRun(def, { seed }).runToEnd();
+      const counts = new Map<string, number>();
+      for (const e of run.events) {
+        if (run.finishTime !== null && e.time >= run.finishTime) counts.set(e.type, (counts.get(e.type) ?? 0) + 1);
+      }
+      for (const [type, n] of counts) assert.ok(n <= 3, `seed ${seed}: "${type}" fired ${n} times after the finish`);
+    }
+  });
 }

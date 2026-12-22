@@ -97,9 +97,9 @@ export function found(ev: SimEvent): SoundCue[] {
   const chord = chordAt(songOf(ev), pulseOf(ev)).notes;
   const notes = won ? [...chord.map((n) => n + 12), chord[0] + 24, chord[2] + 24] : chord.map((n) => n + 12);
   const cues: SoundCue[] = notes.map((note) => ({
-    preset: "keys", note, gain: won ? 0.17 : 0.11, pan: PAN[racer] * 0.6, reverb: 0.7,
+    preset: "keys", note, gain: won ? 0.12 : 0.09, pan: PAN[racer] * 0.6, reverb: 0.7,
   }));
-  if (won) cues.push({ preset: "kick", gain: 0.5 }, { preset: "chime", note: chord[0] + 24, gain: 0.1, reverb: 0.6 });
+  if (won) cues.push({ preset: "kick", gain: 0.36 }, { preset: "chime", note: chord[0] + 24, gain: 0.05, reverb: 0.6 });
   return cues;
 }
 
@@ -116,8 +116,8 @@ export function go(ev: SimEvent): SoundCue[] {
 export function resolve(ev: SimEvent): SoundCue[] {
   const { key } = songOf(ev);
   return [
-    { preset: "bass", note: 48 + key, gain: 0.35 },
+    { preset: "bass", note: 48 + key, gain: 0.28 },
     ...[60, 64, 67].map((note): SoundCue => ({ preset: "pad", note: note + key, gain: 0.16, reverb: 0.4 })),
-    ...[72, 76, 79, 84].map((note): SoundCue => ({ preset: "keys", note: note + key, gain: 0.16, reverb: 0.7 })),
+    ...[72, 76, 79, 84].map((note): SoundCue => ({ preset: "keys", note: note + key, gain: 0.11, reverb: 0.7 })),
   ];
 }

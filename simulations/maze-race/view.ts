@@ -8,7 +8,6 @@ const LOOKS: Record<AlgorithmId, { color: number; style: string }> = {
   dfs: { color: 0xff8468, style: "Commits to one path" },
   astar: { color: 0xffd54a, style: "Plans the shortest way" },
   greedy: { color: 0x5fe3a1, style: "Runs at the exit" },
-  twoway: { color: 0xd3a6ff, style: "Starts from both ends" },
   tremaux: { color: 0xffa9cf, style: "Marks where it has been" },
   wall: { color: 0xc6e85a, style: "Never lets go of the wall" },
   random: { color: 0xf3ead9, style: "Guesses every time" },

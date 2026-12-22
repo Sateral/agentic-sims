@@ -5,7 +5,7 @@ import { manhattan, neighbors, type Maze } from "./maze";
 export interface Search {
   /** Squares in the order the algorithm visited them. Walkers may visit one several times. */
   order: number[];
-  /** For each entry of `order`, the square it was reached from (a starting point has itself). */
+  /** For each entry of `order`, the square it was reached from (the start has itself). */
   from: number[];
   /** For each entry of `order`, the straight-line squares left to the exit. */
   away: number[];
@@ -13,7 +13,7 @@ export interface Search {
   path: number[];
 }
 
-export const ALGORITHMS = ["bfs", "dfs", "astar", "greedy", "twoway", "tremaux", "wall", "random"] as const;
+export const ALGORITHMS = ["bfs", "dfs", "astar", "greedy", "tremaux", "wall", "random"] as const;
 export type AlgorithmId = (typeof ALGORITHMS)[number];
 
 export const ALGORITHM_NAMES: Record<AlgorithmId, string> = {
@@ -21,7 +21,6 @@ export const ALGORITHM_NAMES: Record<AlgorithmId, string> = {
   dfs: "DFS",
   astar: "A*",
   greedy: "Greedy",
-  twoway: "Two-way",
   tremaux: "Trémaux",
   wall: "Right hand",
   random: "Random",
@@ -137,35 +136,6 @@ function randomSearch(maze: Maze, start: number, goal: number, rng: Rng): Search
   return finish(maze, order, parent, goal);
 }
 
-/** Two BFS waves, one from each end, taking turns until they meet. */
-function twoWay(maze: Maze, start: number, goal: number): Search {
-  const sides = [start, goal].map((tile) => ({ queue: [tile], parent: new Map([[tile, tile]]) }));
-  const order: number[] = [];
-  const from: number[] = [];
-  const away: number[] = [];
-  const trace = (side: number, tile: number) => {
-    const out = [tile];
-    const { parent } = sides[side];
-    while (parent.get(out[out.length - 1]) !== out[out.length - 1]) out.push(parent.get(out[out.length - 1])!);
-    return out;
-  };
-  for (let turn = 0; ; turn = 1 - turn) {
-    const [mine, other] = [sides[turn], sides[1 - turn]];
-    const tile = mine.queue.shift();
-    if (tile === undefined) continue;
-    order.push(tile);
-    from.push(mine.parent.get(tile)!);
-    // What is left is the gap between the two waves.
-    away.push(Math.min(...[...other.parent.keys()].map((t) => manhattan(maze.width, tile, t))));
-    if (other.parent.has(tile)) return { order, from, away, path: [...trace(0, tile).reverse(), ...trace(1, tile).slice(1)] };
-    for (const n of neighbors(maze, tile)) {
-      if (mine.parent.has(n)) continue;
-      mine.parent.set(n, tile);
-      mine.queue.push(n);
-    }
-  }
-}
-
 /** Turns a walk, where every step moves to a neighbour, into a search. Null if it never got out. */
 function walked(maze: Maze, walk: number[], goal: number): Search | null {
   if (walk[walk.length - 1] !== goal) return null;
@@ -231,8 +201,6 @@ export function runSearch(id: AlgorithmId, maze: Maze, start: number, goal: numb
       return bestFirst(maze, start, goal, false);
     case "greedy":
       return bestFirst(maze, start, goal, true);
-    case "twoway":
-      return twoWay(maze, start, goal);
     case "tremaux":
       return tremaux(maze, start, goal, rng);
     case "wall":

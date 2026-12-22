@@ -73,7 +73,7 @@ export interface State {
 }
 
 /** Pairs where one side practically always wins, which makes for a dull race. */
-const ONE_SIDED = ["bfs-astar", "bfs-twoway", "dfs-tremaux", "bfs-tremaux", "random-tremaux"];
+const ONE_SIDED = ["bfs-astar", "dfs-tremaux", "bfs-tremaux", "random-tremaux"];
 
 function pickMatchup(rng: Rng): [AlgorithmId, AlgorithmId] {
   for (;;) {
@@ -179,6 +179,8 @@ export function init(p: Params, { rng }: InitContext): State {
 
 export function step(s: State, { dt, time, emit }: StepContext): void {
   s.time = time + dt;
+  // The video runs on for a moment after the race. Nothing more happens in it.
+  if (isFinished(s)) return;
   if (s.time < INTRO) {
     // 3, 2, 1 ... then GO at INTRO.
     const beat = Math.floor((s.time / INTRO) * 3);
