@@ -61,9 +61,9 @@ export function found(ev: SimEvent): SoundCue[] {
   const chord = chordAt(pulseOf(ev));
   const notes = won ? [...chord.map((n) => n + 12), chord[0] + 24, chord[2] + 24] : chord.map((n) => n + 12);
   const cues: SoundCue[] = notes.map((note) => ({
-    preset: "keys", note, gain: won ? 0.26 : 0.13, pan: PAN[racer] * 0.6, reverb: 0.7,
+    preset: "keys", note, gain: won ? 0.17 : 0.11, pan: PAN[racer] * 0.6, reverb: 0.7,
   }));
-  if (won) cues.push({ preset: "kick", gain: 0.7 }, { preset: "chime", note: chord[0] + 24, gain: 0.1, reverb: 0.6 });
+  if (won) cues.push({ preset: "kick", gain: 0.5 }, { preset: "chime", note: chord[0] + 24, gain: 0.1, reverb: 0.6 });
   return cues;
 }
 
