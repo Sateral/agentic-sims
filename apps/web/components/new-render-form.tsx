@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
-import { simulationDefs } from "@/lib/simulations";
+import { simulationDefs, simulationList } from "@/lib/simulations";
 
 /** What a simulation's schema says about one parameter. */
 interface Field {
@@ -41,15 +41,14 @@ interface Field {
 const randomSeed = () => Math.floor(Math.random() * 1e6);
 const seconds = (n: number) => `${Math.round(n)} s`;
 
-export function NewRenderForm({ simIds }: { simIds: string[] }) {
-  const defs = simIds.flatMap((id) => simulationDefs.get(id) ?? []);
-  const [simId, setSimId] = useState(defs[0]?.id ?? "");
-  const def = defs.find((d) => d.id === simId);
+export function NewRenderForm() {
+  const [simId, setSimId] = useState(simulationList[0]?.id ?? "");
+  const def = simulationDefs.get(simId);
 
   if (!def) {
     return (
       <Card className="border-dashed py-8 text-center text-sm text-muted-foreground">
-        No simulations yet. Start the worker once (npm run worker) to publish them.
+        No simulations yet. Add a folder to simulations/ to see it here.
       </Card>
     );
   }
@@ -68,7 +67,7 @@ export function NewRenderForm({ simIds }: { simIds: string[] }) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {defs.map((d) => (
+                {simulationList.map((d) => (
                   <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
                 ))}
               </SelectContent>

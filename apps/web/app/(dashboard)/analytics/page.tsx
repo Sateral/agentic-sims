@@ -10,8 +10,8 @@ import { StatCard } from "@/components/stat-card";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { GROUPS, RANGES, getAnalytics, parseFilters } from "@/lib/analytics";
-import { listSimulations } from "@/lib/data";
 import { ago, platformName } from "@/lib/format";
+import { simulationList } from "@/lib/simulations";
 
 const number = new Intl.NumberFormat("en");
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
@@ -21,7 +21,7 @@ const percent = (n: number | null) => (n === null ? "-" : `${n.toFixed(0)}%`);
 export default async function AnalyticsPage(props: PageProps<"/analytics">) {
   await connection();
   const f = parseFilters(await props.searchParams);
-  const [data, sims] = await Promise.all([getAnalytics(f), listSimulations()]);
+  const data = await getAnalytics(f);
   const lastMeasured = data.rows.reduce<Date | null>((a, r) => (r.measuredAt && (!a || r.measuredAt > a) ? r.measuredAt : a), null);
 
   return (
@@ -40,7 +40,7 @@ export default async function AnalyticsPage(props: PageProps<"/analytics">) {
               value: f.range === "30" ? "" : f.range,
               options: Object.entries(RANGES).map(([value, label]) => ({ value: value === "30" ? "" : value, label })),
             },
-            { name: "sim", label: "Simulation", value: f.sim ?? "", options: [{ value: "", label: "All" }, ...sims.map((s) => ({ value: s.id, label: s.name }))] },
+            { name: "sim", label: "Simulation", value: f.sim ?? "", options: [{ value: "", label: "All" }, ...simulationList.map((s) => ({ value: s.id, label: s.name }))] },
             {
               name: "platform",
               label: "Platform",

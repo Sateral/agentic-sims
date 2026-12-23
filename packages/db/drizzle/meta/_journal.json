@@ -29,6 +29,13 @@
       "when": 1797984823078,
       "tag": "0003_delete_renders",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797986983552,
+      "tag": "0004_drop_simulation_catalog",
+      "breakpoints": true
     }
   ]
 }

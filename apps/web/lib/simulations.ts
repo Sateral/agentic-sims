@@ -4,4 +4,7 @@ import type { SimulationDefinition } from "@reels/core";
 // predicting endings), in the browser as well as on the server; drawing stays with the worker.
 const modules = import.meta.glob("../../../simulations/*/index.ts", { eager: true, import: "default" }) as Record<string, SimulationDefinition>;
 
-export const simulationDefs = new Map(Object.values(modules).map((def) => [def.id, def]));
+/** By name; a simulation keeps its color by this order. */
+export const simulationList = Object.values(modules).sort((a, b) => a.name.localeCompare(b.name));
+
+export const simulationDefs = new Map(simulationList.map((def) => [def.id, def]));
