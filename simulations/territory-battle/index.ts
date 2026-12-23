@@ -1,0 +1,33 @@
+import { defineSimulation, track } from "@reels/core";
+import { ALGORITHM_NAMES } from "./battle";
+import { fit, init, isFinished, params, step, vary } from "./logic";
+import * as sounds from "./sounds";
+import { view } from "./view";
+
+export default defineSimulation({
+  id: "territory-battle",
+  name: "Territory battle",
+  description: "Algorithms paint over each other in a circle. Whoever holds too little land is out, until one owns it all.",
+  params,
+  vary,
+  fit,
+  video: { maxSeconds: 59, tailSeconds: 2.5 },
+  init,
+  step,
+  isFinished,
+  view,
+  finishWindow: [34, 50],
+  ownsHook: true,
+  hooks: (p) => {
+    const names = [p.first, p.second, p.third, p.fourth].slice(0, p.fighters).map((id) => ALGORITHM_NAMES[id]);
+    return ["Who takes the circle?", "Last one standing wins", "Pick one before it starts", `${p.fighters} algorithms, 1 circle`, ...names.map((n) => `Can ${n} survive this?`)];
+  },
+  sounds: {
+    count: track.count,
+    go: track.go,
+    beat: track.beat,
+    lead: sounds.lead,
+    out: sounds.out,
+    resolve: track.resolve,
+  },
+});

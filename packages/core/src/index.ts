@@ -3,3 +3,4 @@ export * from "./rng";
 export * from "./types";
 export * from "./runner";
 export * from "./settings";
+export * as track from "./track";

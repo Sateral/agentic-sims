@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { InitContext, Rng, StepContext } from "@reels/core";
+import { track, type InitContext, type Rng, type StepContext } from "@reels/core";
 import { ALGORITHM_NAMES, ALGORITHMS, runSearch, stepsTo, type AlgorithmId, type Search } from "./algorithms";
 import { generateMaze, manhattan, SHAPES, type Maze } from "./maze";
 
@@ -30,8 +30,8 @@ export const params = z.object({
 });
 export type Params = z.infer<typeof params>;
 
-/** The soundtrack runs at 120 BPM; the countdown is three beats of it. */
-export const BEAT = 0.5;
+/** The countdown is three beats of the soundtrack. */
+export const BEAT = track.BEAT;
 export const INTRO = 3 * BEAT;
 
 export interface Racer {
