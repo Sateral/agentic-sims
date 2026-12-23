@@ -17,20 +17,6 @@ export const renderStatus = reels.enum("render_status", ["queued", "rendering", 
 export const platform = reels.enum("platform", ["youtube", "tiktok", "instagram"]);
 export const postStatus = reels.enum("post_status", ["queued", "uploading", "published", "failed"]);
 
-/**
- * Catalog of simulations the worker can render. The worker upserts it on start-up from the
- * folders in /simulations, so the dashboard never has to load simulation code itself.
- */
-export const simulations = reels.table("simulations", {
-  id: text().primaryKey(),
-  name: text().notNull(),
-  description: text(),
-  /** JSON Schema of the parameters (from the simulation's zod schema). */
-  paramsSchema: jsonb().$type<Record<string, unknown>>().notNull(),
-  defaults: jsonb().$type<Record<string, unknown>>().notNull(),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-});
-
 /** One video produced from one simulation seed. */
 export const renders = reels.table(
   "renders",
@@ -123,7 +109,6 @@ export const metricSnapshots = reels.table(
   (t) => [index().on(t.postId, t.takenAt)],
 );
 
-export type Simulation = typeof simulations.$inferSelect;
 export type Render = typeof renders.$inferSelect;
 export type Post = typeof posts.$inferSelect;
 export type Account = typeof accounts.$inferSelect;

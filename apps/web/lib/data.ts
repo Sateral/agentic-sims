@@ -1,11 +1,8 @@
 import "server-only";
 import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { accounts, db, posts, renders, simulations, workers } from "@reels/db";
+import { accounts, db, posts, renders, workers } from "@reels/db";
 import { CHECK_IN_SECONDS } from "@reels/worker";
-
-export async function listSimulations() {
-  return db().select().from(simulations).orderBy(simulations.name);
-}
+import { simulationList } from "./simulations";
 
 export async function listRenders(limit = 100) {
   return db()
@@ -52,13 +49,14 @@ export async function workerStatus(): Promise<WorkerStatus> {
   return { online: row !== undefined && row.age < CHECK_IN_SECONDS * 3, seenAt: row?.seenAt ?? null };
 }
 
-/** What the sidebar shows on every page: the catalog, the active render count, the YouTube account and the worker. */
+/** What the sidebar shows on every page: the simulations, the active render count, the YouTube account and the worker. */
 export async function sidebarData() {
-  const [sims, [active], [youtube], worker] = await Promise.all([
-    db().select({ id: simulations.id, name: simulations.name }).from(simulations).orderBy(simulations.name),
+  const [[active], [youtube], worker] = await Promise.all([
     db().select({ n: count() }).from(renders).where(and(inArray(renders.status, ["queued", "rendering"]), isNull(renders.deletedAt))),
     db().select({ name: accounts.name }).from(accounts).where(eq(accounts.platform, "youtube")),
     workerStatus(),
   ]);
+  // Only ids and names, so pages do not download the simulations just for the sidebar.
+  const sims = simulationList.map(({ id, name }) => ({ id, name }));
   return { sims, activeRenders: active.n, youtube: youtube ?? null, workerOnline: worker.online };
 }

@@ -2,8 +2,7 @@ import { eq } from "drizzle-orm";
 import { db, posts, renders, workers } from "@reels/db";
 import { collectMetrics, uploadToYouTube } from "@reels/platforms";
 import { DEFAULT_FINISH_WINDOW } from "@reels/core";
-import { findSeed, getSimulation, renderVideo } from "@reels/renderer";
-import { syncCatalog } from "./catalog";
+import { discoverSimulations, findSeed, getSimulation, renderVideo } from "@reels/renderer";
 import { purgeDeleted, purgeRender } from "./cleanup";
 import { CHECK_IN_SECONDS, QUEUES, queue, type PublishJob, type RenderJob } from "./queue";
 
@@ -118,9 +117,8 @@ const checkIn = () =>
     .onConflictDoUpdate({ target: workers.id, set: { seenAt: new Date() } })
     .then(() => {}, (err) => console.error("[check-in]", err));
 
-const sims = await syncCatalog();
 await purgeDeleted();
-console.log(`Simulations available: ${sims.join(", ") || "none"}`);
+console.log(`Simulations available: ${[...(await discoverSimulations()).keys()].join(", ") || "none"}`);
 const q = await queue("worker");
 // One render at a time: each one already uses the whole GPU and encoder.
 await q.work<RenderJob>(QUEUES.render, { localConcurrency: 1, pollingIntervalSeconds: 5 }, async ([job]) => {

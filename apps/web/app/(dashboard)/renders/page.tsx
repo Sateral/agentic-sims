@@ -4,11 +4,11 @@ import { DeleteFailedRenders } from "@/components/delete-renders";
 import { NewRenderForm } from "@/components/new-render-form";
 import { PageHeader } from "@/components/page-header";
 import { RenderTable } from "@/components/render-table";
-import { listRenders, listSimulations, workerStatus } from "@/lib/data";
+import { listRenders, workerStatus } from "@/lib/data";
 
 export default async function RendersPage() {
   await connection();
-  const [sims, rows, worker] = await Promise.all([listSimulations(), listRenders(), workerStatus()]);
+  const [rows, worker] = await Promise.all([listRenders(), workerStatus()]);
   const failed = rows.filter(({ render }) => render.status === "failed").length;
   const active = rows.filter(({ render }) => render.status === "queued" || render.status === "rendering").length;
 
@@ -28,7 +28,7 @@ export default async function RendersPage() {
         {failed > 0 && <DeleteFailedRenders count={failed} />}
       </PageHeader>
       <div className="space-y-6">
-        <NewRenderForm simIds={sims.map((s) => s.id)} />
+        <NewRenderForm />
         <RenderTable rows={rows} />
       </div>
     </>
