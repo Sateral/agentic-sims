@@ -1,6 +1,6 @@
 import { driftingColor, type SimView, type ViewContext } from "@reels/core";
-import { TEETH, type Post } from "./course";
-import { FIRST_NOTE, type Params, type State } from "./logic";
+import { RADIUS, TEETH } from "./course";
+import type { Params, State } from "./logic";
 
 const MARBLES = [
   { name: "Red", color: 0xe8413c },
@@ -10,7 +10,6 @@ const MARBLES = [
 ];
 const WHITE = 0xffffff;
 const DARK = 0x221c2b;
-const GREY = 0xb9b4bd;
 const FONT = "Bricolage Grotesque, Arial, sans-serif";
 /** Frames of tail behind each marble. */
 const TAIL = 26;
@@ -56,7 +55,8 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   /** Teeth keep the colour of whatever they caught. */
   const stains: number[] = [];
   const tails: { x: number; y: number }[][] = [];
-  const outTime: number[] = [];
+  /** Last hit on each post: when, and by which marble. */
+  const hits = new Map<number, { at: number; color: number }>();
   let shards: Shard[] = [];
   let biteAt = -10;
 
@@ -74,13 +74,17 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         if (ev.type === "out") {
           const i = Number(ev.data?.marble);
           const x = Number(ev.data?.x);
-          outTime[i] = biteAt = f.time;
-          stains[Math.min(count - 1, Math.floor(x / TOOTH))] = MARBLES[i].color;
+          biteAt = f.time;
+          const tooth = Math.min(count - 1, Math.floor(x / TOOTH));
+          const free = [tooth, tooth + 1, tooth - 1, tooth + 2, tooth - 2].find((k) => k >= 0 && k < count && stains[k] === undefined);
+          if (free !== undefined) stains[free] = MARBLES[i].color;
           for (let k = 0; k < 34; k++) {
             const angle = rng.range(0, Math.PI * 2);
             const speed = rng.range(150, 950);
             shards.push({ x, y: TEETH + 10, vx: Math.cos(angle) * speed, vy: Math.abs(Math.sin(angle)) * speed * 0.8 - 150, size: rng.range(6, 19), color: MARBLES[i].color, at: f.time });
           }
+        } else if (ev.type === "note") {
+          hits.set(Number(ev.data?.post), { at: f.time, color: MARBLES[Number(ev.data?.marble)].color });
         } else if (ev.type === "win") {
           headline.text = `${MARBLES[s.winner].name} wins!`;
         }
@@ -92,31 +96,21 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       stage.position.set(Math.sin(f.time * 95) * shake, Math.cos(f.time * 80) * shake);
 
       postsGfx.clear();
-      const drawPost = (post: Post, since: number) => {
+      const back = background.tint as number;
+      s.posts.forEach((post, i) => {
         const y = post.y - s.scroll;
-        if (y < TEETH - 120 || y > height + 60) return;
-        const color = MARBLES[post.marble].color;
-        if (since < 0) {
-          postsGfx.circle(post.x, y, post.radius).fill({ color: mix(color, WHITE, 0.25) });
-          postsGfx.circle(post.x, y, post.radius * 0.55).fill({ color: mix(color, WHITE, 0.6) });
-        } else if (since < 0.4) {
-          const t = since / 0.4;
-          postsGfx.circle(post.x, y, post.radius * (1 + 1.1 * easeOut(t))).stroke({ width: 12 * (1 - t) + 0.5, color, alpha: 1 - t });
-          if (since < 0.15) postsGfx.circle(post.x, y, post.radius * (1.15 - since * 5)).fill({ color });
+        if (y < TEETH - 140 || y > height + 60) return;
+        // Posts keep the colour of the marble that hit them last.
+        const hit = hits.get(i);
+        const color = hit?.color ?? mix(back, DARK, 0.3);
+        const heat = hit ? clamp(1 - (f.time - hit.at) / 0.4) : 0;
+        if (heat > 0) {
+          postsGfx.circle(post.x, y, post.radius + 34 * easeOut(1 - heat)).stroke({ width: 11 * heat + 0.5, color, alpha: heat });
         }
-      };
-      s.posts.forEach((row, i) =>
-        row.forEach((post, k) => drawPost(post, k < s.marbles[i].hits ? s.time - FIRST_NOTE - post.hitAt : -1)),
-      );
-      for (const post of s.leftovers) {
-        const gone = outTime[post.marble];
-        if (gone === undefined) drawPost(post, -1);
-        else {
-          const t = (f.time - gone) / 0.5;
-          const y = post.y - s.scroll;
-          if (t < 1 && y < height + 60) postsGfx.circle(post.x, y, post.radius * (1 - t * t)).fill({ color: GREY });
-        }
-      }
+        const r = post.radius * (1 + 0.12 * heat);
+        postsGfx.circle(post.x, y, r).fill({ color: mix(color, WHITE, hit ? 0.3 * (1 - heat) : 0) });
+        postsGfx.circle(post.x, y, r * 0.55).fill({ color: mix(color, WHITE, 0.55) });
+      });
 
       tailGfx.clear();
       marblesGfx.clear();
@@ -131,9 +125,9 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
           tailGfx
             .moveTo(tail[k - 1].x, tail[k - 1].y - s.scroll)
             .lineTo(tail[k].x, tail[k].y - s.scroll)
-            .stroke({ width: 1.7 * s.size * t, color: mix(background.tint as number, color, 0.6 * t), cap: "round" });
+            .stroke({ width: 1.7 * RADIUS * t, color: mix(back, color, 0.6 * t), cap: "round" });
         }
-        drawMarble(marblesGfx, m.x, m.y - s.scroll, s.size, color, DARK);
+        drawMarble(marblesGfx, m.x, m.y - s.scroll, RADIUS, color, DARK);
       });
 
       shardsGfx.clear();
@@ -163,7 +157,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         finale.circle(m.x, Math.min(y, height), 2300 * clamp(won / 0.5) ** 2).fill({ color });
         const cx = m.x + (width / 2 - m.x) * move;
         const cy = y + (920 + Math.sin(won * 5) * 18 - y) * move;
-        drawMarble(finale, cx, cy, s.size * (1 + 7 * move), mix(color, WHITE, 0.12), WHITE);
+        drawMarble(finale, cx, cy, RADIUS * (1 + 7 * move), mix(color, WHITE, 0.12), WHITE);
         // The name appears once the colour has covered the teeth.
         const pop = 1 - easeOut((won - 0.4) / 0.35);
         headline.alpha = won < 0.4 ? 0 : 1;
