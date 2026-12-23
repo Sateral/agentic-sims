@@ -48,7 +48,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   arena.position.set(width / 2 - RADIUS, CENTER_Y - RADIUS);
   const empty = new Graphics();
   const land = new Graphics();
-  const growing = new Graphics();
+  const changing = new Graphics();
   const falling = new Graphics();
   const marks = new Container();
   const confettiGfx = new Graphics();
@@ -56,7 +56,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   const countdown = new Container();
   countdown.position.set(width / 2, CENTER_Y);
   countdown.addChild(new Graphics().circle(0, 0, 120).fill({ color: WHITE }).stroke({ width: 12, color: INK }), digit);
-  arena.addChild(empty, land, growing, falling, marks);
+  arena.addChild(empty, land, changing, falling, marks);
   stage.addChild(background, headline, rule, arena, confettiGfx, countdown);
 
   interface Card {
@@ -132,19 +132,20 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     });
   }
 
-  /** A new tile grows over the old one in its full colour: pale in-between tints flicker when many change at once. */
-  function drawGrowing(s: State, time: number) {
-    growing.clear();
-    if (!params.grow) return;
+  /** Newly painted tiles: the old colour stays on top of the finished land while the new one grows over it, or while it fades. */
+  function drawChanging(s: State, time: number) {
+    changing.clear();
+    if (params.paint === "instant") return;
+    const colorOf = (owner: number) => (owner === FREE ? EMPTY : LOOKS[s.fighters[owner].id].color);
     for (const t of s.board.tiles) {
-      const age = (time - s.since[t]) / params.grow;
+      const age = (time - s.since[t]) / params.paintSeconds;
       if (s.owner[t] === FREE || age >= 1) continue;
-      const colorOf = (owner: number) => (owner === FREE ? EMPTY : LOOKS[s.fighters[owner].id].color);
-      // Slightly larger, so the edge of the full-size tile underneath does not show.
-      addTiles(growing, s, [t], 1.04);
-      growing.fill({ color: colorOf(s.before[t]) });
-      addTiles(growing, s, [t], 0.3 + 0.7 * easeOut(age));
-      growing.fill({ color: colorOf(s.owner[t]) });
+      // Slightly larger, so the edge of the tile underneath does not show.
+      addTiles(changing, s, [t], 1.04);
+      changing.fill({ color: colorOf(s.before[t]), alpha: params.paint === "fade" ? 1 - age : 1 });
+      if (params.paint !== "grow") continue;
+      addTiles(changing, s, [t], 0.3 + 0.7 * easeOut(age));
+      changing.fill({ color: colorOf(s.owner[t]) });
     }
   }
 
@@ -187,7 +188,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       const progress = `${s.shown}`;
       if (progress !== drawn) drawLand(s);
       drawn = progress;
-      drawGrowing(s, f.time);
+      drawChanging(s, f.time);
       drawFalling(s, f.time);
 
       s.fighters.forEach((fighter, i) => {

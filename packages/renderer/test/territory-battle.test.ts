@@ -40,3 +40,12 @@ test("territory-battle: videos have a good length", () => {
     assert.ok(finishTime !== null && finishTime >= min && finishTime <= max, `seed ${seed} ends at ${finishTime}`);
   }
 });
+
+test("territory-battle: a tie at exactly half the circle still ends", () => {
+  // Only boards with an even number of squares can be split in half, and those have an even width.
+  for (let seed = 1; seed <= 25; seed++) {
+    const { state } = new SimRun(def, { seed, params: { fighters: 2, size: 18 } });
+    assert.equal(state.board.tiles.length % 2, 0);
+    assert.equal(state.moves.filter((m: { tile: number }) => m.tile < 0).length, 1);
+  }
+});

@@ -3,6 +3,7 @@ import { track, type InitContext, type Rng, type StepContext } from "@reels/core
 import { ALGORITHM_NAMES, ALGORITHMS, barAt, distance, fight, FREE, leaderOf, makeBoard, type AlgorithmId, type Battle, type Board, type Move } from "./battle";
 
 const SLOTS = ["first", "second", "third", "fourth"] as const;
+const PAINT_STYLES = ["grow", "fade", "instant"] as const;
 const fighter = (value: AlgorithmId, title: string) => z.enum(ALGORITHMS).default(value).meta({ title, labels: ALGORITHM_NAMES });
 
 export const params = z.object({
@@ -20,10 +21,15 @@ export const params = z.object({
   size: z.number().int().min(17).max(49).default(37).meta({ title: "Board size", description: "Squares across the circle." }),
   /** Seconds from GO until only one fighter is left, without the pauses at knockouts. */
   battleSeconds: z.number().min(10).max(48).default(36).meta({ title: "Battle length", unit: "s" }),
-  grow: z.number().min(0).max(1.5).default(0.35).meta({
-    title: "Square grow-in",
+  paint: z.enum(PAINT_STYLES).default("grow").meta({
+    title: "Square style",
+    description: "How a square takes on a new colour.",
+    labels: { grow: "Grow", fade: "Fade", instant: "Instant" },
+  }),
+  paintSeconds: z.number().min(0.1).max(1.5).default(0.4).meta({
+    title: "Square speed",
     unit: "s",
-    description: "How long a new square takes to grow to full size. 0 fills it at once.",
+    description: "How long growing or fading takes. Instant ignores it.",
   }),
   /** Picks the key, chords and pattern of the soundtrack. */
   song: z.number().int().min(0).max(999).default(0).meta({ title: "Song number" }),
@@ -87,6 +93,7 @@ export function vary(rng: Rng): Partial<Params> {
     size: 2 * rng.int(15, 19) + 1,
     battleSeconds: rng.range(33, 39),
     song: rng.int(0, 999),
+    paint: rng.pick(PAINT_STYLES),
   };
 }
 

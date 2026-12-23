@@ -74,7 +74,7 @@ interface Fighter {
 
 /**
  * Share of the board a fighter needs to stay in. It starts rising after a while and reaches a half,
- * which two fighters cannot both have, so every battle ends.
+ * which two fighters cannot both hold more than, so every battle ends.
  */
 export function barAt(turn: number, tiles: number): number {
   const progress = turn / (1.2 * tiles);
@@ -93,7 +93,7 @@ export function leaderOf(land: number[], current: number, tiles: number): number
 
 /**
  * Plays a whole battle. Every turn each fighter paints exactly one tile next to its own land, free or
- * taken from a rival. Whoever holds less than the bar is out, and its land is free again.
+ * taken from a rival. Whoever does not hold more than the bar is out, and its land is free again.
  * With a `wanted` winner (not -1) it gives up as soon as that fighter is out.
  */
 export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: Rng, wanted = -1): Battle | null {
@@ -201,8 +201,10 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
       const winner = fighters.indexOf(alive[0]);
       return { starts, moves, winner, knockouts, turns: turn, leadChanges, deficit: Math.max(...landAtFirstOut) - landAtFirstOut[winner] };
     }
-    const least = alive.reduce((a, b) => (b.land < a.land ? b : a));
-    if (least.land === 0 || least.land < barAt(turn, tiles.length) * tiles.length) {
+    // In this turn's shuffled order, so chance decides between equals.
+    const least = order.map((i) => fighters[i]).filter((f) => f.alive).reduce((a, b) => (b.land < a.land ? b : a));
+    // Two fighters can each hold exactly half and keep trading tiles, so being level with the bar is not enough.
+    if (least.land <= barAt(turn, tiles.length) * tiles.length) {
       if (!knockouts.length) landAtFirstOut = fighters.map((f) => f.land);
       const i = fighters.indexOf(least);
       if (i === wanted) return null;
