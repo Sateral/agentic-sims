@@ -45,6 +45,7 @@ npm run render -- ring-escape --seed auto      # pick a good seed and render it
 npm run render -- ring-escape --seed 49 --param rings=20 --param balls=2
 npm run render -- maze-race --seed auto --param first=bfs --param second=dfs --param shape=heart
 npm run render -- marble-round --seed auto --param tune=frere
+npm run render -- marble-knockout --seed auto --param tune=canon
 npm run render -- territory-battle --seed auto --param fighters=3
 npm test                                       # determinism checks for every simulation
 ```
