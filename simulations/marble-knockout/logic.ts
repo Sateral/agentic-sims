@@ -11,6 +11,12 @@ export const params = z.object({
     labels: { frere: "Frère Jacques", row: "Row, Row, Row Your Boat", canon: "Pachelbel's Canon", original: "New melody" },
   }),
   marbles: z.number().int().min(2).max(4).default(4).meta({ title: "Marbles", description: "All but one are knocked out." }),
+  density: z.number().int().min(70).max(150).default(100).meta({
+    title: "Post density",
+    unit: "%",
+    step: 10,
+    description: "How closely the posts are packed. Fewer posts mean longer falls and fewer notes.",
+  }),
   transpose: z.number().int().min(-5).max(5).default(0).meta({ title: "Pitch", description: "Semitones up or down." }),
   /** 0..1; the colour drifts from there. */
   color: z.number().min(0).max(1).default(0).meta({ title: "Starting colour" }),
@@ -75,7 +81,7 @@ export function init(p: Params, { rng, width }: InitContext): State {
   return {
     tune,
     width,
-    posts: scatterPosts(width, RELEASE + 170, 40000, rng.fork("posts")),
+    posts: scatterPosts(width, RELEASE + 170, 40000, p.density, rng.fork("posts")),
     marbles: Array.from({ length: p.marbles }, (_, i) => ({
       x: (width * (i + 0.5)) / p.marbles + drop.range(-40, 40),
       y: RELEASE,

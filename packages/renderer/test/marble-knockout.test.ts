@@ -9,7 +9,7 @@ import type { State } from "../../../simulations/marble-knockout/logic";
 test("marble-knockout: nothing but gravity ever gives a marble energy, and it never gets stuck", () => {
   for (let seed = 1; seed <= 20; seed++) {
     const rng = createRng(seed);
-    const posts = scatterPosts(1080, 200, 12000, rng);
+    const posts = scatterPosts(1080, 200, 16000, [70, 100, 150][seed % 3], rng);
     const m = { x: rng.range(100, 980), y: 0, vx: 0, vy: 0 };
     const energy = () => (m.vx ** 2 + m.vy ** 2) / 2 - GRAVITY * m.y;
     let before = energy();
@@ -23,6 +23,19 @@ test("marble-knockout: nothing but gravity ever gives a marble energy, and it ne
       if (i % 960 === 0) {
         assert.ok(m.y > checkpoint + 100, `seed ${seed}: stuck at ${m.y}`);
         checkpoint = m.y;
+      }
+    }
+  }
+});
+
+test("marble-knockout: marbles keep bouncing instead of dropping down an open lane", () => {
+  for (const density of [70, 100, 150]) {
+    for (let seed = 1; seed <= 8; seed++) {
+      const run = new SimRun(def, { seed, params: { density } });
+      const state = run.state as State;
+      while (!run.done && state.wonAt < 0) {
+        run.advanceFrame();
+        for (const m of state.marbles) assert.ok(m.vy < 2200, `density ${density}, seed ${seed}: falling at ${m.vy}`);
       }
     }
   }
