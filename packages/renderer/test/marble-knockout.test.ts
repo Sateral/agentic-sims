@@ -1,15 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRng, SimRun } from "@reels/core";
+import { createRng, resolveParams, SimRun } from "@reels/core";
 import def from "../../../simulations/marble-knockout/index";
 import { scatterPosts } from "../../../simulations/marble-knockout/course";
 import { GRAVITY, move } from "../../../simulations/marble-knockout/physics";
 import type { State } from "../../../simulations/marble-knockout/logic";
 
+/** Number and size of posts: the usual field, and the corners of what is possible. */
+const FIELDS = [[70, 100], [50, 60], [50, 175], [95, 60]];
+
 test("marble-knockout: nothing but gravity ever gives a marble energy, and it never gets stuck", () => {
   for (let seed = 1; seed <= 20; seed++) {
     const rng = createRng(seed);
-    const posts = scatterPosts(1080, 200, 16000, [70, 100, 150][seed % 3], rng);
+    const [count, size] = FIELDS[seed % FIELDS.length];
+    const posts = scatterPosts(1080, 200, 16000, count, size / 100, rng);
     const m = { x: rng.range(100, 980), y: 0, vx: 0, vy: 0 };
     const energy = () => (m.vx ** 2 + m.vy ** 2) / 2 - GRAVITY * m.y;
     let before = energy();
@@ -28,16 +32,23 @@ test("marble-knockout: nothing but gravity ever gives a marble energy, and it ne
   }
 });
 
-test("marble-knockout: marbles keep bouncing instead of dropping down an open lane", () => {
-  for (const density of [70, 100, 150]) {
+test("marble-knockout: big posts and many posts make way for each other", () => {
+  assert.ok((resolveParams(def, 1, { postSize: 175 }).posts as number) < 70);
+  assert.ok((resolveParams(def, 1, { posts: 95 }).postSize as number) < 100);
+  assert.throws(() => resolveParams(def, 1, { posts: 95, postSize: 175 }));
+});
+
+test("marble-knockout: the number of posts is what was asked for, and the tune never stalls", () => {
+  for (const [posts, postSize] of FIELDS) {
+    let total = 0;
     for (let seed = 1; seed <= 8; seed++) {
-      const run = new SimRun(def, { seed, params: { density } });
+      const run = new SimRun(def, { seed, params: { posts, postSize } }).runToEnd();
       const state = run.state as State;
-      while (!run.done && state.wonAt < 0) {
-        run.advanceFrame();
-        for (const m of state.marbles) assert.ok(m.vy < 2200, `density ${density}, seed ${seed}: falling at ${m.vy}`);
-      }
+      total += (state.posts.length / 39350) * 1520;
+      const notes = run.events.filter((e) => e.type === "note" && e.data?.lead).map((e) => e.time);
+      notes.slice(1).forEach((t, i) => assert.ok(t - notes[i] < 3, `${posts} posts of ${postSize}%, seed ${seed}: silent at ${notes[i]} s`));
     }
+    assert.ok(Math.abs(total / 8 / posts - 1) < 0.15, `asked for ${posts} posts of ${postSize}%, got ${total / 8}`);
   }
 });
 

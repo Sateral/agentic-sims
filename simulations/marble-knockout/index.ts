@@ -1,5 +1,5 @@
 import { defineSimulation } from "@reels/core";
-import { init, isFinished, params, step, vary } from "./logic";
+import { fit, init, isFinished, params, step, vary } from "./logic";
 import * as sounds from "./sounds";
 import { view } from "./view";
 
@@ -10,6 +10,7 @@ export default defineSimulation({
   description: "Marbles tumble down a field of posts, playing a tune as they bounce, while a wall of teeth chases them.",
   params,
   vary,
+  fit,
   video: { maxSeconds: 59, tailSeconds: 1.4 },
   finishWindow: [17, 38],
   init,

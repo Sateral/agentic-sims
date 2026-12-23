@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { InitContext, Rng, StepContext } from "@reels/core";
 import { getTune, type Tune } from "../marble-round/tunes";
-import { RADIUS, RELEASE, scatterPosts, TEETH, type Post } from "./course";
+import { biggestSize, mostPosts, RADIUS, RELEASE, scatterPosts, TEETH, type Post } from "./course";
 import { collide, move, type Body } from "./physics";
 
 export const params = z.object({
@@ -11,11 +11,16 @@ export const params = z.object({
     labels: { frere: "Frère Jacques", row: "Row, Row, Row Your Boat", canon: "Pachelbel's Canon", original: "New melody" },
   }),
   marbles: z.number().int().min(2).max(4).default(4).meta({ title: "Marbles", description: "All but one are knocked out." }),
-  density: z.number().int().min(70).max(150).default(100).meta({
-    title: "Post density",
+  posts: z.number().int().min(50).max(95).default(70).meta({
+    title: "Number of posts",
+    step: 5,
+    description: "About how many are on screen at once. Fewer posts mean longer falls and fewer notes.",
+  }),
+  postSize: z.number().int().min(60).max(175).default(100).meta({
+    title: "Post size",
     unit: "%",
-    step: 10,
-    description: "How closely the posts are packed. Fewer posts mean longer falls and fewer notes.",
+    step: 5,
+    description: "Bigger posts leave space for fewer of them.",
   }),
   transpose: z.number().int().min(-5).max(5).default(0).meta({ title: "Pitch", description: "Semitones up or down." }),
   /** 0..1; the colour drifts from there. */
@@ -29,6 +34,15 @@ export function vary(rng: Rng): Partial<Params> {
     transpose: rng.int(-3, 2),
     color: rng.next(),
   };
+}
+
+/** Many posts and big posts do not fit together, as marbles would get stuck between them. */
+export function fit(p: Params, keep: ReadonlySet<string>): Params {
+  const most = mostPosts(p.postSize / 100);
+  if (p.posts <= most) return p;
+  if (!keep.has("posts")) return { ...p, posts: most };
+  if (!keep.has("postSize")) return { ...p, postSize: Math.floor(biggestSize(p.posts) * 100) };
+  throw new Error(`Only ${most} posts of this size fit; use fewer or smaller ones`);
 }
 
 /** Seconds before the marbles are let go. */
@@ -81,7 +95,7 @@ export function init(p: Params, { rng, width }: InitContext): State {
   return {
     tune,
     width,
-    posts: scatterPosts(width, RELEASE + 170, 40000, p.density, rng.fork("posts")),
+    posts: scatterPosts(width, RELEASE + 170, 40000, p.posts, p.postSize / 100, rng.fork("posts")),
     marbles: Array.from({ length: p.marbles }, (_, i) => ({
       x: (width * (i + 0.5)) / p.marbles + drop.range(-40, 40),
       y: RELEASE,

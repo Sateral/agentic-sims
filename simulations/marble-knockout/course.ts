@@ -18,17 +18,33 @@ const ROOM = 2 * RADIUS + 14;
 /** Longest drop, in pixels, that a marble may find with no post in the way. */
 const LONGEST_DROP = 600;
 
-/** Room between posts, and how big they are, for a density in percent. Past 100, posts shrink to fit more in. */
-function spacing(density: number): { gap: number; size: number } {
-  const d = density / 100;
-  if (d > 1) return { gap: ROOM - 8 * (d - 1), size: 1 - 0.8 * (d - 1) };
-  const post = 56; // average diameter
-  return { gap: (ROOM + post) / Math.sqrt(d) - post, size: 1 };
+/** Average post diameter at size 1. */
+const POST = 56;
+/** Posts on screen, and the distance between their middles, of the usual field. */
+const USUAL = { posts: 70, distance: ROOM + POST };
+/** Smallest room between posts that still lets every marble through. */
+const TIGHTEST = 2 * RADIUS + 8;
+
+// How many posts chance fits on screen at a distance: part grows with the area, part with the walls. Measured.
+const AREA = 0.468;
+const WALLS = 1 - AREA;
+const distanceFor = (posts: number) => {
+  const n = posts / USUAL.posts;
+  return (USUAL.distance * (WALLS + Math.sqrt(WALLS * WALLS + 4 * AREA * n))) / (2 * n);
+};
+
+/** Most posts of this size that leave room for the marbles. */
+export function mostPosts(size: number): number {
+  const r = (TIGHTEST + POST * size) / USUAL.distance;
+  return Math.floor(USUAL.posts * (AREA / (r * r) + WALLS / r));
 }
 
-/** Scatters posts at random, as tightly as the density allows. Sorted from top to bottom. */
-export function scatterPosts(width: number, from: number, to: number, density: number, rng: Rng): Post[] {
-  const { gap, size } = spacing(density);
+/** Biggest size at which this many posts leave room for the marbles. */
+export const biggestSize = (posts: number) => (distanceFor(posts) - TIGHTEST) / POST;
+
+/** Scatters about `count` posts per screen at random. Sorted from top to bottom. */
+export function scatterPosts(width: number, from: number, to: number, count: number, size: number, rng: Rng): Post[] {
+  const gap = distanceFor(count) - POST * size;
   const fits = (post: Post, near: Post[], room: number) => {
     const toWall = Math.min(post.x, width - post.x) - post.radius;
     // A post may stick out of the wall, but not stand just off it.
@@ -47,22 +63,28 @@ export function scatterPosts(width: number, from: number, to: number, density: n
   const byHeight = (a: Post, b: Post) => a.y - b.y;
   posts.sort(byHeight);
 
-  if (density >= 100) return posts;
+  if (gap < ROOM + 1) return posts;
 
-  // With fewer posts, chance leaves straight lanes open. Put a post in each.
-  const fill = rng.fork("lanes");
-  for (let x = RADIUS; x <= width - RADIUS; x += RADIUS / 2) {
+  // With more room between posts, chance leaves straight lanes open. Move a post from a crowded spot into each.
+  // Moving one can open another lane, so go over the course twice.
+  const mover = rng.fork("lanes");
+  const columns = Math.floor((width - 2 * RADIUS) / (RADIUS / 2));
+  for (let i = 0; i < 2 * columns; i++) {
+    const x = RADIUS + (i % columns) * (RADIUS / 2);
     const blocks = posts.filter((p) => Math.abs(p.x - x) < p.radius + RADIUS * 0.3);
-    for (let i = 1; i < blocks.length; i++) {
-      const [top, bottom] = [blocks[i - 1].y, blocks[i].y];
+    for (let b = 1; b < blocks.length; b++) {
+      const [top, bottom] = [blocks[b - 1].y, blocks[b].y];
       const parts = Math.ceil((bottom - top) / LONGEST_DROP);
       for (let part = 1; part < parts; part++) {
         const middle = top + ((bottom - top) * part) / parts;
         const near = posts.filter((p) => Math.abs(p.y - middle) < 400);
+        const moved = mostCrowded(near.filter((p) => !blocks.includes(p)));
+        if (!moved) continue;
+        const others = near.filter((p) => p !== moved);
         for (let tries = 0; tries < 80; tries++) {
-          const post = { x: x + fill.range(-RADIUS, RADIUS), y: middle + fill.range(-200, 200), radius: size * fill.range(20, 36) };
-          if (post.x < 0 || post.x > width || !fits(post, near, ROOM)) continue;
-          posts.push(post);
+          const post = { x: x + mover.range(-RADIUS, RADIUS), y: middle + mover.range(-200, 200), radius: moved.radius };
+          if (post.x < 0 || post.x > width || !fits(post, others, ROOM)) continue;
+          Object.assign(moved, post);
           break;
         }
       }
@@ -70,4 +92,17 @@ export function scatterPosts(width: number, from: number, to: number, density: n
     posts.sort(byHeight);
   }
   return posts;
+}
+
+/** The post with the closest neighbour. */
+function mostCrowded(posts: Post[]): Post | undefined {
+  let best: Post | undefined;
+  let closest = Infinity;
+  for (const p of posts) {
+    for (const o of posts) {
+      const distance = o === p ? Infinity : Math.hypot(o.x - p.x, o.y - p.y) - o.radius - p.radius;
+      if (distance < closest) [best, closest] = [p, distance];
+    }
+  }
+  return best;
 }

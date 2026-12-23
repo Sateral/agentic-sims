@@ -7,6 +7,9 @@ const BOUNCE = 0.72;
 /** And off another marble. */
 const CLACK = 0.9;
 
+/** No post is close enough to touch from further away than this. */
+const REACH = 100;
+
 export interface Body {
   x: number;
   y: number;
@@ -24,7 +27,7 @@ export function move(m: Body, posts: Post[], width: number, dt: number, hit: (po
     m.x = m.x < RADIUS ? RADIUS : width - RADIUS;
     m.vx = -Math.sign(m.vx) * Math.abs(m.vx) * BOUNCE;
   }
-  for (let i = firstBelow(posts, m.y - 80); i < posts.length && posts[i].y < m.y + 80; i++) {
+  for (let i = firstBelow(posts, m.y - REACH); i < posts.length && posts[i].y < m.y + REACH; i++) {
     const post = posts[i];
     const dx = m.x - post.x;
     const dy = m.y - post.y;
