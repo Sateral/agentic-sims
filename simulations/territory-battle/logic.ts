@@ -20,10 +20,10 @@ export const params = z.object({
   size: z.number().int().min(17).max(49).default(37).meta({ title: "Board size", description: "Squares across the circle." }),
   /** Seconds from GO until only one fighter is left, without the pauses at knockouts. */
   battleSeconds: z.number().min(10).max(48).default(36).meta({ title: "Battle length", unit: "s" }),
-  fade: z.number().min(0).max(1.5).default(0.5).meta({
-    title: "Square fade",
+  grow: z.number().min(0).max(1.5).default(0.35).meta({
+    title: "Square grow-in",
     unit: "s",
-    description: "How softly a square changes colour. 0 switches at once.",
+    description: "How long a new square takes to grow to full size. 0 fills it at once.",
   }),
   /** Picks the key, chords and pattern of the soundtrack. */
   song: z.number().int().min(0).max(999).default(0).meta({ title: "Song number" }),
