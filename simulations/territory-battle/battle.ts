@@ -77,7 +77,7 @@ interface Fighter {
  * which two fighters cannot both have, so every battle ends.
  */
 export function barAt(turn: number, tiles: number): number {
-  const progress = turn / (1.6 * tiles);
+  const progress = turn / (1.2 * tiles);
   return Math.min(0.5, Math.max(0, (0.5 * (progress - 0.15)) / 0.85));
 }
 

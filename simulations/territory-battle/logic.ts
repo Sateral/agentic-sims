@@ -19,9 +19,7 @@ export const params = z.object({
   }),
   size: z.number().int().min(17).max(49).default(37).meta({ title: "Board size", description: "Squares across the circle." }),
   /** Seconds from GO until only one fighter is left, without the pauses at knockouts. */
-  battleSeconds: z.number().min(8).max(45).default(22).meta({ title: "Battle length", unit: "s" }),
-  /** 0..1; the colour drifts from there during the battle. */
-  color: z.number().min(0).max(1).default(0).meta({ title: "Starting colour" }),
+  battleSeconds: z.number().min(10).max(48).default(36).meta({ title: "Battle length", unit: "s" }),
   /** Picks the key, chords and pattern of the soundtrack. */
   song: z.number().int().min(0).max(999).default(0).meta({ title: "Song number" }),
 });
@@ -80,8 +78,7 @@ export function vary(rng: Rng): Partial<Params> {
     fourth: draw(),
     winner: rng.pick(SLOTS.slice(0, fighters)),
     size: 2 * rng.int(15, 19) + 1,
-    battleSeconds: rng.range(20, 25),
-    color: rng.next(),
+    battleSeconds: rng.range(33, 39),
     song: rng.int(0, 999),
   };
 }

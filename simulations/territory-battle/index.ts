@@ -16,7 +16,7 @@ export default defineSimulation({
   step,
   isFinished,
   view,
-  finishWindow: [20, 34],
+  finishWindow: [34, 50],
   ownsHook: true,
   hooks: (p) => {
     const names = [p.first, p.second, p.third, p.fourth].slice(0, p.fighters).map((id) => ALGORITHM_NAMES[id]);
