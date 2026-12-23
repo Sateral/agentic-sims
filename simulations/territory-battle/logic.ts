@@ -1,0 +1,243 @@
+import { z } from "zod";
+import { track, type InitContext, type Rng, type StepContext } from "@reels/core";
+import { ALGORITHM_NAMES, ALGORITHMS, barAt, distance, fight, FREE, leaderOf, makeBoard, type AlgorithmId, type Battle, type Board, type Move } from "./battle";
+
+const SLOTS = ["first", "second", "third", "fourth"] as const;
+const fighter = (value: AlgorithmId, title: string) => z.enum(ALGORITHMS).default(value).meta({ title, labels: ALGORITHM_NAMES });
+
+export const params = z.object({
+  fighters: z.number().int().min(2).max(4).default(4).meta({ title: "Fighters" }),
+  first: fighter("bfs", "Fighter 1"),
+  second: fighter("dfs", "Fighter 2"),
+  third: fighter("random", "Fighter 3"),
+  fourth: fighter("hunter", "Fighter 4"),
+  /** Only the starting spots are chosen; the battle always runs for real. */
+  winner: z.enum(["any", ...SLOTS]).default("any").meta({
+    title: "Winner",
+    description: "Looks for starting spots this fighter wins from. The battle itself is never faked, so in rare matchups someone else wins.",
+    labels: { any: "Anyone", first: "Fighter 1", second: "Fighter 2", third: "Fighter 3", fourth: "Fighter 4" },
+  }),
+  size: z.number().int().min(17).max(49).default(37).meta({ title: "Board size", description: "Squares across the circle." }),
+  /** Seconds from GO until only one fighter is left, without the pauses at knockouts. */
+  battleSeconds: z.number().min(8).max(45).default(22).meta({ title: "Battle length", unit: "s" }),
+  /** 0..1; the colour drifts from there during the battle. */
+  color: z.number().min(0).max(1).default(0).meta({ title: "Starting colour" }),
+  /** Picks the key, chords and pattern of the soundtrack. */
+  song: z.number().int().min(0).max(999).default(0).meta({ title: "Song number" }),
+});
+export type Params = z.infer<typeof params>;
+
+/** The countdown is three beats of the soundtrack. */
+export const INTRO = 3 * track.BEAT;
+/** Everything stops for a moment when a fighter goes out. */
+export const HOLD = 0.6;
+/** Seconds the winner takes to fill the rest of the circle. */
+const VICTORY_LAP = 2.4;
+/** Starting spots to try when looking for a good battle. */
+const ATTEMPTS = 60;
+/** Tries after which any winner is fine, so that every choice of settings still gives a video. */
+const GIVE_UP = 300;
+
+export interface State {
+  board: Board;
+  fighters: { id: AlgorithmId; name: string; start: number; land: number; outAt: number }[];
+  /** Who owns each tile, FREE if nobody does, and since when. */
+  owner: Int8Array;
+  since: Float32Array;
+  /** Land lost at each knockout, for the view to clear away. */
+  fallen: { fighter: number; tiles: number[]; at: number }[];
+  moves: Move[];
+  /** Moves already shown. */
+  shown: number;
+  turn: number;
+  /** Turns per second while fighting and on the victory lap. */
+  rate: number;
+  lapRate: number;
+  /** Seconds left of the pause after a knockout. */
+  hold: number;
+  leader: number;
+  /** A lead change waiting for the next sixteenth note, or -1. */
+  pendingLead: number;
+  countdown: number;
+  /** Sixteenth notes played so far. */
+  pulse: number;
+  intensity: number;
+  song: number;
+  time: number;
+}
+
+const activeSlots = (p: Params) => SLOTS.slice(0, p.fighters);
+
+export function vary(rng: Rng): Partial<Params> {
+  const pool = [...ALGORITHMS];
+  const draw = () => pool.splice(rng.int(0, pool.length - 1), 1)[0];
+  const fighters = rng.pick([4, 4, 4, 3]);
+  return {
+    fighters,
+    first: draw(),
+    second: draw(),
+    third: draw(),
+    fourth: draw(),
+    winner: rng.pick(SLOTS.slice(0, fighters)),
+    size: 2 * rng.int(15, 19) + 1,
+    battleSeconds: rng.range(20, 25),
+    color: rng.next(),
+    song: rng.int(0, 999),
+  };
+}
+
+export function fit(params: Params, keep: ReadonlySet<string>): Params {
+  const p = { ...params };
+  if (p.winner !== "any" && SLOTS.indexOf(p.winner) >= p.fighters) {
+    if (!keep.has("winner")) p.winner = "any";
+    else if (!keep.has("fighters")) p.fighters = SLOTS.indexOf(p.winner) + 1;
+    else throw new Error("The winner has to be one of the fighters");
+  }
+  // Kept fighters claim their algorithm first; the others make way.
+  const slots = activeSlots(p);
+  const taken = new Set<AlgorithmId>();
+  for (const slot of [...slots.filter((s) => keep.has(s)), ...slots.filter((s) => !keep.has(s))]) {
+    if (taken.has(p[slot])) {
+      if (keep.has(slot)) throw new Error("Every fighter needs its own algorithm");
+      p[slot] = ALGORITHMS.find((id) => !taken.has(id) && !slots.some((s) => keep.has(s) && p[s] === id))!;
+    }
+    taken.add(p[slot]);
+  }
+  return p;
+}
+
+/** Lower is better, 0 is a battle with everything. Every number comes from the battle itself. */
+function score(b: Battle, tiles: number): number {
+  const end = b.knockouts[b.knockouts.length - 1];
+  const gaps = b.knockouts.map((t, i) => (t - (b.knockouts[i - 1] ?? 0)) / end);
+  // The knockouts should come one at a time, with a real duel before the last one.
+  let s = gaps.reduce((sum, gap) => sum + Math.max(0, 0.14 - gap) * 4, 0);
+  s += 0.3 * Math.max(0, 2 - b.leadChanges);
+  // The winner should have been behind.
+  s += 8 * Math.max(0, 0.04 - b.deficit / tiles);
+  return s;
+}
+
+export function init(p: Params, { rng }: InitContext): State {
+  const ids = activeSlots(p).map((slot) => p[slot]);
+  const wanted = p.winner === "any" ? -1 : SLOTS.indexOf(p.winner);
+  const board = makeBoard(p.size);
+  const middle = (p.size - 1) / 2;
+  let best: Battle | null = null;
+  let least = Infinity;
+  for (let i = 0; !best || (i < ATTEMPTS && least > 0.25); i++) {
+    const turned = rng.range(0, Math.PI * 2);
+    const places = ids.map((_, k) => k);
+    for (let k = places.length - 1; k > 0; k--) {
+      const j = rng.int(0, k);
+      [places[k], places[j]] = [places[j], places[k]];
+    }
+    const out = rng.range(0.5, 0.75) * middle;
+    const starts = places.map((k) => {
+      const angle = turned + (k * Math.PI * 2) / ids.length;
+      return Math.round(middle + out * Math.sin(angle)) * p.size + Math.round(middle + out * Math.cos(angle));
+    });
+    const battle = fight(board, ids, starts, rng.fork(`battle${i}`), i < GIVE_UP ? wanted : -1);
+    if (!battle) continue;
+    const s = score(battle, board.tiles.length);
+    if (s < least) [least, best] = [s, battle];
+  }
+
+  const decided = best.knockouts[best.knockouts.length - 1];
+  const state: State = {
+    board,
+    fighters: ids.map((id, i) => ({ id, name: ALGORITHM_NAMES[id], start: best.starts[i], land: 0, outAt: -1 })),
+    owner: new Int8Array(board.next.length).fill(FREE),
+    since: new Float32Array(board.next.length),
+    fallen: [],
+    moves: best.moves,
+    shown: 0,
+    turn: 0,
+    rate: decided / p.battleSeconds,
+    lapRate: Math.max(1, best.turns - decided) / VICTORY_LAP,
+    hold: 0,
+    leader: -1,
+    pendingLead: -1,
+    countdown: 0,
+    pulse: 0,
+    intensity: 1,
+    song: p.song,
+    time: 0,
+  };
+  showMoves(state, () => {});
+  return state;
+}
+
+/** Share of the circle a fighter needs right now to stay in. */
+export const bar = (s: State) => barAt(s.turn, s.board.tiles.length);
+
+export const standing = (s: State) => s.fighters.filter((f) => f.outAt < 0);
+
+export function isFinished(s: State): boolean {
+  return s.shown === s.moves.length;
+}
+
+/** Plays the moves that are due. Stops at a knockout, to hold the picture. */
+function showMoves(s: State, emit: StepContext["emit"]): void {
+  while (!isFinished(s) && s.moves[s.shown].turn <= s.turn) {
+    const { turn, fighter: i, tile } = s.moves[s.shown++];
+    const f = s.fighters[i];
+    if (tile >= 0) {
+      if (s.owner[tile] !== FREE) s.fighters[s.owner[tile]].land--;
+      s.owner[tile] = i;
+      s.since[tile] = s.time;
+      f.land++;
+      continue;
+    }
+    const tiles = s.board.tiles.filter((t) => s.owner[t] === i);
+    tiles.sort((a, b) => distance(s.board.width, a, f.start) - distance(s.board.width, b, f.start));
+    for (const t of tiles) s.owner[t] = FREE;
+    s.fallen.push({ fighter: i, tiles, at: s.time });
+    f.land = 0;
+    f.outAt = s.time;
+    s.turn = turn;
+    s.hold = HOLD;
+    emit("out", { left: standing(s).length, pulse: s.pulse, song: s.song });
+    return;
+  }
+}
+
+export function step(s: State, { dt, time, emit }: StepContext): void {
+  s.time = time + dt;
+  // The video runs on for a moment after the battle. Nothing more happens in it.
+  if (isFinished(s)) return;
+  if (s.time < INTRO) {
+    if (s.countdown < 3 && s.time >= s.countdown * track.BEAT) emit("count", { n: 3 - s.countdown++, song: s.song });
+    return;
+  }
+  if (s.countdown === 3) {
+    emit("go", { song: s.song });
+    s.countdown++;
+  }
+
+  const left = standing(s).length;
+  if (s.hold > 0) s.hold -= dt;
+  else {
+    s.turn += dt * (left > 1 ? s.rate : s.lapRate);
+    showMoves(s, emit);
+    const leader = leaderOf(s.fighters.map((f) => f.land), s.leader, s.board.tiles.length);
+    if (leader !== s.leader && s.leader >= 0 && s.fighters[s.leader].outAt < 0) s.pendingLead = leader;
+    s.leader = leader;
+    if (isFinished(s)) {
+      emit("resolve", { song: s.song });
+      return;
+    }
+  }
+
+  // The soundtrack's clock. The music fills out with every knockout.
+  while (s.time >= INTRO + (s.pulse * track.BEAT) / 4) {
+    if (s.pulse % 16 === 0) s.intensity = left > 2 ? Math.min(2, 1 + s.fallen.length) : 3;
+    emit("beat", { pulse: s.pulse, intensity: s.intensity, song: s.song });
+    if (s.pendingLead >= 0) {
+      const start = s.fighters[s.pendingLead].start % s.board.width;
+      emit("lead", { pan: start / s.board.width - 0.5, pulse: s.pulse, song: s.song });
+    }
+    s.pendingLead = -1;
+    s.pulse++;
+  }
+}
