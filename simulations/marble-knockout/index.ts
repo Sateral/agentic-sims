@@ -10,7 +10,7 @@ export default defineSimulation({
   description: "Marbles play a tune while a wall of teeth chases them. The last one left finishes it.",
   params,
   vary,
-  video: { maxSeconds: 59, tailSeconds: 2.5 },
+  video: { maxSeconds: 59, tailSeconds: 1.4 },
   finishWindow: [15, 45],
   init,
   step,
