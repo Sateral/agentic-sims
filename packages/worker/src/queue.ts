@@ -1,8 +1,12 @@
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
 import { databaseUrl, db, posts, renders, type Post, type Render } from "@reels/db";
+import { purgeRender } from "./cleanup";
 
-export const QUEUES = { render: "render", publish: "publish", metrics: "metrics" } as const;
+export const QUEUES = { render: "render", publish: "publish", metrics: "metrics", cleanup: "cleanup" } as const;
+
+/** How often the worker reports that it is running. */
+export const CHECK_IN_SECONDS = 30;
 
 export interface RenderJob {
   renderId: string;
@@ -13,10 +17,8 @@ export interface PublishJob {
   privacy: "private" | "unlisted" | "public";
 }
 
-export interface MetricsJob {
-  /** Snapshot every published post now, instead of only the ones that are due. */
-  force?: boolean;
-}
+/** Jobs wait this long for the worker to come back before the queue drops them. */
+const WAIT_FOR_WORKER = 90 * 24 * 60 * 60;
 
 let boss: Promise<PgBoss> | undefined;
 
@@ -38,7 +40,7 @@ export function queue(role: "producer" | "worker" = "producer"): Promise<PgBoss>
 
 export interface EnqueueRender {
   sim: string;
-  /** Omit or null to let the worker pick a seed whose ending lands between 25 and 55 s. */
+  /** Omit or null to let the worker pick a seed whose ending lands in its finish window. */
   seed?: number | null;
   params?: Record<string, unknown>;
   clip?: string | null;
@@ -74,7 +76,11 @@ export async function retryRender(renderId: string): Promise<void> {
 
 async function sendRenderJob(renderId: string): Promise<void> {
   const q = await queue();
-  await q.send(QUEUES.render, { renderId } satisfies RenderJob, { retryLimit: 1, expireInSeconds: 60 * 60 });
+  await q.send(QUEUES.render, { renderId } satisfies RenderJob, {
+    retryLimit: 1,
+    expireInSeconds: 60 * 60,
+    retentionSeconds: WAIT_FOR_WORKER,
+  });
 }
 
 export interface EnqueuePost {
@@ -99,12 +105,35 @@ export async function enqueuePost(req: EnqueuePost): Promise<Post> {
     .returning();
   if (!row) throw new Error(`This render already has a ${req.platform} post that is not failed`);
   const q = await queue();
-  await q.send(QUEUES.publish, { postId: row.id, privacy: req.privacy } satisfies PublishJob, { retryLimit: 2, retryDelay: 60 });
+  await q.send(QUEUES.publish, { postId: row.id, privacy: req.privacy } satisfies PublishJob, {
+    retryLimit: 2,
+    retryDelay: 60,
+    retentionSeconds: WAIT_FOR_WORKER,
+  });
   return row;
 }
 
-/** Asks the worker to snapshot metrics for every published post now (the dashboard's refresh button). */
-export async function refreshMetrics(): Promise<void> {
-  const q = await queue();
-  await q.send(QUEUES.metrics, { force: true } satisfies MetricsJob, { singletonKey: "refresh", singletonSeconds: 60 });
+/**
+ * Deletes renders. They disappear from the dashboard at once; a file on another machine is removed
+ * by the worker there. A running render stops, and uploads that have not started are dropped.
+ * Published posts keep their row, so their views stay in the analytics.
+ */
+export async function deleteRenders(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const [uploading] = await db()
+    .select({ id: posts.id })
+    .from(posts)
+    .where(and(inArray(posts.renderId, ids), eq(posts.status, "uploading")));
+  if (uploading) throw new Error("This video is being uploaded. Delete it when the upload is done.");
+
+  const rows = await db()
+    .update(renders)
+    .set({ deletedAt: new Date() })
+    .where(and(inArray(renders.id, ids), isNull(renders.deletedAt)))
+    .returning();
+  await db().delete(posts).where(and(inArray(posts.renderId, ids), ne(posts.status, "published")));
+
+  let left = 0;
+  for (const row of rows) if (!(await purgeRender(row))) left++;
+  if (left > 0) await (await queue()).send(QUEUES.cleanup, {});
 }

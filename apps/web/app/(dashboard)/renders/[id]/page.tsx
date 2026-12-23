@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { ExternalLink, RotateCcw } from "lucide-react";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { DeleteRender } from "@/components/delete-renders";
 import { PageHeader } from "@/components/page-header";
 import { PostForm } from "@/components/post-form";
 import { ProgressBar } from "@/components/progress-bar";
@@ -9,8 +10,9 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { getRender } from "@/lib/data";
+import { getRender, workerStatus } from "@/lib/data";
 import { ago, bytes, platformName, seconds } from "@/lib/format";
+import { videoOnThisMachine } from "@/lib/video";
 import { retry } from "../actions";
 
 const value = (v: unknown) => (typeof v === "number" && !Number.isInteger(v) ? v.toFixed(2) : String(v));
@@ -18,7 +20,7 @@ const value = (v: unknown) => (typeof v === "number" && !Number.isInteger(v) ? v
 export default async function RenderPage(props: PageProps<"/renders/[id]">) {
   await connection();
   const { id } = await props.params;
-  const data = await getRender(id);
+  const [data, worker] = await Promise.all([getRender(id), workerStatus()]);
   if (!data) notFound();
   const { render: r, posts } = data;
   const active =
@@ -38,7 +40,7 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
 
   return (
     <>
-      <AutoRefresh active={active} />
+      <AutoRefresh active={active} intervalMs={worker.online ? 2000 : 15_000} />
       <PageHeader
         title={r.hook ?? r.sim}
         description={
@@ -49,11 +51,13 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
             </span>
           </span>
         }
-      />
+      >
+        <DeleteRender id={r.id} status={r.status} published={posts.some((p) => p.status === "published")} leavePage />
+      </PageHeader>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_1fr]">
         <Card className="aspect-[9/16] overflow-hidden bg-black p-0">
-          {r.status === "done" ? (
+          {videoOnThisMachine(r) ? (
             <video src={`/api/renders/${r.id}/video`} controls playsInline className="size-full" />
           ) : (
             <div className="flex size-full flex-col items-center justify-center gap-4 p-8 text-center text-sm text-muted-foreground">
@@ -65,7 +69,13 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
                   </span>
                 </>
               )}
-              {r.status === "queued" && "Waiting for the worker. Is npm run worker running?"}
+              {r.status === "done" && (
+                <>
+                  <span className="font-medium text-foreground">The video is on the worker PC</span>
+                  <span>Open the dashboard on that machine to play it.{posts.some((p) => p.url) ? " Or watch the published post below." : ""}</span>
+                </>
+              )}
+              {r.status === "queued" && (worker.online ? "Waiting for the worker to pick it up." : "The worker on your PC is off. This renders once you run npm run worker.")}
               {r.status === "failed" && (
                 <form action={retry.bind(null, r.id)} className="space-y-4">
                   <p className="text-destructive">{r.error}</p>
@@ -102,7 +112,10 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
           <Card>
             <CardHeader>
               <CardTitle>Posts</CardTitle>
-              <CardDescription>{posts.length ? "Where this video is published." : "Not posted anywhere yet."}</CardDescription>
+              <CardDescription>
+                {posts.length ? "Where this video is published." : "Not posted anywhere yet."}
+                {canPost && !worker.online && " The file is on your PC, so uploads wait until the worker is on."}
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {posts.map((p) => (

@@ -72,15 +72,19 @@ export interface SimView<S> {
 /** A sound to play for one event. Presets are synthesized, so no audio files are needed. */
 export type SoundCue =
   | {
-      preset: "pluck" | "marimba" | "pop" | "shatter" | "chime" | "kick" | "whoosh";
+      preset:
+        | "pluck" | "marimba" | "pop" | "shatter" | "chime" | "kick" | "whoosh"
+        | "pad" | "bass" | "keys" | "hat" | "snap";
       /** MIDI note number (60 = middle C). Ignored by unpitched presets. */
       note?: number;
       /** 0..1, default 0.6 */
       gain?: number;
       /** -1 (left) .. 1 (right) */
       pan?: number;
+      /** 0..1, how much is sent to the shared room reverb, default 0 */
+      reverb?: number;
     }
-  | { file: string; gain?: number; pan?: number };
+  | { file: string; gain?: number; pan?: number; reverb?: number };
 
 /** Maps one event to a sound. `index` counts events of this type so far (0-based). */
 export type SoundRule = SoundCue | ((event: SimEvent, index: number) => SoundCue | SoundCue[] | null);
@@ -93,12 +97,24 @@ export interface SimulationDefinition<P extends Record<string, unknown> = any, S
   params: z.ZodType<P>;
   /** Random variations applied per seed before user overrides. */
   vary?(rng: Rng): Partial<P>;
+  /**
+   * For parameters that depend on each other: returns `params` with the ones not in `keep`
+   * changed as little as needed to work together. Leaves params that already work alone, and
+   * throws only when the kept ones contradict each other. Any single kept value must be possible.
+   */
+  fit?(params: P, keep: ReadonlySet<string>): P;
+  /** A number to try other values of when no seed ends inside the finish window. */
+  pace?: { param: string; values: number[] };
   video?: Partial<VideoSettings>;
   init(params: P, ctx: InitContext): S;
   step(state: S, ctx: StepContext): void;
   isFinished(state: S): boolean;
   view(ctx: ViewContext<P>): SimView<S>;
   sounds?: Record<string, SoundRule>;
+  /** Automatic seeds must finish between these times, in seconds. Default 25 to 55. */
+  finishWindow?: [min: number, max: number];
+  /** Set when the view draws `ctx.hook` itself; the shared caption is then left out. */
+  ownsHook?: boolean;
   /** Caption pool; `{name}` placeholders are filled from params. */
   hooks?: string[] | ((params: P) => string[]);
 }

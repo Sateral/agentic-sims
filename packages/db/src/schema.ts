@@ -59,9 +59,17 @@ export const renders = reels.table(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     startedAt: timestamp({ withTimezone: true }),
     completedAt: timestamp({ withTimezone: true }),
+    /** Deleted in the dashboard. The row goes too once its file is gone, unless a published post still needs it. */
+    deletedAt: timestamp({ withTimezone: true }),
   },
   (t) => [index().on(t.sim), index().on(t.createdAt)],
 );
+
+/** The render worker's last sign of life, so the dashboard can tell whether it is running. */
+export const workers = reels.table("workers", {
+  id: text().primaryKey(),
+  seenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});
 
 /** A render published to one platform. */
 export const posts = reels.table(

@@ -1,14 +1,15 @@
 import { parseArgs } from "node:util";
+import { DEFAULT_FINISH_WINDOW, type SimulationDefinition } from "@reels/core";
 import { discoverSimulations, getSimulation } from "./discover";
 import { renderVideo } from "./render";
-import { pickSeed, scanSeeds } from "./scan";
+import { findSeed, scanSeeds } from "./scan";
 
 const HELP = `Simulation Reels
 
   npm run sims                                   list simulations
-  npm run scan   -- <sim> [--from 1] [--count 200] [--min 25] [--max 55]
+  npm run scan   -- <sim> [--from 1] [--count 200] [--min s] [--max s]
   npm run render -- <sim> [--seed 42 | --seed auto] [--param key=value ...]
-                         [--fps 60] [--max-seconds 60] [--out dir] [--min 25] [--max 55]
+                         [--fps 60] [--max-seconds 60] [--out dir] [--min s] [--max s]
                          [--preset medium]   (x264 preset; ultrafast..veryslow)
                          [--encoder x264|amf|nvenc]   (amf = AMD GPU, nvenc = NVIDIA GPU)
 
@@ -46,8 +47,10 @@ async function main() {
       max: { type: "string" },
     },
   });
-  const min = Number(values.min ?? 25);
-  const max = Number(values.max ?? 55);
+  const windowFor = (def: SimulationDefinition) => {
+    const [min, max] = def.finishWindow ?? DEFAULT_FINISH_WINDOW;
+    return [Number(values.min ?? min), Number(values.max ?? max)] as const;
+  };
   const params = parseParam(values.param);
 
   switch (command) {
@@ -59,6 +62,7 @@ async function main() {
     }
     case "scan": {
       const { def } = await getSimulation(positionals[0] ?? "");
+      const [min, max] = windowFor(def);
       const hits = scanSeeds(def, Number(values.from ?? 1), Number(values.count ?? 200), params);
       const good = hits.filter((h) => h.finishTime !== null && h.finishTime >= min && h.finishTime <= max);
       const unfinished = hits.filter((h) => h.finishTime === null).length;
@@ -73,8 +77,9 @@ async function main() {
       const { def } = await getSimulation(sim);
       let seed: number;
       if (!values.seed || values.seed === "auto") {
+        const [min, max] = windowFor(def);
         const from = Math.floor(Math.random() * 1e6);
-        const hit = pickSeed(scanSeeds(def, from, 500, params), min, max);
+        const hit = findSeed(def, from, 500, [min, max], params);
         if (!hit) throw new Error(`No seed in ${from}..${from + 500} finishes within ${min}-${max} s; widen --min/--max`);
         seed = hit.seed;
         console.log(`Picked seed ${seed} (finishes at ${hit.finishTime!.toFixed(1)} s)`);

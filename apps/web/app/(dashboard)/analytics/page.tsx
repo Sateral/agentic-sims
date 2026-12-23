@@ -1,18 +1,17 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { ExternalLink, RefreshCw } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { posts } from "@reels/db";
 import { GroupChart, ViewsChart } from "@/components/charts";
 import { FilterBar, SegmentedParam } from "@/components/filter-bar";
 import { PageHeader } from "@/components/page-header";
+import { RefreshMetrics } from "@/components/refresh-metrics";
 import { StatCard } from "@/components/stat-card";
-import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { GROUPS, RANGES, getAnalytics, parseFilters } from "@/lib/analytics";
 import { listSimulations } from "@/lib/data";
 import { ago, platformName } from "@/lib/format";
-import { refresh } from "./actions";
 
 const number = new Intl.NumberFormat("en");
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
@@ -28,11 +27,7 @@ export default async function AnalyticsPage(props: PageProps<"/analytics">) {
   return (
     <>
       <PageHeader title="Analytics" description={`How published videos perform. Last measured ${ago(lastMeasured)}.`}>
-        <form action={refresh}>
-          <Button variant="outline" size="sm">
-            <RefreshCw /> Refresh now
-          </Button>
-        </form>
+        <RefreshMetrics />
       </PageHeader>
 
       <div className="space-y-6">
@@ -125,7 +120,11 @@ export default async function AnalyticsPage(props: PageProps<"/analytics">) {
                   {data.rows.map((r) => (
                     <TableRow key={r.id} className="group">
                       <TableCell className="max-w-72 pl-5">
-                        <Link href={`/renders/${r.renderId}`} className="block truncate font-medium group-hover:text-primary">{r.title}</Link>
+                        {r.deleted ? (
+                          <span className="block truncate font-medium">{r.title}</span>
+                        ) : (
+                          <Link href={`/renders/${r.renderId}`} className="block truncate font-medium group-hover:text-primary">{r.title}</Link>
+                        )}
                         {r.url && (
                           <a href={r.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
                             <span className="truncate">{r.url.replace("https://www.", "")}</span>

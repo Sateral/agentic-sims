@@ -2,7 +2,8 @@ import { createRng } from "@reels/core";
 
 export const SAMPLE_RATE = 48000;
 
-export type Preset = "pluck" | "marimba" | "pop" | "shatter" | "chime" | "kick" | "whoosh";
+export type Preset = "pluck" | "marimba" | "pop" | "shatter" | "chime" | "kick" | "whoosh"
+  | "pad" | "bass" | "keys" | "hat" | "snap";
 
 const midiToHz = (note: number) => 440 * Math.pow(2, (note - 69) / 12);
 
@@ -118,6 +119,59 @@ function build(preset: Preset, note: number): Float32Array {
         const cutoff = 0.02 + 0.2 * env;
         lp += cutoff * (rng.range(-1, 1) - lp);
         out[i] = lp * env * 2.5;
+      }
+      return out;
+    }
+    case "pad": {
+      // Two seconds of slightly detuned, mellow harmonics with a slow fade in and out.
+      const out = buffer(2.6);
+      for (let i = 0; i < out.length; i++) {
+        const t = i / sr;
+        let v = 0;
+        for (const detune of [0.997, 1, 1.0035]) {
+          for (let h = 1; h <= 5; h++) v += Math.sin(2 * Math.PI * f * detune * h * t + h) / (h * h);
+        }
+        out[i] = (v / 3) * Math.min(1, t / 0.25) * Math.min(1, (2.6 - t) / 0.7);
+      }
+      return out;
+    }
+    case "bass": {
+      const out = buffer(0.5);
+      for (let i = 0; i < out.length; i++) {
+        const t = i / sr;
+        const w = 2 * Math.PI * f * t;
+        // The upper harmonics keep the line audible on phone speakers.
+        const v = Math.sin(w) + 0.5 * Math.sin(2 * w) * Math.exp(-t * 8) + 0.3 * Math.sin(3 * w) * Math.exp(-t * 12);
+        out[i] = v * Math.min(1, t / 0.004) * Math.exp(-t * 4) * Math.min(1, (0.5 - t) / 0.06);
+      }
+      return out;
+    }
+    case "keys": {
+      // Soft electric piano: FM whose brightness fades faster than the note.
+      const out = buffer(1.6);
+      for (let i = 0; i < out.length; i++) {
+        const t = i / sr;
+        const w = 2 * Math.PI * f * t;
+        const body = Math.sin(w + 1.1 * Math.exp(-t * 7) * Math.sin(w));
+        const tine = 0.06 * Math.sin(7 * w) * Math.exp(-t * 30);
+        out[i] = (body + tine) * Math.min(1, t / 0.004) * Math.exp(-t * 3.5) * Math.min(1, (1.6 - t) / 0.1);
+      }
+      return out;
+    }
+    case "hat":
+    case "snap": {
+      const hat = preset === "hat";
+      const out = buffer(hat ? 0.07 : 0.2);
+      const rng = createRng(note, preset);
+      const smooth = hat ? 0.75 : 0.35;
+      let low = 0;
+      let soft = 0;
+      for (let i = 0; i < out.length; i++) {
+        const t = i / sr;
+        const n = rng.range(-1, 1);
+        low += (hat ? 0.6 : 0.12) * (n - low); // remove the lows
+        soft += smooth * (n - low - soft); // and tame the top
+        out[i] = soft * Math.min(1, t / 0.001) * Math.exp(-t * (hat ? 60 : 24));
       }
       return out;
     }

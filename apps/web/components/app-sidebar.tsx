@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChartLine, Clapperboard, LayoutGrid, Plus, Settings, Shapes } from "lucide-react";
+import { ChartLine, Clapperboard, Cpu, LayoutGrid, Plus, Settings, Shapes } from "lucide-react";
 import { YouTubeIcon } from "./youtube-icon";
 import {
   Sidebar,
@@ -24,6 +24,7 @@ export interface SidebarData {
   sims: { id: string; name: string }[];
   activeRenders: number;
   youtube: { name: string } | null;
+  workerOnline: boolean;
 }
 
 const nav = [
@@ -33,7 +34,7 @@ const nav = [
   { href: "/simulations", label: "Simulations", icon: Shapes },
 ];
 
-export function AppSidebar({ sims, activeRenders, youtube }: SidebarData) {
+export function AppSidebar({ sims, activeRenders, youtube, workerOnline }: SidebarData) {
   const pathname = usePathname();
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
@@ -108,6 +109,15 @@ export function AppSidebar({ sims, activeRenders, youtube }: SidebarData) {
               <Link href="/settings">
                 <Settings />
                 <span>Settings</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton asChild tooltip={workerOnline ? "Worker is on" : "Worker is off"}>
+              <Link href="/settings">
+                <Cpu />
+                <span>{workerOnline ? "Worker is on" : "Worker is off"}</span>
+                <span className={`ml-auto size-2 shrink-0 rounded-full ${workerOnline ? "bg-success" : "bg-muted-foreground/40"}`} />
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>

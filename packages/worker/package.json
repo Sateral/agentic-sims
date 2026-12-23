@@ -7,6 +7,7 @@
     ".": "./src/queue.ts"
   },
   "dependencies": {
+    "@reels/core": "*",
     "@reels/db": "*",
     "@reels/platforms": "*",
     "@reels/renderer": "*",

@@ -11,6 +11,9 @@ export const DEFAULT_VIDEO: VideoSettings = {
   tailSeconds: 2.5,
 };
 
+/** Used for automatic seeds when a simulation sets no `finishWindow`. */
+export const DEFAULT_FINISH_WINDOW: [number, number] = [25, 55];
+
 export interface RunOptions {
   seed: number;
   /** Overrides applied on top of defaults and per-seed variations. */
@@ -28,7 +31,8 @@ export function resolveParams<P extends Record<string, unknown>>(
   overrides: Record<string, unknown> = {},
 ): P {
   const varied = def.vary ? def.vary(createRng(seed, "params")) : {};
-  return def.params.parse({ ...varied, ...overrides });
+  const params = def.params.parse({ ...varied, ...overrides });
+  return def.fit ? def.fit(params, new Set(Object.keys(overrides))) : params;
 }
 
 export function pickHook(def: SimulationDefinition, params: Record<string, unknown>, seed: number): string {

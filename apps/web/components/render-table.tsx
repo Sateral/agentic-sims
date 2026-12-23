@@ -3,11 +3,12 @@ import type { Render } from "@reels/db";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ago, seconds } from "@/lib/format";
+import { DeleteRender } from "./delete-renders";
 import { ProgressBar } from "./progress-bar";
 import { RenderThumb } from "./render-thumb";
 import { StatusBadge } from "./status-badge";
 
-export function RenderTable({ rows }: { rows: { render: Render; posts: number }[] }) {
+export function RenderTable({ rows }: { rows: { render: Render; posts: number; published: boolean }[] }) {
   if (rows.length === 0) {
     return (
       <Card className="items-center border-dashed py-12 text-sm text-muted-foreground">
@@ -26,11 +27,12 @@ export function RenderTable({ rows }: { rows: { render: Render; posts: number }[
             <TableHead className="text-right">Length</TableHead>
             <TableHead>Clip</TableHead>
             <TableHead className="text-right">Posts</TableHead>
-            <TableHead className="pr-5 text-right">Created</TableHead>
+            <TableHead className="text-right">Created</TableHead>
+            <TableHead className="w-12 pr-3"><span className="sr-only">Delete</span></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map(({ render: r, posts }) => (
+          {rows.map(({ render: r, posts, published }) => (
             <TableRow key={r.id} className="group">
               <TableCell className="pl-5">
                 <Link href={`/renders/${r.id}`} className="flex items-center gap-3">
@@ -55,7 +57,8 @@ export function RenderTable({ rows }: { rows: { render: Render; posts: number }[
               <TableCell className="text-right tabular-nums">{seconds(r.durationSeconds)}</TableCell>
               <TableCell className="text-muted-foreground">{r.clip ? "Yes" : "None"}</TableCell>
               <TableCell className="text-right tabular-nums">{posts}</TableCell>
-              <TableCell className="pr-5 text-right text-muted-foreground">{ago(r.createdAt)}</TableCell>
+              <TableCell className="text-right text-muted-foreground">{ago(r.createdAt)}</TableCell>
+              <TableCell className="pr-3 text-right"><DeleteRender id={r.id} status={r.status} published={published} /></TableCell>
             </TableRow>
           ))}
         </TableBody>

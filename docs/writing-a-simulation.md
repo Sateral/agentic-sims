@@ -11,7 +11,7 @@ export default defineSimulation({
   id: "my-sim",                 // unique; used on the command line and in file names
   name: "My simulation",
   params: z.object({            // every field needs a default: params.parse({}) must work
-    balls: z.number().int().default(3),
+    balls: z.number().int().min(1).max(8).default(3).meta({ title: "Balls" }),
   }),
   vary: (rng) => ({ balls: rng.int(2, 5) }),   // optional per-seed variation
   video: { maxSeconds: 60, tailSeconds: 2.5 },  // optional; defaults to 1080x1920 at 60 fps
@@ -49,8 +49,28 @@ export default defineSimulation({
 - **Use the `pixi` module passed to `view`**, not an import of `pixi.js`, so simulations load in plain Node.
 - Physics can be anything: hand-written, a WebAssembly engine such as Rapier, or a grid algorithm.
 
+## Parameters in the dashboard
+
+The dashboard builds its form from `params`, and plays the simulation through before you can render it.
+
+- Give every number `.min()` and `.max()` (they become the ends of a slider) and, after `.default()`, a label:
+  `.meta({ title: "Ball size", unit: "px", step: 0.5, description: "..." })`.
+- For a choice, name the options with `labels: { bfs: "BFS" }`. `hidden: true` keeps a technical value out of the form.
+- If some values only work together, add `fit(params, keep)`. It changes the parameters *not* in `keep` until
+  everything works, and throws only when the kept ones contradict each other. See `ring-escape/logic.ts`.
+- `finishWindow: [25, 55]` is the length to aim for. With `pace: { param: "gapDeg", values: [14, 20, ...] }`,
+  other values of that parameter are tried when no seed ends inside it.
+
+`npm test` moves every parameter to its extremes and through random combinations, and fails if any of them break.
+
+## Text
+
+"Bricolage Grotesque" (weights 600 and 800) is bundled and loaded before the view starts. The hook caption is drawn
+for you; set `ownsHook: true` to draw `ctx.hook` yourself.
+
 ## Sound presets
 
-`pluck`, `marimba`, `pop`, `shatter`, `chime`, `kick`, `whoosh` are synthesized, so no audio files are needed.
+Effects: `pluck`, `marimba`, `pop`, `shatter`, `chime`, `kick`, `whoosh`. Music: `pad`, `bass`, `keys`, `hat`, `snap`.
+All are synthesized, so no audio files are needed. Add `reverb: 0.3` to a sound to place it in a room.
 `note` is a MIDI number (60 = middle C). For your own samples use `{ file: "sounds/hit.wav" }`, relative to the
 simulation folder; files must be 16-bit, 48 kHz WAV.

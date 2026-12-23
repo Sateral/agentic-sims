@@ -20,6 +20,16 @@ export function scanSeeds(def: SimulationDefinition, from: number, count: number
   return hits;
 }
 
-export function pickSeed(hits: ScanHit[], min: number, max: number): ScanHit | undefined {
-  return hits.find((h) => h.finishTime !== null && h.finishTime >= min && h.finishTime <= max);
+/** First seed from `from` on that finishes within the window; stops as soon as it finds one. */
+export function findSeed(
+  def: SimulationDefinition,
+  from: number,
+  count: number,
+  [min, max]: readonly [number, number],
+  params?: Record<string, unknown>,
+): ScanHit | undefined {
+  for (let seed = from; seed < from + count; seed++) {
+    const [hit] = scanSeeds(def, seed, 1, params);
+    if (hit.finishTime !== null && hit.finishTime >= min && hit.finishTime <= max) return hit;
+  }
 }
