@@ -7,8 +7,6 @@ export interface Search {
   order: number[];
   /** For each entry of `order`, the square it was reached from (the start has itself). */
   from: number[];
-  /** For each entry of `order`, the straight-line squares left to the exit. */
-  away: number[];
   /** Start to exit, the route the algorithm found. */
   path: number[];
 }
@@ -32,7 +30,6 @@ function finish(maze: Maze, order: number[], parent: Map<number, number>, goal: 
   return {
     order,
     from: order.map((tile) => parent.get(tile) ?? tile),
-    away: order.map((tile) => manhattan(maze.width, tile, goal)),
     path: path.reverse(),
   };
 }
@@ -136,6 +133,21 @@ function randomSearch(maze: Maze, start: number, goal: number, rng: Rng): Search
   return finish(maze, order, parent, goal);
 }
 
+/** Steps along the corridors from every square to `goal`; Infinity where there is no way. */
+export function stepsTo(maze: Maze, goal: number): number[] {
+  const steps = Array.from(maze.open, () => Infinity);
+  steps[goal] = 0;
+  const queue = [goal];
+  for (const tile of queue) {
+    for (const n of neighbors(maze, tile)) {
+      if (steps[n] < Infinity) continue;
+      steps[n] = steps[tile] + 1;
+      queue.push(n);
+    }
+  }
+  return steps;
+}
+
 /** Turns a walk, where every step moves to a neighbour, into a search. Null if it never got out. */
 function walked(maze: Maze, walk: number[], goal: number): Search | null {
   if (walk[walk.length - 1] !== goal) return null;
@@ -149,7 +161,6 @@ function walked(maze: Maze, walk: number[], goal: number): Search | null {
   return {
     order: walk,
     from: walk.map((_, i) => walk[Math.max(0, i - 1)]),
-    away: walk.map((tile) => manhattan(maze.width, tile, goal)),
     path,
   };
 }

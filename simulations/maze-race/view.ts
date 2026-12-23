@@ -112,10 +112,10 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       style.anchor.set(i, 0);
       style.position.set(edge, 402);
       const inner = i === 0 ? plate.x + plateWidth + 20 : plate.x - 20;
-      const big = label(String(s.startDist), 60, WHITE);
+      const big = label(String(s.stepsLeft[s.start]), 60, WHITE);
       big.anchor.set(i, 0.5);
       big.position.set(inner, 326);
-      const small = label("squares away", 28, WHITE, "600");
+      const small = label("steps to exit", 28, WHITE, "600");
       small.anchor.set(i, 0.5);
       small.position.set(inner, 374);
       stage.addChild(plate, name, style, big, small);
@@ -177,7 +177,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     }
     const big = r.place ? (r.place === 1 ? "1st" : "2nd") : String(r.best);
     if (b.big.text !== big) b.big.text = big;
-    const small = r.place ? `${r.order.length} moves` : "squares away";
+    const small = r.place ? `${r.order.length} moves` : "steps to exit";
     if (b.small.text !== small) b.small.text = small;
   }
 

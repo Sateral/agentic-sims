@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { InitContext, Rng, StepContext } from "@reels/core";
-import { ALGORITHM_NAMES, ALGORITHMS, runSearch, type AlgorithmId, type Search } from "./algorithms";
+import { ALGORITHM_NAMES, ALGORITHMS, runSearch, stepsTo, type AlgorithmId, type Search } from "./algorithms";
 import { generateMaze, manhattan, SHAPES, type Maze } from "./maze";
 
 const algorithm = z.enum(ALGORITHMS);
@@ -38,14 +38,13 @@ export interface Racer {
   name: string;
   order: number[];
   from: number[];
-  away: number[];
   path: number[];
   /** Tiles explored so far. */
   progress: number;
   /** 1-based finishing place, 0 while racing. */
   place: number;
   foundAt: number;
-  /** Fewest squares left to the exit so far, as the crow flies along the grid. */
+  /** Fewest steps left to the exit so far, along the corridors. */
   best: number;
 }
 
@@ -53,7 +52,8 @@ export interface State {
   maze: Maze;
   start: number;
   goal: number;
-  startDist: number;
+  /** Steps to the exit from every square, along the corridors. */
+  stepsLeft: number[];
   racers: Racer[];
   /** Tiles each racer explores per second (the same for all: a fair race). */
   rate: number;
@@ -144,25 +144,24 @@ export function init(p: Params, { rng }: InitContext): State {
   }
   if (!best) throw new Error("No maze both algorithms can solve; use more cells or attempts");
   const { maze, start, goal, searches } = best;
-  const startDist = manhattan(maze.width, start, goal);
+  const stepsLeft = stepsTo(maze, goal);
   const racers = ids.map((id, i) => ({
     id,
     name: ALGORITHM_NAMES[id],
     order: searches[i].order,
     from: searches[i].from,
-    away: searches[i].away,
     path: searches[i].path,
     progress: 0,
     place: 0,
     foundAt: -1,
-    best: startDist,
+    best: stepsLeft[start],
   }));
   const longest = Math.max(...racers.map((r) => r.order.length));
   return {
     maze,
     start,
     goal,
-    startDist,
+    stepsLeft,
     racers,
     rate: longest / p.raceSeconds,
     clock: 0,
@@ -201,7 +200,7 @@ export function step(s: State, { dt, time, emit }: StepContext): void {
     let placedThisTick = 0;
     s.racers.forEach((r, i) => {
       if (r.place) return;
-      const d = r.away[r.progress++];
+      const d = s.stepsLeft[r.order[r.progress++]];
       if (d < r.best) r.best = d;
       if (r.progress === r.order.length) {
         r.place = s.finished + 1; // racers finishing on the same tick share a place
@@ -231,7 +230,7 @@ export function step(s: State, { dt, time, emit }: StepContext): void {
 
 /** Notes a lead change when a racer still searching gets strictly closer to the exit than the current leader. */
 function updateLeader(s: State): void {
-  const current = s.leader >= 0 && !s.racers[s.leader].place ? s.racers[s.leader].best : s.startDist;
+  const current = s.leader >= 0 && !s.racers[s.leader].place ? s.racers[s.leader].best : s.stepsLeft[s.start];
   let next = s.leader >= 0 && !s.racers[s.leader].place ? s.leader : -1;
   let best = current;
   s.racers.forEach((r, i) => {
