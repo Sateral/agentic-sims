@@ -34,6 +34,8 @@ const startOfDay = (t: number) => Math.floor(t / DAY) * DAY;
 export interface PostStats {
   id: string;
   renderId: string;
+  /** The render was deleted, so it has no page any more. */
+  deleted: boolean;
   title: string;
   url: string | null;
   platform: string;
@@ -58,7 +60,7 @@ export async function getAnalytics(f: Filters) {
   if (f.clip) where.push(f.clip === "with" ? isNotNull(renders.clip) : isNull(renders.clip));
 
   const published = await db()
-    .select({ post: posts, sim: renders.sim, clip: renders.clip })
+    .select({ post: posts, sim: renders.sim, clip: renders.clip, deletedAt: renders.deletedAt })
     .from(posts)
     .innerJoin(renders, eq(posts.renderId, renders.id))
     .where(and(...where))
@@ -75,11 +77,12 @@ export async function getAnalytics(f: Filters) {
 
   // Latest snapshot per post (snapshots are sorted oldest first).
   const latest = new Map(snapshots.map((s) => [s.postId, s]));
-  const rows: PostStats[] = published.map(({ post, sim, clip }) => {
+  const rows: PostStats[] = published.map(({ post, sim, clip, deletedAt }) => {
     const s = latest.get(post.id);
     return {
       id: post.id,
       renderId: post.renderId,
+      deleted: deletedAt !== null,
       title: post.title,
       url: post.url,
       platform: post.platform,

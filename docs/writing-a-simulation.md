@@ -11,7 +11,7 @@ export default defineSimulation({
   id: "my-sim",                 // unique; used on the command line and in file names
   name: "My simulation",
   params: z.object({            // every field needs a default: params.parse({}) must work
-    balls: z.number().int().default(3),
+    balls: z.number().int().min(1).max(8).default(3).meta({ title: "Balls" }),
   }),
   vary: (rng) => ({ balls: rng.int(2, 5) }),   // optional per-seed variation
   video: { maxSeconds: 60, tailSeconds: 2.5 },  // optional; defaults to 1080x1920 at 60 fps
@@ -48,6 +48,19 @@ export default defineSimulation({
   This lets `npm run scan` run thousands of seeds in seconds without a browser.
 - **Use the `pixi` module passed to `view`**, not an import of `pixi.js`, so simulations load in plain Node.
 - Physics can be anything: hand-written, a WebAssembly engine such as Rapier, or a grid algorithm.
+
+## Parameters in the dashboard
+
+The dashboard builds its form from `params`, and plays the simulation through before you can render it.
+
+- Give every number `.min()` and `.max()` (they become the ends of a slider) and, after `.default()`, a label:
+  `.meta({ title: "Ball size", unit: "px", step: 0.5, description: "..." })`.
+- If some values only work together, add `fit(params, keep)`. It changes the parameters *not* in `keep` until
+  everything works, and throws only when the kept ones contradict each other. See `ring-escape/logic.ts`.
+- `finishWindow: [25, 55]` is the length to aim for. With `pace: { param: "gapDeg", values: [14, 20, ...] }`,
+  other values of that parameter are tried when no seed ends inside it.
+
+`npm test` moves every parameter to its extremes and through random combinations, and fails if any of them break.
 
 ## Sound presets
 

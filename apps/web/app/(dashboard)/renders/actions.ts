@@ -1,48 +1,53 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { redirect } from "next/navigation";
-import { db, simulations } from "@reels/db";
+import { db, renders } from "@reels/db";
 import { revalidatePath } from "next/cache";
-import { enqueuePost, enqueueRender, retryRender } from "@reels/worker";
+import { endingOf } from "@reels/core";
+import { deleteRenders, enqueuePost, enqueueRender, retryRender } from "@reels/worker";
+import { simulationDefs } from "@/lib/simulations";
 
 export interface FormState {
   error?: string;
 }
 
-interface JsonSchemaProperty {
-  type?: "number" | "integer" | "boolean" | "string";
+const message = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
+
+/** Queues a render, after playing it through once to be sure it works. */
+export async function createRender(req: { sim: string; seed: number; params: Record<string, unknown> }): Promise<FormState> {
+  const def = simulationDefs.get(req.sim);
+  if (!def) return { error: "Choose a simulation." };
+  if (!Number.isInteger(req.seed)) return { error: "Seed must be a whole number." };
+  try {
+    if (!endingOf(def, req.seed, req.params)) return { error: "This seed never finishes in time. Try another one." };
+  } catch (err) {
+    return { error: message(err, "These settings do not work together.") };
+  }
+  const render = await enqueueRender({ sim: def.id, seed: req.seed, params: req.params });
+  redirect(`/renders/${render.id}`);
 }
 
-/** Queues a render from the dashboard form. Blank fields keep the simulation's defaults. */
-export async function createRender(_prev: FormState, form: FormData): Promise<FormState> {
-  const simId = String(form.get("sim") ?? "");
-  const [sim] = await db().select().from(simulations).where(eq(simulations.id, simId));
-  if (!sim) return { error: "Choose a simulation." };
-
-  const rawSeed = String(form.get("seed") ?? "").trim();
-  const seed = rawSeed === "" ? null : Number(rawSeed);
-  if (seed !== null && !Number.isInteger(seed)) return { error: "Seed must be a whole number, or blank for auto." };
-
-  const properties = (sim.paramsSchema.properties ?? {}) as Record<string, JsonSchemaProperty>;
-  const params: Record<string, unknown> = {};
-  for (const [key, prop] of Object.entries(properties)) {
-    const raw = form.get(`param.${key}`);
-    if (raw === null || String(raw).trim() === "") continue;
-    if (prop.type === "number" || prop.type === "integer") {
-      const n = Number(raw);
-      if (!Number.isFinite(n)) return { error: `${key} must be a number.` };
-      params[key] = n;
-    } else if (prop.type === "boolean") {
-      params[key] = raw === "true";
-    } else {
-      params[key] = String(raw);
-    }
+export async function deleteRender(renderId: string, leavePage: boolean): Promise<FormState> {
+  try {
+    await deleteRenders([renderId]);
+  } catch (err) {
+    return { error: message(err, "Could not delete this render") };
   }
+  revalidatePath("/", "layout");
+  if (leavePage) redirect("/renders");
+  return {};
+}
 
-  const clip = String(form.get("clip") ?? "").trim() || null;
-  const render = await enqueueRender({ sim: sim.id, seed, params, clip });
-  redirect(`/renders/${render.id}`);
+export async function deleteFailedRenders(): Promise<FormState> {
+  const failed = await db().select({ id: renders.id }).from(renders).where(and(eq(renders.status, "failed"), isNull(renders.deletedAt)));
+  try {
+    await deleteRenders(failed.map((r) => r.id));
+  } catch (err) {
+    return { error: message(err, "Could not delete the failed renders") };
+  }
+  revalidatePath("/", "layout");
+  return {};
 }
 
 export async function retry(renderId: string): Promise<void> {
@@ -65,7 +70,7 @@ export async function postToYouTube(renderId: string, _prev: FormState, form: Fo
       privacy,
     });
   } catch (err) {
-    return { error: err instanceof Error ? err.message : "Could not queue the upload" };
+    return { error: message(err, "Could not queue the upload") };
   }
   revalidatePath(`/renders/${renderId}`);
   return {};

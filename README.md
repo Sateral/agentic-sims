@@ -68,7 +68,9 @@ npm run db:studio                              # browse the tables
 npm run dashboard                              # http://localhost:3000
 ```
 
-Keep `npm run worker` running alongside the dashboard: the dashboard queues renders, the worker makes them.
+The dashboard works without the worker: you can browse, check views, delete renders and queue new ones.
+The worker does what needs your PC (rendering, uploading, removing video files) and catches up on everything
+that was queued while it was off. The sidebar shows whether it is on.
 The worker also publishes the list of simulations (and their parameters) that the dashboard shows.
 
 Schema changes: edit `packages/db/src/schema.ts`, run `npm run db:generate`, commit the new file in
@@ -97,8 +99,9 @@ Neon database, so renders and posts queued from the hosted dashboard are picked 
 1. In Vercel, **Add New → Project**, import this repository, set **Root Directory** to `apps/web`
    (framework Next.js is detected; keep the default install and build commands).
 2. Add these environment variables (Production): `DATABASE_URL`, `DATABASE_URL_DIRECT`,
-   `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, and `DASHBOARD_PASSWORD` (anyone with the URL can
-   otherwise queue renders and post to your channel).
+   `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `DASHBOARD_PASSWORD` (anyone with the URL can
+   otherwise queue renders and post to your channel) and `CRON_SECRET` (any random text of 16+
+   characters; it protects the hourly metrics call).
 3. Deploy. In Google Cloud, add `https://<your-app>.vercel.app/api/youtube/callback` as another
    authorized redirect URI so Connect YouTube also works from the hosted dashboard.
 
@@ -107,11 +110,12 @@ the player; published posts link to the platform. Every push to `main` redeploys
 
 ## Analytics
 
-The worker measures every published post on a schedule: hourly for its first 2 days, every 6 hours until
-day 7, then daily until day 30. Views, likes and comments are live; shares and the share of each video
-watched come from YouTube Analytics, which lags by a day or two. **Analytics** in the dashboard charts them
-and filters by publish date, simulation, platform and whether a clip was on top; **Refresh now** measures
-everything at once.
+Every published post is measured on a schedule: hourly for its first 2 days, every 6 hours until
+day 7, then daily until day 30. This does not need your PC: the hosted dashboard does it every hour
+(`apps/web/vercel.json`) and whenever you open **Analytics**; a running worker does it too, and no post is
+measured twice. Views, likes and comments are live; shares and the share of each video watched come from
+YouTube Analytics, which lags by a day or two. **Analytics** charts them and filters by publish date,
+simulation, platform and whether a clip was on top; **Refresh now** measures everything at once.
 
 ## Adding a simulation
 

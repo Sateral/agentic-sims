@@ -19,7 +19,7 @@ export const YOUTUBE_REDIRECT_PATH = "/api/youtube/callback";
 function oauthClient(origin = process.env.APP_URL || "http://localhost:3000") {
   loadEnv();
   const { YOUTUBE_CLIENT_ID: id, YOUTUBE_CLIENT_SECRET: secret } = process.env;
-  if (!id || !secret) throw new Error("Set YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET in .env (see README).");
+  if (!id || !secret) throw new Error("Set YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET in .env, or in Vercel for the hosted dashboard (see README).");
   return new auth.OAuth2(id, secret, `${origin}${YOUTUBE_REDIRECT_PATH}`);
 }
 
@@ -60,6 +60,13 @@ async function channelAuth() {
   if (!account) throw new Error("YouTube is not connected. Connect it on the Settings page.");
   const client = oauthClient();
   client.setCredentials({ refresh_token: account.refreshToken });
+  try {
+    await client.getAccessToken();
+  } catch (err) {
+    if (!String(err).includes("invalid_grant")) throw err;
+    // Google drops the permission after 7 days while the OAuth app is in testing, or when it is revoked.
+    throw new Error("YouTube access has expired. Reconnect YouTube on the Settings page.");
+  }
   return client;
 }
 

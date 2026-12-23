@@ -1,10 +1,10 @@
 import { eq } from "drizzle-orm";
-import { db, posts, renders } from "@reels/db";
-import { uploadToYouTube } from "@reels/platforms";
+import { db, posts, renders, workers } from "@reels/db";
+import { collectMetrics, uploadToYouTube } from "@reels/platforms";
 import { getSimulation, pickSeed, renderVideo, scanSeeds } from "@reels/renderer";
 import { syncCatalog } from "./catalog";
-import { collectMetrics } from "./metrics";
-import { QUEUES, queue, type MetricsJob, type PublishJob, type RenderJob } from "./queue";
+import { purgeDeleted, purgeRender } from "./cleanup";
+import { CHECK_IN_SECONDS, QUEUES, queue, type PublishJob, type RenderJob } from "./queue";
 
 /** Picks a seed whose ending lands between 25 and 55 s (milliseconds of headless simulation). */
 async function autoSeed(sim: string, params: Record<string, unknown>): Promise<number> {
@@ -18,12 +18,13 @@ async function autoSeed(sim: string, params: Record<string, unknown>): Promise<n
 /** Renders one queued video, keeping its row's status and progress current for the dashboard. */
 async function runRender(renderId: string): Promise<void> {
   const [row] = await db().select().from(renders).where(eq(renders.id, renderId));
-  if (!row) throw new Error(`Render ${renderId} not found`);
+  if (!row || row.deletedAt) return; // deleted while it waited in the queue
   // A job can run twice (an expired job retried after a manual retry); never redo finished work.
   if (row.status === "done") return;
   const update = (values: Partial<typeof renders.$inferInsert>) =>
     db().update(renders).set(values).where(eq(renders.id, renderId));
 
+  const stop = new AbortController();
   await update({ status: "rendering", startedAt: new Date(), progress: 0, framesDone: 0, error: null });
   try {
     const seed = row.seed ?? (await autoSeed(row.sim, row.overrides));
@@ -34,14 +35,16 @@ async function runRender(renderId: string): Promise<void> {
       params: row.overrides,
       fileName: `${row.sim}-seed${seed}-${row.id.slice(0, 8)}.mp4`,
       log: (m) => console.log(`[${row.id.slice(0, 8)}] ${m}`),
+      signal: stop.signal,
       onProgress: ({ frames, totalFrames }) => {
         // Fire and forget: a slow write must never stall frame capture.
-        update({ framesDone: frames, framesTotal: totalFrames, progress: Math.min(0.99, frames / totalFrames) }).catch(
-          (err) => console.error("[progress]", err),
-        );
+        update({ framesDone: frames, framesTotal: totalFrames, progress: Math.min(0.99, frames / totalFrames) })
+          .returning({ deletedAt: renders.deletedAt })
+          .then(([now]) => now?.deletedAt && stop.abort())
+          .catch((err) => console.error("[progress]", err));
       },
     });
-    await update({
+    const [done] = await update({
       status: "done",
       progress: 1,
       framesDone: out.frames,
@@ -55,8 +58,14 @@ async function runRender(renderId: string): Promise<void> {
       eventCounts: out.eventCounts,
       renderSeconds: out.renderSeconds,
       completedAt: new Date(),
-    });
+    }).returning();
+    if (done?.deletedAt) await purgeRender(done, true); // deleted in the last moments
   } catch (err) {
+    if (stop.signal.aborted) {
+      await purgeRender({ ...row, status: "failed" });
+      console.log(`[${row.id.slice(0, 8)}] Deleted while rendering, stopped.`);
+      return;
+    }
     await update({ status: "failed", error: err instanceof Error ? err.message : String(err), completedAt: new Date() });
     throw err;
   }
@@ -77,7 +86,7 @@ async function runPublish({ postId, privacy }: PublishJob): Promise<void> {
     .from(posts)
     .innerJoin(renders, eq(posts.renderId, renders.id))
     .where(eq(posts.id, postId));
-  if (!row) throw new Error(`Post ${postId} not found`);
+  if (!row) return; // deleted while it waited in the queue
   if (row.post.status === "published") return;
   if (!row.filePath) throw new Error("The render has no video file yet");
   const update = (values: Partial<typeof posts.$inferInsert>) => db().update(posts).set(values).where(eq(posts.id, postId));
@@ -99,7 +108,16 @@ async function runPublish({ postId, privacy }: PublishJob): Promise<void> {
   }
 }
 
+/** Tells the dashboard this worker is running. */
+const checkIn = () =>
+  db()
+    .insert(workers)
+    .values({ id: "main", seenAt: new Date() })
+    .onConflictDoUpdate({ target: workers.id, set: { seenAt: new Date() } })
+    .then(() => {}, (err) => console.error("[check-in]", err));
+
 const sims = await syncCatalog();
+await purgeDeleted();
 console.log(`Simulations available: ${sims.join(", ") || "none"}`);
 const q = await queue("worker");
 // One render at a time: each one already uses the whole GPU and encoder.
@@ -109,17 +127,22 @@ await q.work<RenderJob>(QUEUES.render, { localConcurrency: 1, pollingIntervalSec
 await q.work<PublishJob>(QUEUES.publish, { localConcurrency: 1, pollingIntervalSeconds: 5 }, async ([job]) => {
   await runPublish(job.data);
 });
-// Hourly check; each post is only measured when its own interval is due (see metrics.ts).
+await q.work(QUEUES.cleanup, { localConcurrency: 1, pollingIntervalSeconds: 10 }, purgeDeleted);
+// The hosted dashboard does the same check, and each post is only measured when it is due.
 await q.schedule(QUEUES.metrics, "5 * * * *");
-await q.work<MetricsJob>(QUEUES.metrics, { localConcurrency: 1, pollingIntervalSeconds: 10 }, async ([job]) => {
-  const n = await collectMetrics(job.data?.force);
+await q.work(QUEUES.metrics, { localConcurrency: 1, pollingIntervalSeconds: 60 }, async () => {
+  const n = await collectMetrics();
   if (n > 0) console.log(`[metrics] ${n} snapshot${n === 1 ? "" : "s"}`);
 });
+await checkIn();
+const checkInTimer = setInterval(checkIn, CHECK_IN_SECONDS * 1000);
 console.log("Worker ready. Waiting for render, publish and metrics jobs (Ctrl+C to stop).");
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, async () => {
     console.log("Stopping worker...");
+    clearInterval(checkInTimer);
+    await db().delete(workers).catch(() => {});
     await q.stop({ graceful: true, timeout: 30_000 });
     process.exit(0);
   });

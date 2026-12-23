@@ -14,6 +14,6 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  // Everything except the login page and static assets.
-  matcher: ["/((?!login|_next/static|_next/image|favicon.ico).*)"],
+  // Everything except the login page, static assets and scheduled calls (which check CRON_SECRET themselves).
+  matcher: ["/((?!login|api/cron/|_next/static|_next/image|favicon.ico).*)"],
 };

@@ -1,26 +1,19 @@
 import { z } from "zod";
-import type { InitContext, Rng, StepContext } from "@reels/core";
+import { PHYSICS_HZ, type InitContext, type Rng, type StepContext } from "@reels/core";
 
 export const params = z.object({
-  rings: z.number().int().min(1).max(40).default(18),
-  /** Gap size in degrees. */
-  gapDeg: z.number().min(5).max(120).default(34),
-  innerRadius: z.number().min(40).default(90),
-  /** Radius of the outermost ring; rings are spread evenly between inner and outer. */
-  outerRadius: z.number().min(60).default(500),
-  ringWidth: z.number().min(1).default(5),
-  ballRadius: z.number().min(2).default(7),
-  balls: z.number().int().min(1).max(8).default(1),
-  /** px/s^2 */
-  gravity: z.number().default(1500),
-  /** rad/s, base speed of ring rotation; each ring varies around it. */
-  spin: z.number().default(1.1),
-  /** Ball never leaves a bounce slower than this (px/s), keeps the action going. */
-  minBounceSpeed: z.number().default(950),
-  /** Speed cap (px/s) so the ball never tunnels through a ring. */
-  maxSpeed: z.number().default(2600),
-  /** 0..360, shifts the rainbow. */
-  hue: z.number().default(200),
+  balls: z.number().int().min(1).max(8).default(1).meta({ title: "Balls" }),
+  rings: z.number().int().min(1).max(40).default(18).meta({ title: "Rings" }),
+  gapDeg: z.number().min(14).max(120).default(34).meta({ title: "Gap size", unit: "°", description: "A bigger gap is easier to escape through." }),
+  ballRadius: z.number().min(3).max(20).default(7).meta({ title: "Ball size", unit: "px", step: 0.5 }),
+  ringWidth: z.number().min(2).max(12).default(5).meta({ title: "Ring thickness", unit: "px", step: 0.5 }),
+  innerRadius: z.number().min(60).max(200).default(90).meta({ title: "Smallest ring", unit: "px", description: "Radius of the innermost ring." }),
+  outerRadius: z.number().min(300).max(520).default(500).meta({ title: "Largest ring", unit: "px", description: "Radius of the outermost ring. The others are spread evenly between." }),
+  gravity: z.number().min(0).max(4000).default(1500).meta({ title: "Gravity", step: 50 }),
+  spin: z.number().min(0).max(4).default(1.1).meta({ title: "Ring spin", step: 0.1, description: "How fast rings turn. Each ring varies around it." }),
+  minBounceSpeed: z.number().min(200).max(2000).default(950).meta({ title: "Slowest bounce", step: 50, description: "The ball never leaves a bounce slower than this, which keeps the action going." }),
+  maxSpeed: z.number().min(600).max(4000).default(2600).meta({ title: "Top speed", step: 50 }),
+  hue: z.number().min(0).max(360).default(200).meta({ title: "Colour", unit: "°", description: "Shifts the rainbow." }),
 });
 export type Params = z.infer<typeof params>;
 
@@ -40,6 +33,8 @@ export interface Ball {
   vy: number;
   /** Index of the innermost unbroken ring this ball is inside. */
   layer: number;
+  /** In the gap of that ring. Only then may it cross the ring's line. */
+  passing: boolean;
 }
 
 export interface State {
@@ -63,13 +58,65 @@ export function vary(rng: Rng): Partial<Params> {
   };
 }
 
+/** Distance between rings, and the least that lets the ball pass between them. */
+const room = (p: Params) => (p.rings > 1 ? (p.outerRadius - p.innerRadius) / (p.rings - 1) : Infinity);
+const needed = (p: Params) => 2 * p.ballRadius + p.ringWidth + 2;
+/** Balls start up to 36 px from the centre and must be inside the first ring. */
+const smallestInner = (p: Params) => 38 + p.ballRadius + p.ringWidth / 2;
+/** The ball as seen from the centre at the first ring, plus some slack. */
+const smallestGap = (p: Params) => (2 * Math.asin(p.ballRadius / p.innerRadius) * 180) / Math.PI + 8;
+/** Any faster and a ball could jump over a ring within one physics step. */
+const fastest = (p: Params) => PHYSICS_HZ * (2 * p.ballRadius + p.ringWidth);
+
+/** Why these parameters cannot work together, or null when they can. */
+function conflict(p: Params): string | null {
+  if (room(p) < needed(p)) return `${p.rings} rings leave no room between them for this ball`;
+  if (p.innerRadius < smallestInner(p)) return "The ball does not fit inside the smallest ring";
+  if (p.gapDeg < smallestGap(p)) return "The ball does not fit through the gap";
+  if (p.maxSpeed > fastest(p)) return "The ball is fast enough to jump over a ring";
+  if (p.minBounceSpeed > p.maxSpeed) return "The slowest bounce is above the top speed";
+  return null;
+}
+
+export function fit(params: Params, keep: ReadonlySet<string>): Params {
+  const p = { ...params };
+  const free = (key: keyof Params) => !keep.has(key);
+  const half = (n: number) => Math.floor(n * 2) / 2;
+
+  if (p.innerRadius < smallestInner(p) && free("innerRadius")) p.innerRadius = Math.ceil(smallestInner(p));
+  if (p.innerRadius < smallestInner(p) && free("ballRadius")) p.ballRadius = half(p.innerRadius - 38 - p.ringWidth / 2);
+  if (p.gapDeg < smallestGap(p) && !free("gapDeg") && free("ballRadius")) {
+    p.ballRadius = Math.max(3, half(p.innerRadius * Math.sin(((p.gapDeg - 8) * Math.PI) / 360)));
+  }
+
+  // Too tight: a smaller ball first, then fewer rings, thinner ones, and a wider spread.
+  if (room(p) < needed(p) && free("ballRadius")) {
+    const smallest = Math.min(p.ballRadius, free("rings") ? 5 : 3);
+    p.ballRadius = Math.max(smallest, half((room(p) - 2 - p.ringWidth) / 2));
+  }
+  if (room(p) < needed(p) && free("rings")) p.rings = Math.floor((p.outerRadius - p.innerRadius) / needed(p)) + 1;
+  if (room(p) < needed(p) && free("ringWidth")) p.ringWidth = Math.max(2, half(room(p) - 2 - 2 * p.ballRadius));
+  if (room(p) < needed(p) && free("innerRadius")) {
+    p.innerRadius = Math.max(60, Math.ceil(smallestInner(p)), Math.floor(p.outerRadius - needed(p) * (p.rings - 1)));
+  }
+  if (room(p) < needed(p) && free("outerRadius")) p.outerRadius = Math.min(520, Math.ceil(p.innerRadius + needed(p) * (p.rings - 1)));
+
+  if (p.gapDeg < smallestGap(p) && free("gapDeg")) p.gapDeg = Math.ceil(smallestGap(p));
+  if (p.maxSpeed > fastest(p) && free("maxSpeed")) p.maxSpeed = fastest(p);
+  if (p.minBounceSpeed > p.maxSpeed) {
+    if (free("minBounceSpeed")) p.minBounceSpeed = p.maxSpeed;
+    else if (free("maxSpeed")) p.maxSpeed = Math.min(fastest(p), p.minBounceSpeed);
+  }
+
+  const problem = conflict(p);
+  if (problem) throw new Error(problem);
+  return p;
+}
+
 export function init(p: Params, { rng, width, height }: InitContext): State {
   const cx = width / 2;
   const cy = height * 0.53;
-  const spacing = p.rings > 1 ? (p.outerRadius - p.innerRadius) / (p.rings - 1) : 0;
-  if (p.rings > 1 && spacing < 2 * p.ballRadius + p.ringWidth + 2) {
-    throw new Error(`Rings are too close for the ball: spacing ${spacing.toFixed(1)} px, need ${2 * p.ballRadius + p.ringWidth + 2}`);
-  }
+  const spacing = p.rings > 1 ? room(p) : 0;
   const rings: Ring[] = [];
   for (let i = 0; i < p.rings; i++) {
     const dir = i % 2 === 0 ? 1 : -1;
@@ -90,6 +137,7 @@ export function init(p: Params, { rng, width, height }: InitContext): State {
       vx: rng.range(-260, 260),
       vy: rng.range(-200, 0),
       layer: 0,
+      passing: false,
     });
   }
   return { cx, cy, rings, balls, broken: 0, bounces: 0, time: 0, p };
@@ -120,7 +168,10 @@ export function step(s: State, { dt, time, emit }: StepContext): void {
     b.y += b.vy * dt;
 
     // Skip rings that another ball already broke.
-    while (b.layer < s.rings.length && s.rings[b.layer].broken) b.layer++;
+    while (b.layer < s.rings.length && s.rings[b.layer].broken) {
+      b.layer++;
+      b.passing = false;
+    }
     if (b.layer >= s.rings.length) continue;
 
     const ring = s.rings[b.layer];
@@ -136,16 +187,23 @@ export function step(s: State, { dt, time, emit }: StepContext): void {
       s.broken++;
       emit("escape", { ring: b.layer, left: s.rings.length - s.broken });
       b.layer++;
+      b.passing = false;
       continue;
     }
 
-    if (d + p.ballRadius <= inner) continue;
+    if (d + p.ballRadius <= inner) {
+      b.passing = false;
+      continue;
+    }
 
     // Touching the ring: pass if the ball fits inside the gap, otherwise bounce.
     const rel = wrap(Math.atan2(dy, dx) - ring.angle);
     const ballHalfAngle = Math.asin(Math.min(1, p.ballRadius / Math.max(d, p.ballRadius)));
-    if (Math.abs(rel) < ring.gap / 2 - ballHalfAngle) continue;
-    if (d > ring.radius) continue; // already partly through the gap; let it finish
+    if (Math.abs(rel) < ring.gap / 2 - ballHalfAngle) {
+      b.passing = true;
+      continue;
+    }
+    if (b.passing && d > ring.radius) continue; // already partly through the gap; let it finish
 
     const nx = dx / d;
     const ny = dy / d;

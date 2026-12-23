@@ -1,5 +1,5 @@
 import { defineSimulation, type SoundCue } from "@reels/core";
-import { init, isFinished, params, step, vary } from "./logic";
+import { fit, init, isFinished, params, step, vary } from "./logic";
 import { view } from "./view";
 
 // Each bounce plays the next note of a looping I-V-vi-IV arpeggio in C major.
@@ -19,6 +19,9 @@ export default defineSimulation({
   description: "A ball bounces inside spinning rings and breaks each one it slips out of.",
   params,
   vary,
+  fit,
+  // Smaller gaps make a run longer.
+  pace: { param: "gapDeg", values: [14, 17, 20, 25, 45, 60, 80, 100, 120] },
   video: { maxSeconds: 60, tailSeconds: 2.5 },
   init,
   step,

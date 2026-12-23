@@ -2,7 +2,7 @@ import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import type { AddressInfo } from "node:net";
-import { chromium } from "playwright";
+import { chromium, type Browser } from "playwright";
 import { WebSocketServer } from "ws";
 import { createServer } from "vite";
 import { resolveVideo, SimRun, type VideoSettings } from "@reels/core";
@@ -29,6 +29,8 @@ export interface RenderOptions {
   log?: (msg: string) => void;
   /** Called about once a second while frames are captured. */
   onProgress?: (p: { frames: number; totalFrames: number; fps: number }) => void;
+  /** Stops the render: the browser and ffmpeg are closed and the promise rejects. */
+  signal?: AbortSignal;
   /** Where to write the final video; defaults to out/<sim>/<sim>-seed<N>.mp4. */
   fileName?: string;
 }
@@ -119,12 +121,16 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
   // Full Chromium in new headless mode can use the real GPU; on Windows that
   // goes through ANGLE/Direct3D. Without a GPU it falls back to SwiftShader (CPU).
   const gpuArgs = process.platform === "win32" ? ["--use-angle=d3d11"] : [];
-  const browser = await chromium.launch({
-    channel: "chromium",
-    args: ["--ignore-gpu-blocklist", "--enable-gpu", "--enable-unsafe-swiftshader", ...gpuArgs],
-  });
+  let browser: Browser | undefined;
+  const stop = () => void browser?.close();
+  opts.signal?.addEventListener("abort", stop);
   let result: RenderResult;
   try {
+    browser = await chromium.launch({
+      channel: "chromium",
+      args: ["--ignore-gpu-blocklist", "--enable-gpu", "--enable-unsafe-swiftshader", ...gpuArgs],
+    });
+    opts.signal?.throwIfAborted();
     const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
     page.on("console", (m) => {
       if (m.type() === "error") log(`  [page] ${m.text()}`);
@@ -143,8 +149,16 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
       (o) => window.__reels.render(o),
       { sim: def.id, seed: opts.seed, params: opts.params, video: opts.video, socketUrl },
     );
+  } catch (err) {
+    // ffmpeg is still waiting for frames (and ignores a polite stop while it does), and holds the unfinished file open.
+    encoder.stdin.on("error", () => {});
+    encoder.kill("SIGKILL");
+    await encoder.done.catch(() => {});
+    rmSync(work, { recursive: true, force: true });
+    throw err;
   } finally {
-    await browser.close();
+    opts.signal?.removeEventListener("abort", stop);
+    await browser?.close();
     wss.close();
     await vite.close();
   }
