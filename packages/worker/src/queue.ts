@@ -40,7 +40,7 @@ export function queue(role: "producer" | "worker" = "producer"): Promise<PgBoss>
 
 export interface EnqueueRender {
   sim: string;
-  /** Omit or null to let the worker pick a seed whose ending lands between 25 and 55 s. */
+  /** Omit or null to let the worker pick a seed whose ending lands in its finish window. */
   seed?: number | null;
   params?: Record<string, unknown>;
   clip?: string | null;

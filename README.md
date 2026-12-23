@@ -40,9 +40,11 @@ ffmpeg comes from the `ffmpeg-static` package. To use your own build, set `FFMPE
 ```bash
 npm run preview                                # live preview at http://localhost:5173
 npm run sims                                   # list simulations
-npm run scan -- ring-escape                    # which seeds finish between 25 and 55 s
+npm run scan -- ring-escape                    # which seeds finish at a good length
 npm run render -- ring-escape --seed auto      # pick a good seed and render it
 npm run render -- ring-escape --seed 49 --param rings=20 --param balls=2
+npm run render -- maze-race --seed auto --param first=bfs --param second=dfs --param shape=heart
+npm run render -- marble-round --seed auto --param tune=frere
 npm test                                       # determinism checks for every simulation
 ```
 

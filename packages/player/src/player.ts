@@ -1,5 +1,6 @@
 import * as PIXI from "pixi.js";
 import { createRng, SimRun, type FrameInfo, type RunOptions, type SimulationDefinition, type SimView } from "@reels/core";
+import { loadFonts } from "./fonts";
 
 /** Shared overlay drawn above every simulation: the hook caption. */
 function hookOverlay(text: string, width: number, height: number): PIXI.Container {
@@ -37,6 +38,7 @@ export interface Player {
 export async function createPlayer(def: SimulationDefinition, options: RunOptions): Promise<Player> {
   const run = new SimRun(def, options);
   const { width, height } = run.video;
+  await loadFonts();
   const app = new PIXI.Application();
   await app.init({
     width,
@@ -63,7 +65,7 @@ export async function createPlayer(def: SimulationDefinition, options: RunOption
     rng: createRng(options.seed, "view"),
     hook: run.hook,
   });
-  app.stage.addChild(hookOverlay(run.hook, width, height));
+  if (!def.ownsHook) app.stage.addChild(hookOverlay(run.hook, width, height));
 
   // Draw frame 0 so the first image is the starting state.
   view.update(run.state, { frame: 0, time: 0, events: [], finished: false, finishTime: null });

@@ -32,6 +32,10 @@ interface Field {
   description?: string;
   unit?: string;
   step?: number;
+  /** Names for the options of an enum. */
+  labels?: Record<string, string>;
+  /** Too technical for the form. */
+  hidden?: boolean;
 }
 
 const randomSeed = () => Math.floor(Math.random() * 1e6);
@@ -113,7 +117,7 @@ function RenderSettings({ def, children }: { def: SimulationDefinition; children
   // Random only in the browser, so the server-rendered page matches.
   useEffect(() => setStart(randomSeed()), []);
 
-  const fields = useMemo(() => Object.entries((z.toJSONSchema(def.params, { io: "input" }).properties ?? {}) as Record<string, Field>), [def]);
+  const fields = useMemo(() => Object.entries((z.toJSONSchema(def.params, { io: "input" }).properties ?? {}) as Record<string, Field>).filter(([, f]) => !f.hidden), [def]);
   const title = (key: string) => fields.find(([k]) => k === key)?.[1].title ?? key;
 
   const seedValid = /^\d{1,9}$/.test(seedText);
@@ -268,7 +272,7 @@ function ParamField({ id, field, value, chosen, onChange, onReset }: {
           </SelectTrigger>
           <SelectContent>
             {(field.enum ?? ["true", "false"]).map((o) => (
-              <SelectItem key={o} value={o}>{field.enum ? o : o === "true" ? "On" : "Off"}</SelectItem>
+              <SelectItem key={o} value={o}>{field.enum ? (field.labels?.[o] ?? o[0].toUpperCase() + o.slice(1)) : o === "true" ? "On" : "Off"}</SelectItem>
             ))}
           </SelectContent>
         </Select>

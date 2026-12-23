@@ -55,6 +55,7 @@ The dashboard builds its form from `params`, and plays the simulation through be
 
 - Give every number `.min()` and `.max()` (they become the ends of a slider) and, after `.default()`, a label:
   `.meta({ title: "Ball size", unit: "px", step: 0.5, description: "..." })`.
+- For a choice, name the options with `labels: { bfs: "BFS" }`. `hidden: true` keeps a technical value out of the form.
 - If some values only work together, add `fit(params, keep)`. It changes the parameters *not* in `keep` until
   everything works, and throws only when the kept ones contradict each other. See `ring-escape/logic.ts`.
 - `finishWindow: [25, 55]` is the length to aim for. With `pace: { param: "gapDeg", values: [14, 20, ...] }`,
@@ -62,8 +63,14 @@ The dashboard builds its form from `params`, and plays the simulation through be
 
 `npm test` moves every parameter to its extremes and through random combinations, and fails if any of them break.
 
+## Text
+
+"Bricolage Grotesque" (weights 600 and 800) is bundled and loaded before the view starts. The hook caption is drawn
+for you; set `ownsHook: true` to draw `ctx.hook` yourself.
+
 ## Sound presets
 
-`pluck`, `marimba`, `pop`, `shatter`, `chime`, `kick`, `whoosh` are synthesized, so no audio files are needed.
+Effects: `pluck`, `marimba`, `pop`, `shatter`, `chime`, `kick`, `whoosh`. Music: `pad`, `bass`, `keys`, `hat`, `snap`.
+All are synthesized, so no audio files are needed. Add `reverb: 0.3` to a sound to place it in a room.
 `note` is a MIDI number (60 = middle C). For your own samples use `{ file: "sounds/hit.wav" }`, relative to the
 simulation folder; files must be 16-bit, 48 kHz WAV.

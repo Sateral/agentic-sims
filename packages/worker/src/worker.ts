@@ -1,17 +1,19 @@
 import { eq } from "drizzle-orm";
 import { db, posts, renders, workers } from "@reels/db";
 import { collectMetrics, uploadToYouTube } from "@reels/platforms";
-import { getSimulation, pickSeed, renderVideo, scanSeeds } from "@reels/renderer";
+import { DEFAULT_FINISH_WINDOW } from "@reels/core";
+import { findSeed, getSimulation, renderVideo } from "@reels/renderer";
 import { syncCatalog } from "./catalog";
 import { purgeDeleted, purgeRender } from "./cleanup";
 import { CHECK_IN_SECONDS, QUEUES, queue, type PublishJob, type RenderJob } from "./queue";
 
-/** Picks a seed whose ending lands between 25 and 55 s (milliseconds of headless simulation). */
+/** Picks a seed whose ending lands in the simulation's finish window (milliseconds of headless simulation). */
 async function autoSeed(sim: string, params: Record<string, unknown>): Promise<number> {
   const { def } = await getSimulation(sim);
+  const [min, max] = def.finishWindow ?? DEFAULT_FINISH_WINDOW;
   const from = Math.floor(Math.random() * 1e6);
-  const hit = pickSeed(scanSeeds(def, from, 500, params), 25, 55);
-  if (!hit) throw new Error(`No seed in ${from}..${from + 500} finishes between 25 and 55 s with these parameters`);
+  const hit = findSeed(def, from, 500, [min, max], params);
+  if (!hit) throw new Error(`No seed in ${from}..${from + 500} finishes between ${min} and ${max} s with these parameters`);
   return hit.seed;
 }
 

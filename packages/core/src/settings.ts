@@ -41,10 +41,16 @@ export interface Ending {
   fits: boolean;
 }
 
-/** Plays one seed without drawing it. Null when it is not finished by the longest allowed video. */
+/** Plays one seed without drawing it. Null when it cannot start, or is not finished by the longest allowed video. */
 export function endingOf(def: SimulationDefinition, seed: number, params?: Overrides): Ending | null {
   const [min, max] = def.finishWindow ?? DEFAULT_FINISH_WINDOW;
-  const { finishTime } = new SimRun(def, { seed, params }).runToEnd();
+  let run: SimRun;
+  try {
+    run = new SimRun(def, { seed, params });
+  } catch {
+    return null; // some seeds have no valid starting state, such as no solvable maze
+  }
+  const { finishTime } = run.runToEnd();
   if (finishTime === null || finishTime > resolveVideo(def).maxSeconds) return null;
   return { seed, finishTime, fits: finishTime >= min && finishTime <= max };
 }
