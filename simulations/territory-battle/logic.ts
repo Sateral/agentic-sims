@@ -20,6 +20,11 @@ export const params = z.object({
   size: z.number().int().min(17).max(49).default(37).meta({ title: "Board size", description: "Squares across the circle." }),
   /** Seconds from GO until only one fighter is left, without the pauses at knockouts. */
   battleSeconds: z.number().min(10).max(48).default(36).meta({ title: "Battle length", unit: "s" }),
+  fade: z.number().min(0).max(1.5).default(0.5).meta({
+    title: "Square fade",
+    unit: "s",
+    description: "How softly a square changes colour. 0 switches at once.",
+  }),
   /** Picks the key, chords and pattern of the soundtrack. */
   song: z.number().int().min(0).max(999).default(0).meta({ title: "Song number" }),
 });
@@ -42,6 +47,8 @@ export interface State {
   /** Who owns each tile, FREE if nobody does, and since when. */
   owner: Int8Array;
   since: Float32Array;
+  /** Who owned each tile before that. */
+  before: Int8Array;
   /** Land lost at each knockout, for the view to clear away. */
   fallen: { fighter: number; tiles: number[]; at: number }[];
   moves: Move[];
@@ -146,6 +153,7 @@ export function init(p: Params, { rng }: InitContext): State {
     fighters: ids.map((id, i) => ({ id, name: ALGORITHM_NAMES[id], start: best.starts[i], land: 0, outAt: -1 })),
     owner: new Int8Array(board.next.length).fill(FREE),
     since: new Float32Array(board.next.length),
+    before: new Int8Array(board.next.length).fill(FREE),
     fallen: [],
     moves: best.moves,
     shown: 0,
@@ -181,6 +189,7 @@ function showMoves(s: State, emit: StepContext["emit"]): void {
     const f = s.fighters[i];
     if (tile >= 0) {
       if (s.owner[tile] !== FREE) s.fighters[s.owner[tile]].land--;
+      s.before[tile] = s.owner[tile];
       s.owner[tile] = i;
       s.since[tile] = s.time;
       f.land++;

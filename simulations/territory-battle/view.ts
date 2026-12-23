@@ -22,21 +22,14 @@ const CENTER_Y = 1076;
 const RADIUS = 504;
 /** Space between tiles. */
 const GAP = 2.5;
-/** Seconds a freshly painted tile takes to cool from white to its colour. */
-const COOL = 0.3;
 /** How close to the bar, as a share of the circle, a fighter counts as in danger. */
 const DANGER = 0.03;
 
 const clamp = (t: number) => Math.max(0, Math.min(1, t));
 const easeOut = (t: number) => 1 - (1 - clamp(t)) ** 3;
 
-function mix(a: number, b: number, t: number): number {
-  const ch = (s: number) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t) << s;
-  return ch(16) | ch(8) | ch(0);
-}
-
 export function view(ctx: ViewContext<Params>): SimView<State> {
-  const { pixi, stage, width, height, hook, rng } = ctx;
+  const { pixi, stage, width, height, params, hook, rng } = ctx;
   const { Graphics, Text, Container } = pixi;
   type Label = InstanceType<typeof Text>;
 
@@ -55,7 +48,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   arena.position.set(width / 2 - RADIUS, CENTER_Y - RADIUS);
   const empty = new Graphics();
   const land = new Graphics();
-  const fresh = new Graphics();
+  const fading = new Graphics();
   const falling = new Graphics();
   const marks = new Container();
   const confettiGfx = new Graphics();
@@ -63,7 +56,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   const countdown = new Container();
   countdown.position.set(width / 2, CENTER_Y);
   countdown.addChild(new Graphics().circle(0, 0, 120).fill({ color: WHITE }).stroke({ width: 12, color: INK }), digit);
-  arena.addChild(empty, land, fresh, falling, marks);
+  arena.addChild(empty, land, fading, falling, marks);
   stage.addChild(background, headline, rule, arena, confettiGfx, countdown);
 
   interface Card {
@@ -135,13 +128,16 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     });
   }
 
-  function drawFresh(s: State, time: number) {
-    fresh.clear();
+  /** A tile's old colour lies on top of its new one and fades out. */
+  function drawFading(s: State, time: number) {
+    fading.clear();
+    if (!params.fade) return;
     for (const t of s.board.tiles) {
-      const heat = 1 - (time - s.since[t]) / COOL;
-      if (s.owner[t] === FREE || heat <= 0 || time < INTRO) continue;
-      addTiles(fresh, s, [t]);
-      fresh.fill({ color: WHITE, alpha: clamp(heat) * 0.7 });
+      const old = 1 - (time - s.since[t]) / params.fade;
+      if (s.owner[t] === FREE || old <= 0) continue;
+      const before = s.before[t];
+      addTiles(fading, s, [t]);
+      fading.fill({ color: before === FREE ? EMPTY : LOOKS[s.fighters[before].id].color, alpha: clamp(old) });
     }
   }
 
@@ -151,12 +147,11 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     falling.clear();
     for (const { fighter, tiles, at } of s.fallen) {
       if (time > at + HOLD + 0.1) continue;
-      const color = mix(LOOKS[s.fighters[fighter].id].color, WHITE, 0.45 * (1 - clamp((time - at) / 0.2)));
       tiles.forEach((t, k) => {
         const size = tile * (1 - clamp((time - at - 0.1 - (0.3 * k) / tiles.length) / 0.2));
         if (size > 0) falling.roundRect(((t % w) + 0.5) * tile - size / 2, (Math.floor(t / w) + 0.5) * tile - size / 2, size, size, size * 0.15);
       });
-      falling.fill({ color });
+      falling.fill({ color: LOOKS[s.fighters[fighter].id].color });
     }
   }
 
@@ -185,7 +180,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       const progress = `${s.shown}`;
       if (progress !== drawn) drawLand(s);
       drawn = progress;
-      drawFresh(s, f.time);
+      drawFading(s, f.time);
       drawFalling(s, f.time);
 
       s.fighters.forEach((fighter, i) => {
