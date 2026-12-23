@@ -1,0 +1,221 @@
+import type { Rng } from "@reels/core";
+
+export const ALGORITHMS = ["bfs", "dfs", "random", "hunter", "spiral", "rim"] as const;
+export type AlgorithmId = (typeof ALGORITHMS)[number];
+
+export const ALGORITHM_NAMES: Record<AlgorithmId, string> = {
+  bfs: "BFS",
+  dfs: "DFS",
+  random: "Random",
+  hunter: "Hunter",
+  spiral: "Spiral",
+  rim: "Rim",
+};
+
+export const FREE = -1;
+
+/** A round board of square tiles; index = y * width + x. */
+export interface Board {
+  width: number;
+  /** Every tile inside the circle. */
+  tiles: number[];
+  /** Tiles right, below, left and above each tile, in that order; -1 where the circle ends. */
+  next: number[][];
+}
+
+export function makeBoard(width: number): Board {
+  const c = (width - 1) / 2;
+  const inside = (x: number, y: number) => (x - c) ** 2 + (y - c) ** 2 <= (width / 2) ** 2;
+  const tiles: number[] = [];
+  const next: number[][] = [];
+  for (let y = 0; y < width; y++) {
+    for (let x = 0; x < width; x++) {
+      if (inside(x, y)) tiles.push(y * width + x);
+      next.push([[1, 0], [0, 1], [-1, 0], [0, -1]].map(([dx, dy]) => (inside(x + dx, y + dy) ? (y + dy) * width + x + dx : -1)));
+    }
+  }
+  return { width, tiles, next };
+}
+
+export const distance = (width: number, a: number, b: number) =>
+  Math.hypot((a % width) - (b % width), Math.floor(a / width) - Math.floor(b / width));
+
+/** Something that happened in a battle: a fighter painted a tile, or went out (tile -1). */
+export interface Move {
+  turn: number;
+  fighter: number;
+  tile: number;
+}
+
+export interface Battle {
+  starts: number[];
+  moves: Move[];
+  winner: number;
+  /** Turn of each knockout. */
+  knockouts: number[];
+  /** Turn on which the winner owns every tile. */
+  turns: number;
+  leadChanges: number;
+  /** Tiles the winner was behind the leader when the first fighter went out. */
+  deficit: number;
+}
+
+interface Fighter {
+  id: AlgorithmId;
+  alive: boolean;
+  land: number;
+  /** Tiles that may have a neighbour left to paint. What an algorithm takes from this list is all that sets it apart. */
+  open: number[];
+  listed: Uint8Array;
+  start: number;
+  /** Direction of the last move, for the spiral. */
+  facing: number;
+}
+
+/**
+ * Share of the board a fighter needs to stay in. It starts rising after a while and reaches a half,
+ * which two fighters cannot both hold more than, so every battle ends.
+ */
+export function barAt(turn: number, tiles: number): number {
+  const progress = turn / (1.2 * tiles);
+  return Math.min(0.5, Math.max(0, (0.5 * (progress - 0.15)) / 0.85));
+}
+
+/** How far ahead, as a share of the board, a fighter must be to take the lead. */
+const CLEAR_LEAD = 0.01;
+
+/** The fighter in the lead: whoever has it keeps it until someone is clearly ahead. */
+export function leaderOf(land: number[], current: number, tiles: number): number {
+  const top = land.indexOf(Math.max(...land));
+  const rest = Math.max(...land.filter((_, i) => i !== top));
+  return land[top] - rest > CLEAR_LEAD * tiles ? top : current;
+}
+
+/**
+ * Plays a whole battle. Every turn each fighter paints exactly one tile next to its own land, free or
+ * taken from a rival. Whoever does not hold more than the bar is out, and its land is free again.
+ * With a `wanted` winner (not -1) it gives up as soon as that fighter is out.
+ */
+export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: Rng, wanted = -1): Battle | null {
+  const { width, next, tiles } = board;
+  const owner = new Int8Array(next.length).fill(FREE);
+  const center = (next.length - 1) / 2;
+  // Distances are looked up for every open tile on every turn, so each target gets a table once.
+  const tables = new Map<number, number[]>();
+  const distancesTo = (target: number) => {
+    let table = tables.get(target);
+    if (!table) tables.set(target, (table = next.map((_, t) => distance(width, t, target))));
+    return table;
+  };
+  const moves: Move[] = [];
+  const knockouts: number[] = [];
+  let turn = 0;
+
+  const fighters: Fighter[] = ids.map((id, i) => ({
+    id, alive: true, land: 0, open: [], listed: new Uint8Array(next.length), start: starts[i], facing: rng.int(0, 3),
+  }));
+
+  const list = (f: Fighter, tile: number) => {
+    if (f.listed[tile]) return;
+    f.listed[tile] = 1;
+    f.open.push(tile);
+  };
+
+  const paint = (i: number, tile: number) => {
+    const f = fighters[i];
+    const before = owner[tile];
+    owner[tile] = i;
+    if (before !== FREE) {
+      const loser = fighters[before];
+      loser.land--;
+      for (const n of next[tile]) if (n >= 0 && owner[n] === before) list(loser, n);
+    }
+    f.land++;
+    list(f, tile);
+    moves.push({ turn, fighter: i, tile });
+  };
+
+  const targets = (i: number, tile: number) => (owner[tile] === i ? next[tile].filter((n) => n >= 0 && owner[n] !== i) : []);
+
+  /** Takes the open tile nearest to `target` (or farthest: sign -1), dropping finished ones on the way, and its best neighbour. */
+  const nearest = (i: number, target: number, sign = 1): number => {
+    const f = fighters[i];
+    const away = distancesTo(target);
+    let from = -1;
+    let least = Infinity;
+    f.open = f.open.filter((t) => {
+      if (owner[t] !== i || next[t].every((n) => n < 0 || owner[n] === i)) {
+        f.listed[t] = 0;
+        return false;
+      }
+      const v = sign * away[t];
+      if (v < least) [least, from] = [v, t];
+      return true;
+    });
+    return targets(i, from).reduce((a, b) => (sign * away[b] < sign * away[a] ? b : a));
+  };
+
+  const choose = (i: number): number => {
+    const f = fighters[i];
+    if (f.id === "rim") return nearest(i, center, -1);
+    if (f.id === "hunter") {
+      const rivals = fighters.filter((r) => r.alive && r !== f);
+      const target = rivals.length ? rivals.reduce((a, b) => (b.land > a.land ? b : a)).start : center;
+      return nearest(i, target);
+    }
+    for (;;) {
+      // BFS takes its oldest tile, Random any, DFS and the spiral their newest.
+      const k: number = f.id === "bfs" ? 0 : f.id === "random" ? rng.int(0, f.open.length - 1) : f.open.length - 1;
+      const from = f.open[k];
+      const options = targets(i, from);
+      if (!options.length) {
+        f.listed[from] = 0;
+        f.open.splice(k, 1);
+        continue;
+      }
+      if (f.id !== "spiral") return rng.pick(options);
+      // Turn right if it can, else go straight on, left, or back.
+      const by = [1, 0, 3, 2].find((d) => options.includes(next[from][(f.facing + d) % 4]))!;
+      f.facing = (f.facing + by) % 4;
+      return next[from][f.facing];
+    }
+  };
+
+  starts.forEach((tile, i) => paint(i, tile));
+  let leader = -1;
+  let leadChanges = 0;
+  let landAtFirstOut: number[] = [];
+  const order = ids.map((_, i) => i);
+  for (;;) {
+    turn++;
+    // A new order every turn, so nobody gains from moving first.
+    for (let k = order.length - 1; k > 0; k--) {
+      const j = rng.int(0, k);
+      [order[k], order[j]] = [order[j], order[k]];
+    }
+    for (const i of order) if (fighters[i].alive && fighters[i].land && fighters[i].land < tiles.length) paint(i, choose(i));
+
+    const alive = fighters.filter((f) => f.alive);
+    if (alive.length === 1) {
+      if (alive[0].land < tiles.length) continue;
+      const winner = fighters.indexOf(alive[0]);
+      return { starts, moves, winner, knockouts, turns: turn, leadChanges, deficit: Math.max(...landAtFirstOut) - landAtFirstOut[winner] };
+    }
+    // In this turn's shuffled order, so chance decides between equals.
+    const least = order.map((i) => fighters[i]).filter((f) => f.alive).reduce((a, b) => (b.land < a.land ? b : a));
+    // Two fighters can each hold exactly half and keep trading tiles, so being level with the bar is not enough.
+    if (least.land <= barAt(turn, tiles.length) * tiles.length) {
+      if (!knockouts.length) landAtFirstOut = fighters.map((f) => f.land);
+      const i = fighters.indexOf(least);
+      if (i === wanted) return null;
+      least.alive = false;
+      least.land = 0;
+      for (const t of tiles) if (owner[t] === i) owner[t] = FREE;
+      moves.push({ turn, fighter: i, tile: -1 });
+      knockouts.push(turn);
+    }
+    const now = leaderOf(fighters.map((f) => f.land), leader, tiles.length);
+    if (now !== leader && leader >= 0 && fighters[leader].alive) leadChanges++;
+    leader = now;
+  }
+}
