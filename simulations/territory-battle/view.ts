@@ -1,5 +1,5 @@
-import { track, type SimView, type ViewContext } from "@reels/core";
-import type { AlgorithmId } from "./battle";
+import { CREAM, track, type SimView, type ViewContext } from "@reels/core";
+import { ALGORITHMS, type AlgorithmId } from "./battle";
 import { FREE } from "./board";
 import { bar, HOLD, INTRO, isFinished, standing, type Params, type State } from "./logic";
 import { makePaw, PEEK } from "./paw";
@@ -13,10 +13,14 @@ export const LOOKS: Record<AlgorithmId, { color: number; style: string; darkText
   spiral: { color: 0xe58fb0, style: "Keeps turning" },
   rim: { color: 0x36495a, style: "Loves the edge" },
 };
-const PAPER = 0xf6f0e4;
-const EMPTY = 0xe6ddcc;
 const INK = 0x2a2522;
 const WHITE = 0xffffff;
+const THEMES = {
+  bright: { paper: 0xf6f0e4, empty: 0xe6ddcc, ink: INK, disc: WHITE, spot: WHITE, spotEdge: INK },
+  dark: { paper: 0x161210, empty: 0x2c2622, ink: CREAM, disc: 0x161210, spot: CREAM, spotEdge: 0x161210 },
+};
+/** Stand-ins for colours that are too deep to see on a dark background. */
+const LIGHTER: Partial<Record<AlgorithmId, number>> = { random: 0x9a6fc6, rim: 0xb5cbe0 };
 const FONT = "Bricolage Grotesque, Arial, sans-serif";
 const MARGIN = 36;
 /** The circle ends above y = 1590; Shorts and TikTok cover the area below with their own buttons. */
@@ -36,6 +40,8 @@ const easeOut = (t: number) => 1 - (1 - clamp(t)) ** 3;
 export function view(ctx: ViewContext<Params>): SimView<State> {
   const { pixi, stage, width, height, params, hook, rng } = ctx;
   const { Graphics, Text, Container } = pixi;
+  const theme = THEMES[params.look];
+  const colorOf = (id: AlgorithmId) => (params.look === "dark" && LIGHTER[id]) || LOOKS[id].color;
   type Label = InstanceType<typeof Text>;
 
   const label = (text: string, size: number, fill: number, weight: "600" | "800" = "800"): Label => {
@@ -44,10 +50,10 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     return t;
   };
 
-  const background = new Graphics().rect(0, 0, width, height).fill({ color: PAPER });
-  const headline = label(hook, 82, INK);
+  const background = new Graphics().rect(0, 0, width, height).fill({ color: theme.paper });
+  const headline = label(hook, 82, theme.ink);
   headline.position.set(width / 2, 170);
-  const rule = label("", 44, INK);
+  const rule = label("", 44, theme.ink);
   rule.position.set(width / 2, 500);
   const arena = new Container();
   arena.position.set(width / 2 - RADIUS, CENTER_Y - RADIUS);
@@ -58,13 +64,13 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   const marks = new Container();
   const flying = new Graphics();
   const confettiGfx = new Graphics();
-  const digit = label("3", 150, INK);
+  const digit = label("3", 150, theme.ink);
   const countdown = new Container();
   countdown.position.set(width / 2, CENTER_Y);
-  countdown.addChild(new Graphics().circle(0, 0, 120).fill({ color: WHITE }).stroke({ width: 12, color: INK }), digit);
+  countdown.addChild(new Graphics().circle(0, 0, 120).fill({ color: theme.disc }).stroke({ width: 12, color: theme.ink }), digit);
   arena.addChild(empty, land, changing, falling, marks, flying);
   stage.addChild(background, arena);
-  const paw = makePaw(ctx, width / 2, CENTER_Y, RADIUS);
+  const paw = makePaw(ctx, width / 2, CENTER_Y, RADIUS, params.look);
   // On top, so that the numbers stay readable while tiles fly past.
   stage.addChild(headline, rule, confettiGfx, countdown);
 
@@ -95,15 +101,16 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     const column = (width - 2 * MARGIN) / s.fighters.length;
     s.fighters.forEach((f, i) => {
       const look = LOOKS[f.id];
+      const color = colorOf(f.id);
       const box = new Container();
       box.position.set(MARGIN + column * (i + 0.5), 350);
-      const name = label(f.name, 64, look.color);
+      const name = label(f.name, 64, color);
       name.position.set(0, -69);
       name.scale.set(Math.min(1, (column - 36) / name.width));
-      const strike = new Graphics().rect(-name.width / 2 - 8, -71, name.width + 16, 7).fill({ color: look.color });
-      const share = label("0%", 76, look.color);
+      const strike = new Graphics().rect(-name.width / 2 - 8, -71, name.width + 16, 7).fill({ color });
+      const share = label("0%", 76, color);
       share.position.set(0, 10);
-      const style = label(look.style, 32, INK, "600");
+      const style = label(look.style, 32, theme.ink, "600");
       style.position.set(0, 74);
       style.scale.set(Math.min(1, (column - 16) / style.width));
       box.addChild(name, strike, share, style);
@@ -111,18 +118,18 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
 
       const x = ((f.start % s.board.width) + 0.5) * tile;
       const y = (Math.floor(f.start / s.board.width) + 0.5) * tile;
-      const ring = new Graphics().circle(0, 0, tile * 0.8).fill({ color: WHITE }).stroke({ width: tile * 0.24, color: INK });
+      const ring = new Graphics().circle(0, 0, tile * 0.8).fill({ color: theme.spot }).stroke({ width: tile * 0.24, color: theme.spotEdge });
       // The name shows who starts where, and leaves once the fight is on.
       const tag = new Container();
-      const text = label(f.name, 44, look.darkText ? INK : WHITE);
-      tag.addChild(new Graphics().roundRect(-text.width / 2 - 20, -34, text.width + 40, 68, 34).fill({ color: look.color }), text);
+      const text = label(f.name, 44, look.darkText || params.look === "dark" ? INK : WHITE);
+      tag.addChild(new Graphics().roundRect(-text.width / 2 - 20, -34, text.width + 40, 68, 34).fill({ color }), text);
       ring.position.set(x, y);
       tag.position.set(x, y - 72);
       marks.addChild(ring, tag);
       cards.push({ box, share, tag, ring, strike });
     });
     addTiles(empty, s, s.board.tiles);
-    empty.fill({ color: EMPTY });
+    empty.fill({ color: theme.empty });
   }
 
   /** `scale` shrinks tiles around their middle. */
@@ -139,7 +146,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     s.fighters.forEach((f, i) => {
       if (!f.land) return;
       addTiles(land, s, s.board.tiles.filter((t) => s.owner[t] === i));
-      land.fill({ color: LOOKS[f.id].color });
+      land.fill({ color: colorOf(f.id) });
     });
   }
 
@@ -147,16 +154,16 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   function drawChanging(s: State, time: number) {
     changing.clear();
     if (params.paint === "instant") return;
-    const colorOf = (owner: number) => (owner === FREE ? EMPTY : LOOKS[s.fighters[owner].id].color);
+    const ownerColor = (owner: number) => (owner === FREE ? theme.empty : colorOf(s.fighters[owner].id));
     for (const t of s.board.tiles) {
       const age = (time - s.since[t]) / params.paintSeconds;
       if (s.owner[t] === FREE || age >= 1) continue;
       // Slightly larger, so the edge of the tile underneath does not show.
       addTiles(changing, s, [t], 1.04);
-      changing.fill({ color: colorOf(s.before[t]), alpha: params.paint === "fade" ? 1 - age : 1 });
+      changing.fill({ color: ownerColor(s.before[t]), alpha: params.paint === "fade" ? 1 - age : 1 });
       if (params.paint !== "grow") continue;
       addTiles(changing, s, [t], 0.3 + 0.7 * easeOut(age));
-      changing.fill({ color: colorOf(s.owner[t]) });
+      changing.fill({ color: ownerColor(s.owner[t]) });
     }
   }
 
@@ -170,7 +177,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         const size = tile * (1 - clamp((time - at - 0.1 - (0.3 * k) / tiles.length) / 0.2));
         if (size > 0) falling.roundRect(((t % w) + 0.5) * tile - size / 2, (Math.floor(t / w) + 0.5) * tile - size / 2, size, size, size * 0.15);
       });
-      falling.fill({ color: LOOKS[s.fighters[fighter].id].color });
+      falling.fill({ color: colorOf(s.fighters[fighter].id) });
     }
   }
 
@@ -198,7 +205,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         const turned = (b - 0.5) * 18 * age;
         const [cos, sin] = [half * Math.cos(turned), half * Math.sin(turned)];
         flying.poly([px + cos - sin, py + sin + cos, px - cos - sin, py - sin + cos, px - cos + sin, py - sin - cos, px + cos + sin, py + sin - cos]);
-        flying.fill({ color: LOOKS[s.fighters[hit.owner].id].color });
+        flying.fill({ color: colorOf(s.fighters[hit.owner].id) });
       }
     }
   }
@@ -210,7 +217,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       const speed = rng.range(300, 1300);
       confetti.push({
         x: width / 2, y: CENTER_Y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 500,
-        size: rng.range(14, 30), color: rng.pick([color, color, INK, ...Object.values(LOOKS).map((l) => l.color)]),
+        size: rng.range(14, 30), color: rng.pick([color, color, theme.ink, ...ALGORITHMS.map(colorOf)]),
       });
     }
   }
@@ -275,7 +282,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       const words = left.length === 1 ? "" : percent > 0 ? `Below ${percent}% and you're out` : "Paint over each other to survive";
       if (rule.text !== words) rule.text = words;
 
-      if (isFinished(s) && !celebrated) celebrate(LOOKS[left[0].id].color);
+      if (isFinished(s) && !celebrated) celebrate(colorOf(left[0].id));
       confettiGfx.clear();
       for (const c of confetti) {
         c.vy += 1500 * dt;

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { track, type InitContext, type Rng, type StepContext } from "@reels/core";
+import { look, track, type InitContext, type Rng, type StepContext } from "@reels/core";
 import { ALGORITHM_NAMES, ALGORITHMS, runSearch, stepsTo, type AlgorithmId, type Search } from "./algorithms";
 import { generateMaze, manhattan, SHAPES, type Maze } from "./maze";
 
@@ -27,6 +27,7 @@ export const params = z.object({
   song: z.number().int().min(0).max(999).default(0).meta({ title: "Song number" }),
   /** Mazes to try when looking for a good race. */
   attempts: z.number().int().min(1).max(400).default(150).meta({ hidden: true }),
+  look,
 });
 export type Params = z.infer<typeof params>;
 

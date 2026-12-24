@@ -68,6 +68,14 @@ The dashboard builds its form from `params`, and plays the simulation through be
 "Bricolage Grotesque" (weights 600 and 800) is bundled and loaded before the view starts. The hook caption is drawn
 for you; set `ownsHook: true` to draw `ctx.hook` yourself.
 
+## Dark and bright
+
+Most people scroll at night, so videos are dark unless asked otherwise. To offer both, add `look` from `@reels/core` to
+`params` and read `params.look` in the view. Only the view: the same seed must play out the same in both looks.
+
+- Dark is a warm near-black with `CREAM` instead of white. No large white areas, and no flashes.
+- Deep colours vanish on it, so give those a lighter stand-in and check that no two look alike.
+
 ## Reviewing
 
 `npm run review -- my-sim --seed auto` renders a quick draft and lays it out as pictures and measurements

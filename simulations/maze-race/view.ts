@@ -1,4 +1,4 @@
-import { driftingColor, type SimView, type ViewContext } from "@reels/core";
+import { CREAM, driftingColor, type SimView, type ViewContext } from "@reels/core";
 import type { AlgorithmId } from "./algorithms";
 import { BEAT, INTRO, type Params, type Racer, type State } from "./logic";
 
@@ -14,6 +14,8 @@ export const LOOKS: Record<AlgorithmId, { color: number; style: string }> = {
 };
 const INK = 0x14110f;
 const WHITE = 0xffffff;
+/** Corridors are darker than a bright background, and lighter than a dark one. */
+const FLOOR = { bright: INK, dark: 0x3a3431 };
 const FONT = "Bricolage Grotesque, Arial, sans-serif";
 
 // Everything that matters sits above y = 1590; Shorts and TikTok cover the area below with their own buttons.
@@ -35,6 +37,7 @@ const easeOut = (t: number) => 1 - (1 - clamp(t)) ** 3;
 export function view(ctx: ViewContext<Params>): SimView<State> {
   const { pixi, stage, width, height, params, hook, rng } = ctx;
   const { Graphics, Text, Container } = pixi;
+  const light = params.look === "dark" ? CREAM : WHITE;
   type Gfx = InstanceType<typeof Graphics>;
   type Label = InstanceType<typeof Text>;
 
@@ -44,7 +47,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   const background = new Graphics().rect(0, 0, width, height).fill({ color: WHITE });
   stage.addChild(background);
 
-  const headline = label(hook, 82, WHITE);
+  const headline = label(hook, 82, light);
   headline.anchor.set(0.5);
   headline.position.set(width / 2, 190);
   const hookScale = Math.min(1, (width - 2 * MARGIN) / headline.width);
@@ -93,7 +96,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       if (s.maze.open[tile + 1]) segment(floor, tile, tile + 1);
       if (s.maze.open[tile + tiles]) segment(floor, tile, tile + tiles);
     });
-    floor.stroke({ width: pitch * 0.8, color: INK, cap: "round", join: "round" });
+    floor.stroke({ width: pitch * 0.8, color: FLOOR[params.look], cap: "round", join: "round" });
     maze.addChild(floor);
     stage.addChild(headline, maze);
 
@@ -108,14 +111,14 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       plate.position.set(i === 0 ? edge : edge - plateWidth, 296);
       name.anchor.set(0.5);
       name.position.set(plate.x + plateWidth / 2, plate.y + 46);
-      const style = label(look.style, 36, WHITE, "600");
+      const style = label(look.style, 36, light, "600");
       style.anchor.set(i, 0);
       style.position.set(edge, 402);
       const inner = i === 0 ? plate.x + plateWidth + 20 : plate.x - 20;
-      const big = label(String(s.stepsLeft[s.start]), 60, WHITE);
+      const big = label(String(s.stepsLeft[s.start]), 60, light);
       big.anchor.set(i, 0.5);
       big.position.set(inner, 326);
-      const small = label("steps to exit", 28, WHITE, "600");
+      const small = label("steps to exit", 28, light, "600");
       small.anchor.set(i, 0.5);
       small.position.set(inner, 374);
       stage.addChild(plate, name, style, big, small);
@@ -133,7 +136,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     maze.addChild(route, markers);
     digit.anchor.set(0.5);
     countdown.position.set(Math.max(96, Math.min(width - 96, maze.x + px(s.start))), maze.y + py(s.start));
-    countdown.addChild(new Graphics().circle(0, 0, 84).fill({ color: WHITE }), digit);
+    countdown.addChild(new Graphics().circle(0, 0, 84).fill({ color: light }), digit);
     stage.addChild(confettiGfx, countdown);
   }
 
@@ -143,11 +146,11 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     const x = px(s.goal);
     const y = py(s.goal);
     const wave = (time / (2 * BEAT)) % 1;
-    g.circle(x, y, pitch * (0.5 + 0.9 * wave)).stroke({ width: 5, color: WHITE, alpha: 1 - wave });
+    g.circle(x, y, pitch * (0.5 + 0.9 * wave)).stroke({ width: 5, color: light, alpha: 1 - wave });
     // Finish flag: a two by two checkerboard.
-    g.rect(x - unit - 4, y - unit - 4, 2 * unit + 8, 2 * unit + 8).fill({ color: WHITE });
+    g.rect(x - unit - 4, y - unit - 4, 2 * unit + 8, 2 * unit + 8).fill({ color: light });
     g.rect(x - unit, y - unit, unit, unit).rect(x, y, unit, unit).fill({ color: INK });
-    g.circle(px(s.start), py(s.start), pitch * 0.3).fill({ color: WHITE });
+    g.circle(px(s.start), py(s.start), pitch * 0.3).fill({ color: light });
   }
 
   function drawRacer(s: State, r: Racer, b: Runner, time: number) {
@@ -168,7 +171,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       const heat = 1 - ((reached - k) / s.rate + sinceFound) / COOL;
       if (heat <= 0) continue;
       segment(g, r.from[k], r.order[k], clamp(reached - k));
-      g.stroke({ width: track, color: mix(color, WHITE, clamp(heat)), cap: "round", join: "round" });
+      g.stroke({ width: track, color: mix(color, light, clamp(heat)), cap: "round", join: "round" });
     }
 
     if (r.place) {
@@ -191,7 +194,8 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       const [ax, ay, bx, by] = [px(r.path[k - 1]), py(r.path[k - 1]), px(r.path[k]), py(r.path[k])];
       route.lineTo(ax + (bx - ax) * t, ay + (by - ay) * t);
     }
-    route.stroke({ width: pitch * 0.4, color: WHITE, cap: "round", join: "round" });
+    // Cream would look like the random racer, which is that colour.
+    route.stroke({ width: pitch * 0.4, color: params.look === "dark" ? LOOKS[r.id].color : light, cap: "round", join: "round" });
   }
 
   function announce(s: State) {
@@ -208,7 +212,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed - 380,
         size: rng.range(12, 26),
-        color: rng.pick([WHITE, ...winners.map((r) => LOOKS[r.id].color)]),
+        color: rng.pick([light, ...winners.map((r) => LOOKS[r.id].color)]),
       });
     }
   }
@@ -222,7 +226,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
 
       s.racers.forEach((r, i) => drawRacer(s, r, runners[i], f.time));
       drawMarkers(s, f.time);
-      background.tint = driftingColor(params.color, f.time);
+      background.tint = driftingColor(params.color, f.time, params.look);
 
       if (s.finished) {
         if (!announced) announce(s);

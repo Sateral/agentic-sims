@@ -1,3 +1,5 @@
+import type { Look } from "./look";
+
 /** Hue ranges, in degrees, that work as backgrounds: violet to brick red, and green to teal. */
 const HUES = [
   [290, 392],
@@ -9,14 +11,15 @@ const HUES = [
  * range and a place in it; the colour then drifts back and forth, crossing most
  * of the range in 20 seconds. Brightness never changes, so white text and light
  * shapes stay readable. Pure blue looks harsh on a phone and dark yellow looks muddy,
- * so neither is in range.
+ * so neither is in range. The dark look keeps only a hint of the hue.
  */
-export function driftingColor(start: number, time: number): number {
+export function driftingColor(start: number, time: number, look: Look = "bright"): number {
   const [from, to] = HUES[start < 0.5 ? 0 : 1];
   const swing = ((start * 4) % 2) + time * 0.04;
   const place = 1 - Math.abs((swing % 2) - 1);
   const hue = ((from + (to - from) * place) * Math.PI) / 180;
-  const [L, a, b] = [0.45, 0.13 * Math.cos(hue), 0.13 * Math.sin(hue)];
+  const [L, chroma] = look === "dark" ? [0.21, 0.035] : [0.45, 0.13];
+  const [a, b] = [chroma * Math.cos(hue), chroma * Math.sin(hue)];
   // OKLab to sRGB.
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
