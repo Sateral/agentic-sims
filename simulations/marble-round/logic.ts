@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { look, type InitContext, type Rng, type StepContext } from "@reels/core";
 import { along, buildLayout, DROP, type Arc, type Post } from "./layout";
-import { BEAT, getTune, type Tune } from "@reels/tunes";
+import { BEAT, getTune, music, pickBand, type Tune } from "@reels/tunes";
 
 export const params = z.object({
   /** "original" writes a new melody for every seed. */
@@ -10,6 +10,7 @@ export const params = z.object({
     labels: { frere: "Frère Jacques", row: "Row, Row, Row Your Boat", canon: "Pachelbel's Canon", original: "New melody" },
   }),
   marbles: z.number().int().min(1).max(4).default(4).meta({ title: "Marbles", description: "They play the tune one after another, as a round." }),
+  music,
   transpose: z.number().int().min(-5).max(5).default(0).meta({ title: "Pitch", description: "Semitones up or down." }),
   /** 0..1; the colour drifts from there. */
   color: z.number().min(0).max(1).default(0).meta({ title: "Starting colour" }),
@@ -22,6 +23,7 @@ export function vary(rng: Rng): Partial<Params> {
     tune: rng.pick(["frere", "row", "canon", "original", "original"] as const),
     transpose: rng.int(-3, 2),
     color: rng.next(),
+    music: pickBand(rng),
   };
 }
 

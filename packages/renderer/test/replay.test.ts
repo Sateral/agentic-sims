@@ -13,7 +13,7 @@ const RENDERS: { sim: string; seed: number; params?: Record<string, unknown>; fi
   { sim: "ring-escape", seed: 57705, finishTime: 45.84583333333333, events: { bounce: 107, escape: 16, finish: 1 } },
   { sim: "ring-escape", seed: 98940, finishTime: 33.43333333333333, events: { bounce: 176, escape: 16, finish: 1 } },
   { sim: "ring-escape", seed: 947385, params: { balls: 5 }, finishTime: 25.058333333333334, events: { bounce: 266, escape: 18, finish: 1 } },
-  { sim: "marble-round", seed: 992480, finishTime: 25.604166666666668, events: { run: 6, note: 140, chord: 24, finish: 1, release: 4 } },
+  { sim: "marble-round", seed: 992480, params: { music: "calm" }, finishTime: 25.604166666666668, events: { run: 6, note: 140, chord: 24, finish: 1, release: 4 } },
   {
     sim: "maze-race",
     seed: 945758,
@@ -29,7 +29,7 @@ const RENDERS: { sim: string; seed: number; params?: Record<string, unknown>; fi
     finishTime: 39.833333333333336,
     events: { go: 1, out: 3, beat: 307, lead: 2, count: 3, finish: 1, resolve: 1 },
   },
-  { sim: "marble-knockout", seed: 78015, params: { posts: 60 }, finishTime: 31, events: { out: 3, run: 7, win: 1, note: 291, chord: 26, clack: 7, finish: 1 } },
+  { sim: "marble-knockout", seed: 78015, params: { posts: 60, tune: "frere" }, finishTime: 31, events: { out: 3, run: 7, win: 1, note: 291, chord: 26, clack: 7, finish: 1 } },
 ];
 
 for (const { sim, seed, params, finishTime, events } of RENDERS) {

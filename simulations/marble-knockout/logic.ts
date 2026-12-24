@@ -1,15 +1,15 @@
 import { z } from "zod";
 import { look, type InitContext, type Rng, type StepContext } from "@reels/core";
-import { getTune, type Tune } from "@reels/tunes";
+import { getTune, music, pickBand, TUNE_NAMES, type Tune, type TuneId } from "@reels/tunes";
 import { biggestSize, mostPosts, RADIUS, RELEASE, scatterPosts, TEETH, type Post } from "./course";
 import { collide, move, type Body } from "./physics";
 
+const TUNES = ["frere", "row", "canon", "cancan", "mountain", "tell", "ode", "original"] as const satisfies TuneId[];
+
 export const params = z.object({
   /** "original" writes a new melody for every seed. */
-  tune: z.enum(["frere", "row", "canon", "original"]).default("original").meta({
-    title: "Tune",
-    labels: { frere: "Frère Jacques", row: "Row, Row, Row Your Boat", canon: "Pachelbel's Canon", original: "New melody" },
-  }),
+  tune: z.enum(TUNES).default("original").meta({ title: "Tune", labels: TUNE_NAMES }),
+  music,
   marbles: z.number().int().min(2).max(4).default(4).meta({ title: "Marbles", description: "All but one are knocked out." }),
   posts: z.number().int().min(50).max(95).default(70).meta({
     title: "Number of posts",
@@ -31,9 +31,10 @@ export type Params = z.infer<typeof params>;
 
 export function vary(rng: Rng): Partial<Params> {
   return {
-    tune: rng.pick(["frere", "row", "canon", "original", "original"] as const),
+    tune: rng.pick(TUNES),
     transpose: rng.int(-3, 2),
     color: rng.next(),
+    music: pickBand(rng),
   };
 }
 
