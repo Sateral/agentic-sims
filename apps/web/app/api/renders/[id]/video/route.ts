@@ -1,18 +1,17 @@
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
-import { eq } from "drizzle-orm";
-import { db, renders } from "@reels/db";
+import { videoFile } from "@reels/services";
 
 /** Streams a finished render, with Range support so the player can seek. */
 export async function GET(req: Request, ctx: RouteContext<"/api/renders/[id]/video">) {
   const { id } = await ctx.params;
-  const [row] = await db().select({ filePath: renders.filePath }).from(renders).where(eq(renders.id, id));
-  if (!row?.filePath) return new Response("Not found", { status: 404 });
+  const file = await videoFile(id);
+  if (!file) return new Response("Not found", { status: 404 });
 
   let size: number;
   try {
-    size = (await stat(row.filePath)).size;
+    size = (await stat(file)).size;
   } catch {
     return new Response("Video file is missing on disk", { status: 404 });
   }
@@ -24,7 +23,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/renders/[id]/vid
     return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
   }
 
-  const body = Readable.toWeb(createReadStream(row.filePath, { start, end })) as ReadableStream;
+  const body = Readable.toWeb(createReadStream(file, { start, end })) as ReadableStream;
   return new Response(body, {
     status: range ? 206 : 200,
     headers: {

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { Render } from "@reels/db";
+import type { RenderSummary } from "@reels/services";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ago, seconds } from "@/lib/format";
@@ -8,7 +8,7 @@ import { ProgressBar } from "./progress-bar";
 import { RenderThumb } from "./render-thumb";
 import { StatusBadge } from "./status-badge";
 
-export function RenderTable({ rows }: { rows: { render: Render; posts: number; published: boolean }[] }) {
+export function RenderTable({ rows }: { rows: { render: RenderSummary; posts: number; published: boolean }[] }) {
   if (rows.length === 0) {
     return (
       <Card className="items-center border-dashed py-12 text-sm text-muted-foreground">
@@ -38,7 +38,7 @@ export function RenderTable({ rows }: { rows: { render: Render; posts: number; p
                 <Link href={`/renders/${r.id}`} className="flex items-center gap-3">
                   <RenderThumb render={r} />
                   <div className="min-w-0">
-                    <div className="truncate font-medium group-hover:text-primary">{r.hook ?? r.sim}</div>
+                    <div className="truncate font-medium group-hover:text-primary">{r.hook || r.sim}</div>
                     <div className="truncate text-xs text-muted-foreground">{r.sim}</div>
                   </div>
                 </Link>

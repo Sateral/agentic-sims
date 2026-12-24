@@ -1,9 +1,7 @@
-import { eq } from "drizzle-orm";
 import { connection } from "next/server";
 import { Camera, Music } from "lucide-react";
 import { YouTubeIcon } from "@/components/youtube-icon";
-import { accounts, db } from "@reels/db";
-import { youtubeConfigured } from "@reels/platforms";
+import { getAccount, youtubeConfigured } from "@reels/services";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,7 +11,7 @@ import { ago } from "@/lib/format";
 export default async function SettingsPage(props: PageProps<"/settings">) {
   await connection();
   const notice = (await props.searchParams).youtube;
-  const [youtube] = await db().select().from(accounts).where(eq(accounts.platform, "youtube"));
+  const youtube = await getAccount("youtube");
   const configured = youtubeConfigured();
 
   return (

@@ -15,6 +15,7 @@ export const reels = pgSchema("reels");
 
 export const renderStatus = reels.enum("render_status", ["queued", "rendering", "done", "failed"]);
 export const platform = reels.enum("platform", ["youtube", "tiktok", "instagram"]);
+export const privacy = reels.enum("privacy", ["private", "unlisted", "public"]);
 export const postStatus = reels.enum("post_status", ["queued", "uploading", "published", "failed"]);
 
 /** One video produced from one simulation seed. */
@@ -23,12 +24,14 @@ export const renders = reels.table(
   {
     id: uuid().primaryKey().defaultRandom(),
     sim: text().notNull(),
-    /** Null until the worker picks one ("auto" seed). */
+    // Seed, params and hook are the recipe, fixed when the render is queued. Older rows may lack them.
     seed: integer(),
-    /** Parameter overrides requested; `params` holds the resolved values once rendered. */
+    /** The settings someone chose; `params` holds all of them. */
     overrides: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     params: jsonb().$type<Record<string, unknown>>(),
     hook: text(),
+    /** Version of the simulation code the recipe was made with (see core/version). Null before it was recorded. */
+    engineVersion: text(),
     /** Path or URL of a clip shown above the simulation (split-screen); null when none. */
     clip: text(),
     status: renderStatus().notNull().default("queued"),
@@ -40,6 +43,8 @@ export const renders = reels.table(
     durationSeconds: doublePrecision(),
     finishTime: doublePrecision(),
     eventCounts: jsonb().$type<Record<string, number>>(),
+    /** When each kind of event happened, in seconds. */
+    timeline: jsonb().$type<Record<string, number[]>>(),
     renderSeconds: doublePrecision(),
     error: text(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
@@ -69,6 +74,8 @@ export const posts = reels.table(
     status: postStatus().notNull().default("queued"),
     title: text().notNull(),
     description: text(),
+    /** Null for posts from before it was recorded. */
+    privacy: privacy(),
     remoteId: text(),
     url: text(),
     error: text(),
@@ -111,5 +118,6 @@ export const metricSnapshots = reels.table(
 
 export type Render = typeof renders.$inferSelect;
 export type Post = typeof posts.$inferSelect;
+export type Privacy = (typeof privacy.enumValues)[number];
 export type Account = typeof accounts.$inferSelect;
 export type MetricSnapshot = typeof metricSnapshots.$inferSelect;

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { collectMetrics } from "@reels/platforms";
+import { collectMetrics } from "@reels/services";
 import type { FormState } from "../renders/actions";
 
 /** Reads view counts from YouTube: every post with `force`, otherwise only the ones that are due. */

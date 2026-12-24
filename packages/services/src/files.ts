@@ -7,7 +7,7 @@ import { db, posts, renders, type Render } from "@reels/db";
  * when that has to wait, because it is still rendering or its files are on another machine.
  * `ownsFiles` is set by the worker, for which a missing file means it is already gone.
  */
-export async function purgeRender(row: Render, ownsFiles = false): Promise<boolean> {
+export async function purgeRender(row: Pick<Render, "id" | "status" | "filePath">, ownsFiles = false): Promise<boolean> {
   if (row.status === "rendering") return false;
   if (row.filePath) {
     if (!ownsFiles && !existsSync(row.filePath)) return false;

@@ -36,6 +36,13 @@
       "when": 1797986983552,
       "tag": "0004_drop_simulation_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798083362173,
+      "tag": "0005_recipes",
+      "breakpoints": true
     }
   ]
 }

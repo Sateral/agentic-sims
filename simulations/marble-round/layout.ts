@@ -1,5 +1,5 @@
 import type { Rng } from "@reels/core";
-import { BEAT, type Tune } from "./tunes";
+import { BEAT, type Tune } from "@reels/tunes";
 
 export const GRAVITY = 1100;
 /** Seconds of free fall before the first note. */

@@ -4,7 +4,7 @@ import { DeleteFailedRenders } from "@/components/delete-renders";
 import { NewRenderForm } from "@/components/new-render-form";
 import { PageHeader } from "@/components/page-header";
 import { RenderTable } from "@/components/render-table";
-import { listRenders, workerStatus } from "@/lib/data";
+import { listRenders, workerStatus } from "@reels/services";
 
 export default async function RendersPage() {
   await connection();

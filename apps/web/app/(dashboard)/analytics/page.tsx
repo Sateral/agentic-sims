@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { ExternalLink } from "lucide-react";
-import { posts } from "@reels/db";
+import { getAnalytics, GROUPS, PLATFORMS, RANGES } from "@reels/services";
 import { GroupChart, ViewsChart } from "@/components/charts";
 import { FilterBar, SegmentedParam } from "@/components/filter-bar";
 import { PageHeader } from "@/components/page-header";
@@ -9,7 +9,7 @@ import { RefreshMetrics } from "@/components/refresh-metrics";
 import { StatCard } from "@/components/stat-card";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { GROUPS, RANGES, getAnalytics, parseFilters } from "@/lib/analytics";
+import { parseFilters } from "@/lib/filters";
 import { ago, platformName } from "@/lib/format";
 import { simulationList } from "@/lib/simulations";
 
@@ -45,7 +45,7 @@ export default async function AnalyticsPage(props: PageProps<"/analytics">) {
               name: "platform",
               label: "Platform",
               value: f.platform ?? "",
-              options: [{ value: "", label: "All" }, ...posts.platform.enumValues.map((p) => ({ value: p, label: platformName(p) }))],
+              options: [{ value: "", label: "All" }, ...PLATFORMS.map((p) => ({ value: p, label: platformName(p) }))],
             },
             {
               name: "clip",

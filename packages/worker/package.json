@@ -3,15 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": {
-    ".": "./src/queue.ts"
-  },
   "dependencies": {
     "@reels/core": "*",
-    "@reels/db": "*",
-    "@reels/platforms": "*",
     "@reels/renderer": "*",
-    "drizzle-orm": "^0.45.4",
-    "pg-boss": "^12.42.0"
+    "@reels/services": "*"
   }
 }

@@ -1,11 +1,12 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
+import type { Pool } from "pg";
 import * as schema from "./schema";
 import { databaseUrl } from "./env";
 
 export * from "./schema";
 export { databaseUrl, loadEnv } from "./env";
 
-export type Db = NodePgDatabase<typeof schema>;
+export type Db = NodePgDatabase<typeof schema> & { $client: Pool };
 
 let instance: Db | undefined;
 
