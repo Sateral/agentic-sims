@@ -49,7 +49,11 @@ export function scatterPosts(width: number, from: number, to: number, count: num
     const toWall = Math.min(post.x, width - post.x) - post.radius;
     // A post may stick out of the wall, but not stand just off it.
     if (toWall > -8 && toWall < room) return false;
-    return near.every((o) => Math.hypot(o.x - post.x, o.y - post.y) >= o.radius + post.radius + room);
+    return near.every((o) => {
+      const apart = o.radius + post.radius + room;
+      // Most are far enough by height alone, which is much quicker to see.
+      return Math.abs(o.y - post.y) >= apart || Math.hypot(o.x - post.x, o.y - post.y) >= apart;
+    });
   };
 
   const posts: Post[] = [];
@@ -100,7 +104,8 @@ function mostCrowded(posts: Post[]): Post | undefined {
   let closest = Infinity;
   for (const p of posts) {
     for (const o of posts) {
-      const distance = o === p ? Infinity : Math.hypot(o.x - p.x, o.y - p.y) - o.radius - p.radius;
+      if (o === p || Math.abs(o.y - p.y) - o.radius - p.radius >= closest) continue;
+      const distance = Math.hypot(o.x - p.x, o.y - p.y) - o.radius - p.radius;
       if (distance < closest) [best, closest] = [p, distance];
     }
   }

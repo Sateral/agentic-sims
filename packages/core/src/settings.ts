@@ -1,4 +1,4 @@
-import { DEFAULT_FINISH_WINDOW, resolveParams, resolveVideo, SimRun } from "./runner";
+import { resolveParams } from "./runner";
 import type { SimulationDefinition } from "./types";
 
 /** Parameters someone chose, least recently changed first. Everything else follows the seed. */
@@ -31,68 +31,4 @@ export function chooseParam(
     }
   }
   throw new Error(`${key} cannot be ${String(value)}`);
-}
-
-export interface Ending {
-  seed: number;
-  /** Seconds until the simulation finishes. */
-  finishTime: number;
-  /** Whether that is inside the simulation's finish window. */
-  fits: boolean;
-}
-
-/** Plays one seed without drawing it. Null when it cannot start, or is not finished by the longest allowed video. */
-export function endingOf(def: SimulationDefinition, seed: number, params?: Overrides): Ending | null {
-  const [min, max] = def.finishWindow ?? DEFAULT_FINISH_WINDOW;
-  let run: SimRun;
-  try {
-    run = new SimRun(def, { seed, params });
-  } catch {
-    return null; // some seeds have no valid starting state, such as no solvable maze
-  }
-  const { finishTime } = run.runToEnd();
-  if (finishTime === null || finishTime > resolveVideo(def).maxSeconds) return null;
-  return { seed, finishTime, fits: finishTime >= min && finishTime <= max };
-}
-
-export interface SearchResult {
-  /** The first ending that fits, else the closest one, else null when no run finishes in time. */
-  ending: Ending | null;
-  /** Value picked for the simulation's `pace` parameter to get there, if it was needed. */
-  tuned: Overrides;
-}
-
-/**
- * Looks for a seed from `from` on whose video has a good length. Tries other values of the `pace`
- * parameter (unless it was chosen) before giving up. Yields after each attempt, so a caller in the
- * browser can spread the work out.
- */
-export function* searchSeed(def: SimulationDefinition, from: number, overrides: Overrides): Generator<void, SearchResult> {
-  const [min, max] = def.finishWindow ?? DEFAULT_FINISH_WINDOW;
-  const missBy = (t: number) => Math.max(min - t, t - max);
-  let best: SearchResult = { ending: null, tuned: {} };
-
-  const attempts: { tuned: Overrides; seeds: number }[] = [{ tuned: {}, seeds: 40 }];
-  if (def.pace && !(def.pace.param in overrides)) {
-    const { param, values } = def.pace;
-    const usual = Number(resolveParams(def, from, overrides)[param]);
-    const nearest = [...values].sort((a, b) => Math.abs(a - usual) - Math.abs(b - usual));
-    attempts.push(...nearest.map((value) => ({ tuned: { [param]: value }, seeds: 8 })));
-  }
-
-  for (const { tuned, seeds } of attempts) {
-    const params = { ...overrides, ...tuned };
-    try {
-      resolveParams(def, from, params);
-    } catch {
-      continue; // this pace contradicts what was chosen
-    }
-    for (let seed = from; seed < from + seeds; seed++) {
-      const ending = endingOf(def, seed, params);
-      if (ending?.fits) return { ending, tuned };
-      if (ending && (!best.ending || missBy(ending.finishTime) < missBy(best.ending.finishTime))) best = { ending, tuned };
-      yield;
-    }
-  }
-  return best;
 }

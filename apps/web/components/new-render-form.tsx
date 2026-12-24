@@ -1,18 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { ChevronDown, Dices, Loader2, Play, RotateCcw, TriangleAlert } from "lucide-react";
 import { z } from "zod";
 import {
   chooseParam,
   DEFAULT_FINISH_WINDOW,
-  endingOf,
   resolveParams,
-  searchSeed,
   type Overrides,
-  type SearchResult,
   type SimulationDefinition,
 } from "@reels/core";
+import { endingOf, searchSeed, type SearchResult } from "@reels/casting";
 import { createRender } from "@/app/(dashboard)/renders/actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -80,17 +78,23 @@ export function NewRenderForm() {
   );
 }
 
-/** Plays seeds in short slices, so the page stays responsive, until one gives a good video. */
-function useSearch(def: SimulationDefinition, start: number | null, fixedSeed: number | null, overrides: Overrides): SearchResult | null {
-  const [found, setFound] = useState<{ for: unknown; result: SearchResult } | null>(null);
+/**
+ * Plays seeds in short slices, so the page stays responsive, until one gives a good video. `result` is null
+ * while it looks; `last` is what it found before that.
+ */
+function useSearch(def: SimulationDefinition, start: number | null, fixedSeed: number | null, overrides: Overrides) {
+  const [found, setFound] = useState<{ for: { start: number | null }; result: SearchResult } | null>(null);
+  const latest = useRef(found);
   // Identifies the settings a result belongs to, so an outdated one is never shown or rendered.
   const request = useMemo(() => ({ def, start, fixedSeed, overrides }), [def, start, fixedSeed, overrides]);
 
   useEffect(() => {
     const { def, start, fixedSeed, overrides } = request;
     if (start === null) return;
-    const finish = (result: SearchResult) => setFound({ for: request, result });
-    const search = searchSeed(def, start, overrides);
+    const finish = (result: SearchResult) => setFound((latest.current = { for: request, result }));
+    // "Try another seed" changes the start, and then the previous one is not wanted.
+    const previous = latest.current?.for.start === start ? latest.current.result : undefined;
+    const search = searchSeed(def, start, overrides, previous);
     let timer = setTimeout(function slice() {
       if (fixedSeed !== null) return finish({ ending: endingOf(def, fixedSeed, overrides), tuned: {} });
       const until = performance.now() + 20;
@@ -103,7 +107,7 @@ function useSearch(def: SimulationDefinition, start: number | null, fixedSeed: n
     return () => clearTimeout(timer);
   }, [request]);
 
-  return found?.for === request ? found.result : null;
+  return { result: found?.for === request ? found.result : null, last: found?.for.start === start ? found.result : null };
 }
 
 function RenderSettings({ def, children }: { def: SimulationDefinition; children: React.ReactNode }) {
@@ -122,10 +126,12 @@ function RenderSettings({ def, children }: { def: SimulationDefinition; children
 
   const seedValid = /^\d{1,9}$/.test(seedText);
   const fixedSeed = seedValid ? Number(seedText) : null;
-  const result = useSearch(def, start, fixedSeed, overrides);
+  const { result, last } = useSearch(def, start, fixedSeed, overrides);
   const ending = result?.ending ?? null;
-  const seed = fixedSeed ?? ending?.seed ?? start ?? 0;
-  const values = resolveParams(def, seed, { ...overrides, ...result?.tuned });
+  // While looking, settings on auto stay as they were rather than jump around.
+  const shown = result ?? last;
+  const seed = fixedSeed ?? shown?.ending?.seed ?? start ?? 0;
+  const values = valuesFor(def, seed, overrides, shown?.tuned);
   const [min, max] = def.finishWindow ?? DEFAULT_FINISH_WINDOW;
 
   const change = (key: string, value: unknown) => {
@@ -218,7 +224,7 @@ function RenderSettings({ def, children }: { def: SimulationDefinition; children
           {seedText !== "" && !seedValid ? (
             <span className="text-destructive">A seed is a whole number. Leave it empty for auto.</span>
           ) : !result ? (
-            "Playing it through..."
+            fixedSeed === null && def.casting ? "Comparing runs to find an exciting one..." : "Playing it through..."
           ) : !ending ? (
             <Warning>{fixedSeed !== null ? "This seed never finishes in time." : "This never finishes in time."} Make it easier, for example with {def.pace ? `a different ${title(def.pace.param).toLowerCase()}` : "other settings"}.</Warning>
           ) : !ending.fits ? (
@@ -226,6 +232,7 @@ function RenderSettings({ def, children }: { def: SimulationDefinition; children
           ) : (
             <>
               Ends after {seconds(ending.finishTime)}.
+              {fixedSeed === null && def.casting && " The most dramatic of the runs compared."}
               {Object.keys(result.tuned).map((key) => ` ${title(key)} was adjusted to get a good length.`)}
             </>
           )}
@@ -234,6 +241,15 @@ function RenderSettings({ def, children }: { def: SimulationDefinition; children
       </div>
     </div>
   );
+}
+
+/** The tuned value of an earlier search may not go together with a setting changed since. */
+function valuesFor(def: SimulationDefinition, seed: number, overrides: Overrides, tuned: Overrides = {}): Overrides {
+  try {
+    return resolveParams(def, seed, { ...tuned, ...overrides });
+  } catch {
+    return resolveParams(def, seed, overrides);
+  }
 }
 
 function Warning({ children }: { children: React.ReactNode }) {
