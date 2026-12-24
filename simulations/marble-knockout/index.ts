@@ -20,7 +20,7 @@ export default defineSimulation({
   isFinished,
   // How far each marble is ahead of the teeth.
   standings: (s) =>
-    s.marbles.map((m, i) => ({ ...MARBLES[i], score: Math.max(0, Math.min(1, (m.y - s.scroll - TEETH) / 1500)), out: m.out })),
+    s.marbles.map((m, i) => ({ name: MARBLES[i].name, color: MARBLES[i].bright, score: Math.max(0, Math.min(1, (m.y - s.scroll - TEETH) / 1500)), out: m.out })),
   view,
   ownsHook: true,
   hooks: ["Pick a marble", "Which one survives?", "Only one makes it", "Don't get eaten"],

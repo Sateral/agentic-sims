@@ -1,19 +1,20 @@
-import { CREAM, driftingColor, type SimView, type ViewContext } from "@reels/core";
+import { CHALK, DIM, driftingColor, type SimView, type ViewContext } from "@reels/core";
 import { RADIUS, TEETH } from "./course";
 import type { Params, State } from "./logic";
 
+/** The colours for a dark background are lighter, as deep ones vanish on it. */
 export const MARBLES = [
-  { name: "Red", color: 0xe8413c },
-  { name: "Blue", color: 0x2f7de0 },
-  { name: "Yellow", color: 0xf7b012 },
-  { name: "Green", color: 0x1fa463 },
+  { name: "Red", bright: 0xe8413c, dark: 0xff6f4e },
+  { name: "Blue", bright: 0x2f7de0, dark: 0x62b6fa },
+  { name: "Yellow", bright: 0xf7b012, dark: 0xffcf5a },
+  { name: "Green", bright: 0x1fa463, dark: 0x3fcfa4 },
 ];
 const WHITE = 0xffffff;
 const DARK = 0x221c2b;
 const THEMES = {
   bright: { ink: WHITE, jaw: DARK, teeth: DARK, rim: DARK, post: DARK, flood: 0 },
   // Dark teeth would vanish, so these are bone. The winner's colour fills the whole screen, so it is toned down.
-  dark: { ink: CREAM, jaw: 0x0c0a0f, teeth: 0xb9ae9f, rim: CREAM, post: CREAM, flood: 0.42 },
+  dark: { ink: CHALK, jaw: 0x08090a, teeth: 0xa9aaae, rim: CHALK, post: CHALK, flood: 1 - DIM },
 };
 const FONT = "Bricolage Grotesque, Arial, sans-serif";
 /** Frames of tail behind each marble. */
@@ -43,6 +44,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   const { Graphics, Text } = pixi;
   const dark = params.look === "dark";
   const theme = THEMES[params.look];
+  const colors = MARBLES.map((m) => m[params.look]);
 
   const background = new Graphics().rect(-40, -40, width + 80, height + 80).fill({ color: WHITE });
   const postsGfx = new Graphics();
@@ -84,14 +86,14 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
           biteAt = f.time;
           const tooth = Math.min(count - 1, Math.floor(x / TOOTH));
           const free = [tooth, tooth + 1, tooth - 1, tooth + 2, tooth - 2].find((k) => k >= 0 && k < count && stains[k] === undefined);
-          if (free !== undefined) stains[free] = MARBLES[i].color;
+          if (free !== undefined) stains[free] = colors[i];
           for (let k = 0; k < 34; k++) {
             const angle = rng.range(0, Math.PI * 2);
             const speed = rng.range(150, 950);
-            shards.push({ x, y: TEETH + 10, vx: Math.cos(angle) * speed, vy: Math.abs(Math.sin(angle)) * speed * 0.8 - 150, size: rng.range(6, 19), color: MARBLES[i].color, at: f.time });
+            shards.push({ x, y: TEETH + 10, vx: Math.cos(angle) * speed, vy: Math.abs(Math.sin(angle)) * speed * 0.8 - 150, size: rng.range(6, 19), color: colors[i], at: f.time });
           }
         } else if (ev.type === "note") {
-          hits.set(Number(ev.data?.post), { at: f.time, color: MARBLES[Number(ev.data?.marble)].color });
+          hits.set(Number(ev.data?.post), { at: f.time, color: colors[Number(ev.data?.marble)] });
         } else if (ev.type === "win") {
           headline.text = `${MARBLES[s.winner].name} wins!`;
         }
@@ -109,7 +111,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         if (y < TEETH - 140 || y > height + 60) return;
         // Posts keep the colour of the marble that hit them last.
         const hit = hits.get(i);
-        const color = hit?.color ?? mix(back, theme.post, 0.3);
+        const color = hit?.color ?? mix(back, theme.post, dark ? 0.2 : 0.3);
         const heat = hit ? clamp(1 - (f.time - hit.at) / 0.4) : 0;
         if (heat > 0) {
           postsGfx.circle(post.x, y, post.radius + 34 * easeOut(1 - heat)).stroke({ width: 11 * heat + 0.5, color, alpha: heat });
@@ -123,7 +125,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       marblesGfx.clear();
       s.marbles.forEach((m, i) => {
         if (m.out || s.wonAt >= 0) return;
-        const color = MARBLES[i].color;
+        const color = colors[i];
         const tail = (tails[i] ??= []);
         tail.push({ x: m.x, y: m.y });
         if (tail.length > TAIL) tail.shift();
@@ -157,7 +159,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       finale.clear();
       if (s.wonAt >= 0) {
         // The winner's colour floods the screen from where it landed.
-        const { color } = MARBLES[s.winner];
+        const color = colors[s.winner];
         const m = s.marbles[s.winner];
         const y = m.y - s.scroll;
         const move = easeOut(won / 0.7);
