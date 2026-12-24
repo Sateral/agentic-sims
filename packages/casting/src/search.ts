@@ -59,8 +59,16 @@ const MOST_SEEDS = 10_000;
  * Looks for a seed from `from` on that makes a good video: a good length and, when the simulation sets
  * `casting`, the most drama. Tries other values of the `pace` parameter (unless it was chosen) before giving
  * up on the length. Yields after each run, so a caller in the browser can spread the work out.
+ *
+ * `previous` is what was found before a setting changed. It is kept, without searching, when it still plays out
+ * the same, as it does when only a colour changed.
  */
-export function* searchSeed(def: SimulationDefinition, from: number, overrides: Overrides): Generator<void, SearchResult> {
+export function* searchSeed(def: SimulationDefinition, from: number, overrides: Overrides, previous?: SearchResult): Generator<void, SearchResult> {
+  if (previous?.ending && Object.keys(previous.tuned).every((key) => !(key in overrides))) {
+    const { ending, tuned } = previous;
+    const now = endingOf(def, ending.seed, { ...overrides, ...tuned });
+    if (now && now.finishTime === ending.finishTime && now.drama.score === ending.drama.score) return previous;
+  }
   const [min, max] = def.finishWindow ?? DEFAULT_FINISH_WINDOW;
   const missBy = (t: number) => Math.max(min - t, t - max);
   let closest: SearchResult = { ending: null, tuned: {} };

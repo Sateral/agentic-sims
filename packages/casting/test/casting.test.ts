@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
 import { defineSimulation, resolveParams, type Standing } from "@reels/core";
-import { dramaOf, endingOf, pickSeed, SAMPLES } from "../src";
+import { dramaOf, endingOf, pickSeed, SAMPLES, searchSeed, type SearchResult } from "../src";
 
 /** Standings of A and B over time, from the scores each holds for a number of seconds. */
 function race(...parts: [a: number, b: number, seconds: number][]): Standing[][] {
@@ -71,4 +71,18 @@ test("kept parameters are drawn by chance, not chosen for their drama", () => {
     return teamOf(seed);
   });
   assert.equal(new Set(teams).size, 2);
+});
+
+test("a change that does not alter the run keeps it, and any other change searches again", () => {
+  const def = { ...toy, params: z.object({ power: z.number().default(0), team: z.string().default("red"), color: z.number().default(0) }), casting: { runs: 30 } };
+  const search = (overrides: Record<string, unknown>, previous?: SearchResult) => {
+    const steps = searchSeed(def, 5, overrides, previous);
+    for (let played = 0; ; played++) {
+      const step = steps.next();
+      if (step.done) return { result: step.value, played };
+    }
+  };
+  const first = search({}).result;
+  assert.deepEqual(search({ color: 3 }, first), { result: first, played: 0 });
+  assert.equal(search({ power: 0.01 }, first).played, 30);
 });
