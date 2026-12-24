@@ -1,6 +1,7 @@
 import { CHALK, DIM, driftingColor, type SimView, type ViewContext } from "@reels/core";
 import { RADIUS, TEETH } from "./course";
 import type { Params, State } from "./logic";
+import { DEPTH, HALF, LID, type Floor } from "./seats";
 
 /** The colours for a dark background are lighter, as deep ones vanish on it. */
 export const MARBLES = [
@@ -48,6 +49,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
 
   const background = new Graphics().rect(-40, -40, width + 80, height + 80).fill({ color: WHITE });
   const postsGfx = new Graphics();
+  const floorsGfx = new Graphics();
   const tailGfx = new Graphics();
   const marblesGfx = new Graphics();
   const teeth = new Graphics();
@@ -58,7 +60,12 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   headline.position.set(width / 2, 205);
   const fit = () => Math.min(1, (width - 96) / (headline.width / headline.scale.x));
   headline.scale.set(fit());
-  stage.addChild(background, postsGfx, tailGfx, marblesGfx, shardsGfx, teeth, finale, headline);
+  const say = (text: string) => {
+    if (headline.text === text) return;
+    headline.text = text;
+    headline.scale.set(fit());
+  };
+  stage.addChild(background, postsGfx, floorsGfx, tailGfx, marblesGfx, shardsGfx, teeth, finale, headline);
 
   const count = Math.ceil(width / TOOTH);
   /** Teeth keep the colour of whatever they caught. */
@@ -75,6 +82,44 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     g.circle(x - r * 0.28, y - r * 0.3, r * 0.22).fill({ color: mix(color, WHITE, 0.75) });
   };
 
+  /** A rocking floor: solid between the seats, a lid in the marble's colour over a taken seat, light in a free one. */
+  const drawFloor = (floor: Floor, scroll: number, time: number, back: number) => {
+    const [sin, cos] = [Math.sin(floor.angle), Math.cos(floor.angle)];
+    const at = (along: number, down: number) => [floor.x + along * cos - down * sin, floor.y - scroll + along * sin + down * cos];
+    const box = (left: number, right: number, top: number, bottom: number) =>
+      floorsGfx.poly([...at(left, top), ...at(right, top), ...at(right, bottom), ...at(left, bottom)]);
+    const solid = mix(back, theme.post, dark ? 0.3 : 0.55);
+    const edge = mix(back, theme.post, dark ? 0.62 : 0.9);
+    const block = (left: number, right: number) => {
+      box(left, right, 0, DEPTH + LID).fill({ color: solid });
+      box(left, right, 0, LID).fill({ color: edge });
+    };
+    const opened = floor.openedAt < 0 ? 0 : easeOut((time - floor.openedAt) / 0.25);
+    let left = -width;
+    for (const { x, taken } of floor.seats) {
+      block(left, x - HALF);
+      left = x + HALF;
+      const free = taken < 0;
+      const color = free ? theme.ink : colors[taken];
+      if (opened === 0) {
+        const glow = free ? 0.2 + 0.1 * Math.sin(time * 6) : 0.3;
+        box(x - HALF, x + HALF, LID, DEPTH).fill({ color: mix(back, color, glow) });
+      }
+      if (opened < 1) {
+        // The bottom is two doors that swing down.
+        const swing = (opened * Math.PI) / 2;
+        for (const side of [-1, 1]) {
+          const hinge = at(x + side * HALF, DEPTH + LID / 2);
+          const tip = at(x + side * HALF * (1 - Math.cos(swing)), DEPTH + LID / 2 + HALF * Math.sin(swing));
+          floorsGfx.moveTo(hinge[0], hinge[1]).lineTo(tip[0], tip[1]).stroke({ width: LID, color });
+        }
+        if (!free) box(x - HALF, x + HALF, 0, LID).fill({ color, alpha: 1 - opened });
+      }
+      for (const side of [-1, 1]) box(x + side * HALF - 4, x + side * HALF + 4, 0, DEPTH + LID).fill({ color });
+    }
+    block(left, width);
+  };
+
   return {
     update(s, f) {
       background.tint = dark ? driftingColor(params.color, f.time, "dark") : mix(driftingColor(params.color, f.time), WHITE, 0.84);
@@ -84,6 +129,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
           const i = Number(ev.data?.marble);
           const x = Number(ev.data?.x);
           biteAt = f.time;
+          if (s.floors.length > 0) say(`${MARBLES[i].name} is out!`);
           const tooth = Math.min(count - 1, Math.floor(x / TOOTH));
           const free = [tooth, tooth + 1, tooth - 1, tooth + 2, tooth - 2].find((k) => k >= 0 && k < count && stains[k] === undefined);
           if (free !== undefined) stains[free] = colors[i];
@@ -120,6 +166,18 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         postsGfx.circle(post.x, y, r).fill({ color: mix(color, dark ? back : WHITE, hit ? 0.3 * (1 - heat) : 0) });
         postsGfx.circle(post.x, y, r * 0.55).fill({ color: dark ? mix(color, back, 0.5) : mix(color, WHITE, 0.55) });
       });
+
+      floorsGfx.clear();
+      for (const floor of s.floors) {
+        const y = floor.y - s.scroll;
+        if (y > 0 && y < height + 200) drawFloor(floor, s.scroll, f.time, back);
+      }
+      const floor = s.floors.find((o) => o.openedAt < 0);
+      if (floor && floor.reachedAt >= 0) {
+        const loose = s.marbles.filter((m) => !m.out && !m.seated).length;
+        const free = floor.seats.filter((seat) => seat.taken < 0).length;
+        if (loose > free) say(free === 0 ? "No seat left!" : `${loose} marbles, ${free} seat${free > 1 ? "s" : ""}`);
+      }
 
       tailGfx.clear();
       marblesGfx.clear();
