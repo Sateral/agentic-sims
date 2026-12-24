@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { look, type InitContext, type Rng, type StepContext } from "@reels/core";
+import type { InitContext, Rng, StepContext } from "@reels/core";
 import { getTune, type Tune } from "@reels/tunes";
 import { biggestSize, mostPosts, RADIUS, RELEASE, scatterPosts, TEETH, type Post } from "./course";
 import { collide, move, type Body } from "./physics";
@@ -31,8 +31,12 @@ export const params = z.object({
   }),
   transpose: z.number().int().min(-5).max(5).default(0).meta({ title: "Pitch", description: "Semitones up or down." }),
   /** 0..1; the colour drifts from there. */
-  color: z.number().min(0).max(1).default(0).meta({ title: "Starting colour" }),
-  look,
+  color: z.number().min(0).max(1).default(0).meta({ title: "Starting colour", description: "The plum look always has the same colour." }),
+  look: z.enum(["plum", "dark", "bright"]).default("plum").meta({
+    title: "Look",
+    description: "It changes the picture only, not what happens.",
+    labels: { plum: "Plum, with faces", dark: "Dark", bright: "Bright" },
+  }),
 });
 export type Params = z.infer<typeof params>;
 
