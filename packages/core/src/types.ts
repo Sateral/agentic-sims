@@ -79,25 +79,43 @@ export interface Standing {
   color?: number;
 }
 
+/** How loud, where and when a sound plays. */
+interface Mix {
+  /** 0..1, default 0.6 */
+  gain?: number;
+  /** -1 (left) .. 1 (right) */
+  pan?: number;
+  /** 0..1, how much is sent to the shared room reverb, default 0 */
+  reverb?: number;
+  /** Seconds after the event. */
+  delay?: number;
+  /** Part of the backing music, which a `hush` turns down. */
+  music?: boolean;
+}
+
 /** A sound to play for one event. Presets are synthesized, so no audio files are needed. */
 export type SoundCue =
-  | {
+  | (Mix & {
       preset:
         | "pluck" | "marimba" | "pop" | "shatter" | "chime" | "kick" | "whoosh"
-        | "pad" | "bass" | "keys" | "hat" | "snap";
+        | "pad" | "bass" | "keys" | "hat" | "snap"
+        | "voice" | "meow" | "kazoo" | "tuba" | "trombone" | "recorder" | "accordion"
+        | "honk" | "boing" | "slide" | "wood" | "splash";
       /** MIDI note number (60 = middle C). Ignored by unpitched presets. */
       note?: number;
-      /** 0..1, default 0.6 */
-      gain?: number;
-      /** -1 (left) .. 1 (right) */
-      pan?: number;
-      /** 0..1, how much is sent to the shared room reverb, default 0 */
-      reverb?: number;
-    }
-  | { file: string; gain?: number; pan?: number; reverb?: number };
+      /** How long to hold the note, for instruments that can: everything from "voice" to "accordion", and "slide". */
+      seconds?: number;
+      /** What a "voice" sings, one syllable such as "doo". See `SYLLABLES` in `@reels/audio`. */
+      say?: string;
+    })
+  | (Mix & { file: string })
+  /** Not a sound: the backing music drops out for this many seconds, so that a joke or a hit lands. */
+  | { hush: number };
 
-/** Maps one event to a sound. `index` counts events of this type so far (0-based). */
-export type SoundRule = SoundCue | ((event: SimEvent, index: number) => SoundCue | SoundCue[] | null);
+/** Maps one event to a sound. `index` counts events of this type so far (0-based), `params` are the video's settings. */
+export type SoundRule =
+  | SoundCue
+  | ((event: SimEvent, index: number, params: Record<string, unknown>) => SoundCue | SoundCue[] | null);
 
 export interface SimulationDefinition<P extends Record<string, unknown> = any, S = any> {
   id: string;

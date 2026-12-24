@@ -1,22 +1,35 @@
 import type { SimEvent, SoundCue, SoundRule } from "@reels/core";
-import { SAMPLE_RATE, synth } from "./synth";
+import { loudness } from "./loudness";
+import { SAMPLE_RATE } from "./pitch";
+import { synth } from "./synth";
 
 export interface MixOptions {
   events: SimEvent[];
   sounds: Record<string, SoundRule>;
+  /** The settings of the video, for rules that depend on them. */
+  params?: Record<string, unknown>;
   durationSeconds: number;
   /** Reads the sample of a `{ file }` cue, as mono floats at SAMPLE_RATE. */
   loadFile?: (file: string) => Float32Array;
-  /** Master volume, default 0.9 */
-  master?: number;
 }
+
+/** Left, right and what goes to the reverb. */
+type Bus = [Float32Array, Float32Array, Float32Array];
+
+/** What YouTube turns loud videos down to is -14 LUFS. The limiter takes off a little more. */
+const LOUDNESS = -13.5;
+const MOST_GAIN = 4;
+/** Level of the backing music during a hush, and how fast it leaves and returns. */
+const HUSHED = 0.04;
+const HUSH_FADE = 0.03;
 
 /** Turns an event log into a stereo track. Returns interleaved L/R floats. */
 export function mixEvents(opts: MixOptions): Float32Array {
   const frames = Math.ceil(opts.durationSeconds * SAMPLE_RATE);
-  const left = new Float32Array(frames);
-  const right = new Float32Array(frames);
-  const send = new Float32Array(frames);
+  const bus = (): Bus => [new Float32Array(frames), new Float32Array(frames), new Float32Array(frames)];
+  const main = bus();
+  let music: Bus | null = null;
+  const hushes: { from: number; to: number }[] = [];
   let wet = false;
   const counts = new Map<string, number>();
   const files = new Map<string, Float32Array>();
@@ -26,9 +39,13 @@ export function mixEvents(opts: MixOptions): Float32Array {
     if (!rule) continue;
     const index = counts.get(ev.type) ?? 0;
     counts.set(ev.type, index + 1);
-    const result = typeof rule === "function" ? rule(ev, index) : rule;
+    const result = typeof rule === "function" ? rule(ev, index, opts.params ?? {}) : rule;
     if (!result) continue;
     for (const cue of Array.isArray(result) ? result : [result]) {
+      if ("hush" in cue) {
+        hushes.push({ from: ev.time, to: ev.time + cue.hush });
+        continue;
+      }
       const samples = cueSamples(cue, files, opts.loadFile);
       const gain = cue.gain ?? 0.6;
       const pan = Math.max(-1, Math.min(1, cue.pan ?? 0));
@@ -36,7 +53,8 @@ export function mixEvents(opts: MixOptions): Float32Array {
       const gr = gain * Math.sin(((pan + 1) * Math.PI) / 4);
       const room = gain * (cue.reverb ?? 0);
       wet ||= room > 0;
-      const start = Math.round(ev.time * SAMPLE_RATE);
+      const [left, right, send] = cue.music ? (music ??= bus()) : main;
+      const start = Math.round((ev.time + (cue.delay ?? 0)) * SAMPLE_RATE);
       const end = Math.min(frames, start + samples.length);
       for (let i = start; i < end; i++) {
         const v = samples[i - start];
@@ -47,13 +65,24 @@ export function mixEvents(opts: MixOptions): Float32Array {
     }
   }
 
+  const [left, right, send] = main;
+  if (music) {
+    let level = 1;
+    for (let i = 0, t = 0; i < frames; i++, t += 1 / SAMPLE_RATE) {
+      const goal = hushes.some((h) => t >= h.from && t < h.to) ? HUSHED : 1;
+      level += (goal - level) / (HUSH_FADE * SAMPLE_RATE);
+      left[i] += music[0][i] * level;
+      right[i] += music[1][i] * level;
+      send[i] += music[2][i] * level;
+    }
+  }
   if (wet) {
     addReverb(send, left, 0);
     addReverb(send, right, 23); // slightly different room per ear, for width
   }
 
-  // Soft limiter: loud moments compress instead of clipping.
-  const master = opts.master ?? 0.9;
+  // Every video ends up about equally loud, whatever plays in it. A soft limiter compresses loud moments instead of clipping.
+  const master = Math.min(MOST_GAIN, 10 ** ((LOUDNESS - loudness(left, right)) / 20));
   const out = new Float32Array(frames * 2);
   for (let i = 0; i < frames; i++) {
     out[i * 2] = Math.tanh(left[i] * master);
@@ -86,7 +115,7 @@ function addReverb(input: Float32Array, out: Float32Array, spread: number): void
   }
 }
 
-function cueSamples(cue: SoundCue, files: Map<string, Float32Array>, load: MixOptions["loadFile"]): Float32Array {
+function cueSamples(cue: Exclude<SoundCue, { hush: number }>, files: Map<string, Float32Array>, load: MixOptions["loadFile"]): Float32Array {
   if ("file" in cue) {
     let data = files.get(cue.file);
     if (!data) {
@@ -96,5 +125,5 @@ function cueSamples(cue: SoundCue, files: Map<string, Float32Array>, load: MixOp
     }
     return data;
   }
-  return synth(cue.preset, cue.note);
+  return synth(cue.preset, cue.note, cue.seconds, cue.say);
 }

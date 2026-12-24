@@ -1,4 +1,5 @@
-import { defineSimulation, track } from "@reels/core";
+import { defineSimulation } from "@reels/core";
+import { beat, count, go, resolve } from "@reels/tunes";
 import { ALGORITHM_NAMES } from "./algorithms";
 import { fit, init, isFinished, params, step, vary } from "./logic";
 import * as music from "./music";
@@ -25,11 +26,11 @@ export default defineSimulation({
     return ["Which one gets out first?", "Pick a winner before it starts", `${a} or ${b}?`, `Can ${a} beat ${b}?`, `Can ${b} beat ${a}?`];
   },
   sounds: {
-    count: track.count,
-    go: track.go,
-    beat: track.beat,
+    count,
+    go,
+    beat,
     lead: music.lead,
     found: music.found,
-    resolve: track.resolve,
+    resolve,
   },
 });

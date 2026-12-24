@@ -1,4 +1,5 @@
-import { defineSimulation, track } from "@reels/core";
+import { defineSimulation } from "@reels/core";
+import { beat, count, go, resolve } from "@reels/tunes";
 import { ALGORITHM_NAMES } from "./battle";
 import { fit, init, isFinished, params, step, vary } from "./logic";
 import * as sounds from "./sounds";
@@ -29,13 +30,13 @@ export default defineSimulation({
     return ["Who takes the circle?", "Last one standing wins", "Pick one before it starts", `${p.fighters} fighters, 1 circle`, ...names.map((n) => `Can ${n} survive this?`)];
   },
   sounds: {
-    count: track.count,
-    go: track.go,
-    beat: track.beat,
+    count,
+    go,
+    beat,
     lead: sounds.lead,
     out: sounds.out,
     swat: sounds.swat,
     clatter: sounds.clatter,
-    resolve: track.resolve,
+    resolve,
   },
 });

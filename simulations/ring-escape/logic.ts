@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { music, pickBand } from "@reels/tunes";
 import { PHYSICS_HZ, type InitContext, type Rng, type StepContext } from "@reels/core";
 
 export const params = z.object({
@@ -13,6 +14,8 @@ export const params = z.object({
   spin: z.number().min(0).max(4).default(1.1).meta({ title: "Ring spin", step: 0.1, description: "How fast rings turn. Each ring varies around it." }),
   minBounceSpeed: z.number().min(200).max(2000).default(950).meta({ title: "Slowest bounce", step: 50, description: "The ball never leaves a bounce slower than this, which keeps the action going." }),
   maxSpeed: z.number().min(600).max(4000).default(2600).meta({ title: "Top speed", step: 50 }),
+  music,
+  song: z.number().int().min(0).max(999).default(0).meta({ title: "Song number", description: "Picks the tune, except in calm music." }),
   hue: z.number().min(0).max(360).default(200).meta({ title: "Colour", unit: "°", description: "Shifts the rainbow." }),
 });
 export type Params = z.infer<typeof params>;
@@ -55,6 +58,8 @@ export function vary(rng: Rng): Partial<Params> {
     spin: rng.range(0.8, 1.4),
     hue: rng.range(0, 360),
     balls: rng.next() < 0.2 ? 2 : 1,
+    music: pickBand(rng),
+    song: rng.int(0, 999),
   };
 }
 

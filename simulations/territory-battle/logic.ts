@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { track, type InitContext, type Rng, type StepContext } from "@reels/core";
+import { music, pickBand } from "@reels/tunes";
 import { ALGORITHM_NAMES, ALGORITHMS, barAt, CAT, fight, leaderOf, type AlgorithmId, type Battle, type Move } from "./battle";
 import { distance, FREE, makeBoard, type Board } from "./board";
 import { DRAWERS, LINES } from "./strokes";
@@ -61,6 +62,7 @@ export const params = z.object({
     unit: "s",
     description: "How long growing or fading takes. Instant ignores it.",
   }),
+  music,
   /** Picks the key, chords and pattern of the soundtrack. */
   song: z.number().int().min(0).max(999).default(0).meta({ title: "Song number" }),
   look: z.enum(THEMES).default("embers").meta({
@@ -150,6 +152,7 @@ export function vary(rng: Rng): Partial<Params> {
     song: rng.int(0, 999),
     paint: rng.pick(PAINT_STYLES),
     cats: 2,
+    music: pickBand(rng),
   };
 }
 
