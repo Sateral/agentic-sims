@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { InitContext, Rng, StepContext } from "@reels/core";
+import { look, type InitContext, type Rng, type StepContext } from "@reels/core";
 import { along, buildLayout, DROP, type Arc, type Post } from "./layout";
 import { BEAT, getTune, type Tune } from "@reels/tunes";
 
@@ -13,6 +13,7 @@ export const params = z.object({
   transpose: z.number().int().min(-5).max(5).default(0).meta({ title: "Pitch", description: "Semitones up or down." }),
   /** 0..1; the colour drifts from there. */
   color: z.number().min(0).max(1).default(0).meta({ title: "Starting colour" }),
+  look,
 });
 export type Params = z.infer<typeof params>;
 

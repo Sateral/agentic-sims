@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { track, type InitContext, type Rng, type StepContext } from "@reels/core";
+import { look, track, type InitContext, type Rng, type StepContext } from "@reels/core";
 import { ALGORITHM_NAMES, ALGORITHMS, barAt, CAT, fight, leaderOf, type AlgorithmId, type Battle, type Move } from "./battle";
 import { distance, FREE, makeBoard, type Board } from "./board";
 import { swatted, VISIT_SECONDS, type Hit, type Visit } from "./cat";
@@ -49,6 +49,7 @@ export const params = z.object({
   }),
   /** Picks the key, chords and pattern of the soundtrack. */
   song: z.number().int().min(0).max(999).default(0).meta({ title: "Song number" }),
+  look,
 });
 export type Params = z.infer<typeof params>;
 

@@ -1,4 +1,5 @@
 export * from "./color";
+export * from "./look";
 export * from "./rng";
 export * from "./types";
 export * from "./runner";

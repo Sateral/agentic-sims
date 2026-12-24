@@ -1,4 +1,4 @@
-import { driftingColor, type SimView, type ViewContext } from "@reels/core";
+import { CREAM, driftingColor, type SimView, type ViewContext } from "@reels/core";
 import { along } from "./layout";
 import { FIRST_NOTE, type Params, type State } from "./logic";
 
@@ -23,6 +23,10 @@ const easeOut = (t: number) => 1 - (1 - clamp(t)) ** 3;
 export function view(ctx: ViewContext<Params>): SimView<State> {
   const { pixi, stage, width, height, params, hook } = ctx;
   const { Graphics, Text } = pixi;
+  const dark = params.look === "dark";
+  const ink = dark ? CREAM : WHITE;
+  /** How far a post turns white when it is hit. */
+  const glow = dark ? 0.4 : 0.75;
   const ramp = RAMPS[params.color < 0.5 ? 0 : 1];
 
   const background = new Graphics().rect(0, 0, width, height).fill({ color: WHITE });
@@ -34,7 +38,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   const marblesGfx = new Graphics();
   const headline = new Text({
     text: hook,
-    style: { fontFamily: FONT, fontWeight: "800", fontSize: 86, fill: WHITE },
+    style: { fontFamily: FONT, fontWeight: "800", fontSize: 86, fill: ink },
   });
   headline.anchor.set(0.5);
   headline.position.set(width / 2, 190);
@@ -64,7 +68,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         });
       }
 
-      const back = driftingColor(params.color, f.time);
+      const back = driftingColor(params.color, f.time, params.look);
       background.tint = back;
 
       // The first marble leaves its whole route behind as a faint line.
@@ -81,7 +85,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         }
         drawnTo = Math.max(drawnTo, flying);
       }
-      routeGfx.tint = mix(back, WHITE, 0.17);
+      routeGfx.tint = mix(back, ink, 0.17);
 
       for (const ev of f.events) {
         if (ev.type !== "note" && ev.type !== "run") continue;
@@ -117,8 +121,8 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         const base = hitAt[i] === undefined ? mix(back, colors[i], 0.42) : colors[i];
         const r = post.radius * (1 + 0.2 * heat * Math.cos(since * 24));
         postsGfx.circle(post.x, post.y + 9, r).fill({ color: mix(back, 0x000000, 0.4) });
-        postsGfx.circle(post.x, post.y, r).fill({ color: mix(base, WHITE, 0.75 * heat) });
-        postsGfx.circle(post.x, post.y, r * 0.58).fill({ color: mix(mix(base, 0x000000, 0.13), WHITE, 0.75 * heat) });
+        postsGfx.circle(post.x, post.y, r).fill({ color: mix(base, ink, glow * heat) });
+        postsGfx.circle(post.x, post.y, r * 0.58).fill({ color: mix(mix(base, 0x000000, 0.13), ink, glow * heat) });
       });
 
       tailGfx.clear();
@@ -139,10 +143,10 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         tail.forEach((p, k) => {
           if (!k) return;
           const t = k / tail.length;
-          tailGfx.moveTo(tail[k - 1].x, tail[k - 1].y).lineTo(p.x, p.y).stroke({ width: 2 * s.radius * t * 0.8, color: mix(back, WHITE, 0.5 * t), cap: "round" });
+          tailGfx.moveTo(tail[k - 1].x, tail[k - 1].y).lineTo(p.x, p.y).stroke({ width: 2 * s.radius * t * 0.8, color: mix(back, ink, 0.5 * t), cap: "round" });
         });
-        marblesGfx.circle(x, m.y, s.radius).fill({ color: WHITE });
-        marblesGfx.circle(x + s.radius * 0.2, m.y + s.radius * 0.2, s.radius * 0.6).fill({ color: mix(back, WHITE, 0.84) });
+        marblesGfx.circle(x, m.y, s.radius).fill({ color: ink });
+        marblesGfx.circle(x + s.radius * 0.2, m.y + s.radius * 0.2, s.radius * 0.6).fill({ color: mix(back, ink, 0.84) });
       });
     },
   };

@@ -1,4 +1,4 @@
-import { driftingColor, type SimView, type ViewContext } from "@reels/core";
+import { CREAM, driftingColor, type SimView, type ViewContext } from "@reels/core";
 import { RADIUS, TEETH } from "./course";
 import type { Params, State } from "./logic";
 
@@ -10,6 +10,11 @@ export const MARBLES = [
 ];
 const WHITE = 0xffffff;
 const DARK = 0x221c2b;
+const THEMES = {
+  bright: { ink: WHITE, jaw: DARK, teeth: DARK, rim: DARK, post: DARK, flood: 0 },
+  // Dark teeth would vanish, so these are bone. The winner's colour fills the whole screen, so it is toned down.
+  dark: { ink: CREAM, jaw: 0x0c0a0f, teeth: 0xb9ae9f, rim: CREAM, post: CREAM, flood: 0.42 },
+};
 const FONT = "Bricolage Grotesque, Arial, sans-serif";
 /** Frames of tail behind each marble. */
 const TAIL = 26;
@@ -36,15 +41,17 @@ interface Shard {
 export function view(ctx: ViewContext<Params>): SimView<State> {
   const { pixi, stage, width, height, params, hook, rng } = ctx;
   const { Graphics, Text } = pixi;
+  const dark = params.look === "dark";
+  const theme = THEMES[params.look];
 
-  const background = new Graphics().rect(0, 0, width, height).fill({ color: WHITE });
+  const background = new Graphics().rect(-40, -40, width + 80, height + 80).fill({ color: WHITE });
   const postsGfx = new Graphics();
   const tailGfx = new Graphics();
   const marblesGfx = new Graphics();
   const teeth = new Graphics();
   const shardsGfx = new Graphics();
   const finale = new Graphics();
-  const headline = new Text({ text: hook, style: { fontFamily: FONT, fontWeight: "800", fontSize: 104, fill: WHITE } });
+  const headline = new Text({ text: hook, style: { fontFamily: FONT, fontWeight: "800", fontSize: 104, fill: theme.ink } });
   headline.anchor.set(0.5);
   headline.position.set(width / 2, 205);
   const fit = () => Math.min(1, (width - 96) / (headline.width / headline.scale.x));
@@ -68,7 +75,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
 
   return {
     update(s, f) {
-      background.tint = mix(driftingColor(params.color, f.time), WHITE, 0.84);
+      background.tint = dark ? driftingColor(params.color, f.time, "dark") : mix(driftingColor(params.color, f.time), WHITE, 0.84);
 
       for (const ev of f.events) {
         if (ev.type === "out") {
@@ -102,14 +109,14 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         if (y < TEETH - 140 || y > height + 60) return;
         // Posts keep the colour of the marble that hit them last.
         const hit = hits.get(i);
-        const color = hit?.color ?? mix(back, DARK, 0.3);
+        const color = hit?.color ?? mix(back, theme.post, 0.3);
         const heat = hit ? clamp(1 - (f.time - hit.at) / 0.4) : 0;
         if (heat > 0) {
           postsGfx.circle(post.x, y, post.radius + 34 * easeOut(1 - heat)).stroke({ width: 11 * heat + 0.5, color, alpha: heat });
         }
         const r = post.radius * (1 + 0.12 * heat);
-        postsGfx.circle(post.x, y, r).fill({ color: mix(color, WHITE, hit ? 0.3 * (1 - heat) : 0) });
-        postsGfx.circle(post.x, y, r * 0.55).fill({ color: mix(color, WHITE, 0.55) });
+        postsGfx.circle(post.x, y, r).fill({ color: mix(color, dark ? back : WHITE, hit ? 0.3 * (1 - heat) : 0) });
+        postsGfx.circle(post.x, y, r * 0.55).fill({ color: dark ? mix(color, back, 0.5) : mix(color, WHITE, 0.55) });
       });
 
       tailGfx.clear();
@@ -127,7 +134,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
             .lineTo(tail[k].x, tail[k].y - s.scroll)
             .stroke({ width: 1.7 * RADIUS * t, color: mix(back, color, 0.6 * t), cap: "round" });
         }
-        drawMarble(marblesGfx, m.x, m.y - s.scroll, RADIUS, color, DARK);
+        drawMarble(marblesGfx, m.x, m.y - s.scroll, RADIUS, color, theme.rim);
       });
 
       shardsGfx.clear();
@@ -140,11 +147,11 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       // Jaws: a dark block with a ragged edge that snaps shut on a catch.
       teeth.clear();
       const base = TEETH - 85 + 34 * bite;
-      teeth.rect(-40, -60, width + 80, base + 60).fill({ color: DARK });
+      teeth.rect(-40, -60, width + 80, base + 60).fill({ color: theme.jaw });
       for (let k = 0; k < count; k++) {
         const x = k * TOOTH;
         const tip = TEETH + 34 * bite + 7 * Math.sin(f.time * 5 + k * 1.9);
-        teeth.poly([x, base - 1, x + TOOTH, base - 1, x + TOOTH / 2, tip]).fill({ color: stains[k] ?? DARK });
+        teeth.poly([x, base - 1, x + TOOTH, base - 1, x + TOOTH / 2, tip]).fill({ color: stains[k] ?? theme.teeth });
       }
 
       finale.clear();
@@ -154,10 +161,10 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         const m = s.marbles[s.winner];
         const y = m.y - s.scroll;
         const move = easeOut(won / 0.7);
-        finale.circle(m.x, Math.min(y, height), 2300 * clamp(won / 0.5) ** 2).fill({ color });
+        finale.circle(m.x, Math.min(y, height), 2300 * clamp(won / 0.5) ** 2).fill({ color: mix(color, 0x000000, theme.flood) });
         const cx = m.x + (width / 2 - m.x) * move;
         const cy = y + (920 + Math.sin(won * 5) * 18 - y) * move;
-        drawMarble(finale, cx, cy, RADIUS * (1 + 7 * move), mix(color, WHITE, 0.12), WHITE);
+        drawMarble(finale, cx, cy, RADIUS * (1 + 7 * move), mix(color, WHITE, 0.12), theme.ink);
         // The name appears once the colour has covered the teeth.
         const pop = 1 - easeOut((won - 0.4) / 0.35);
         headline.alpha = won < 0.4 ? 0 : 1;

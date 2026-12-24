@@ -35,6 +35,15 @@ for (const { def } of (await discoverSimulations()).values()) {
     }
   });
 
+  if (schema.properties.look) {
+    test(`${def.id}: the look changes nothing but colours, and is dark unless asked otherwise`, () => {
+      assert.equal(resolveParams(def, 5, {}).look, "dark");
+      const [dark, bright] = ["dark", "bright"].map((look) => new SimRun(def, { seed: 5, params: { look } }).runToEnd());
+      assert.deepEqual(dark.events, bright.events);
+      assert.equal(dark.finishTime, bright.finishTime);
+    });
+  }
+
   test(`${def.id}: random sequences of changes never end in broken settings`, () => {
     const rng = createRng(1, "settings");
     for (let round = 0; round < 40; round++) {

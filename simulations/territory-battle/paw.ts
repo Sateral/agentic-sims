@@ -1,10 +1,13 @@
-import type { ViewContext } from "@reels/core";
+import type { Look, ViewContext } from "@reels/core";
 import { PAUSE, PAW, SWAT_SECONDS, swatProgress, VISIT_SECONDS, type Visit } from "./cat";
 
 const FUR = 0x9a918b;
 const STRIPE = 0x7d746e;
-const SOCK = 0xfffaf0;
 const INK = 0x2a2522;
+const THEMES = {
+  bright: { sock: 0xfffaf0, shadow: 0.16 },
+  dark: { sock: 0xded3c3, shadow: 0.4 },
+};
 
 /** Seconds before a visit at which the paw first shows, and at which it stops peeking and goes for it. */
 export const PEEK = 1.6;
@@ -18,7 +21,7 @@ const clamp = (t: number) => Math.max(0, Math.min(1, t));
 const smooth = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t));
 
 /** The cat's arm, with the shoulder at its origin. `radius` is that of the circle, around `x`, `y`. */
-export function makePaw({ pixi, stage, width: screenWidth, height }: ViewContext<unknown>, x: number, y: number, radius: number) {
+export function makePaw({ pixi, stage, width: screenWidth, height }: ViewContext<unknown>, x: number, y: number, radius: number, look: Look) {
   const { Container, Graphics } = pixi;
   const width = PAW * radius;
   const arm = 3 * radius;
@@ -32,14 +35,14 @@ export function makePaw({ pixi, stage, width: screenWidth, height }: ViewContext
     return g;
   };
   const shadow = outline(new Graphics(), 7).fill({ color: INK });
-  shadow.alpha = 0.16;
+  shadow.alpha = THEMES[look].shadow;
   const cat = new Container();
   const fur = new Graphics().roundRect(-arm, -width * 0.36, arm, width * 0.72, 20).fill({ color: FUR });
   for (let at = -width * 1.3; at > -arm; at -= width * 0.62) fur.roundRect(at, -width * 0.36, width * 0.2, width * 0.72, 8);
   fur.fill({ color: STRIPE });
   const sock = new Graphics().roundRect(-width * 0.75, -width * 0.47, width * 1.1, width * 0.94, width * 0.4);
   for (const t of toes) sock.circle(t.x, t.y, t.r);
-  sock.fill({ color: SOCK });
+  sock.fill({ color: THEMES[look].sock });
   // The gaps between the toes.
   for (const at of [-0.25, 0, 0.25]) sock.moveTo(width * 0.24, at * width).lineTo(width * (at ? 0.44 : 0.5), at * width);
   sock.stroke({ width: 7, color: INK, cap: "round" });
