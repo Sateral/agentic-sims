@@ -1,7 +1,8 @@
 import { chromium } from "playwright";
 import type { PictureStats } from "./picture";
 import { PITCH, pitchRow, type SoundStats } from "./sound";
-import { SAMPLES, type Story } from "./story";
+import { SAMPLES } from "@reels/casting";
+import type { Story } from "./story";
 
 const INK = "#191919";
 const MUTED = "#666666";

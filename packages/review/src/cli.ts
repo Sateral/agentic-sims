@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { DEFAULT_FINISH_WINDOW } from "@reels/core";
-import { findSeed, getSimulation, parseParam, renderVideo, REPO_ROOT } from "@reels/renderer";
+import { pickSeed } from "@reels/casting";
+import { getSimulation, parseParam, renderVideo, REPO_ROOT } from "@reels/renderer";
 import { compareVideos, reviewVideo, type Review } from "./index";
 
 const HELP = `Turn videos into pictures and numbers that Claude can judge
@@ -48,13 +48,14 @@ async function main() {
 
 async function renderDraft(sim: string, wanted: string, params: Record<string, unknown>, out: string) {
   const { def } = await getSimulation(sim);
-  const seed = wanted === "auto"
-    ? findSeed(def, Math.floor(Math.random() * 1e6), 500, def.finishWindow ?? DEFAULT_FINISH_WINDOW, params)?.seed
-    : Number(wanted);
-  if (seed === undefined || !Number.isInteger(seed)) throw new Error(`No usable seed for "${wanted}"`);
+  const { ending, tuned } = wanted === "auto"
+    ? pickSeed(def, Math.floor(Math.random() * 1e6), params)
+    : { ending: { seed: Number(wanted) }, tuned: {} };
+  if (!ending || !Number.isInteger(ending.seed)) throw new Error(`No usable seed for "${wanted}"`);
+  const { seed } = ending;
   const name = `${def.id}-seed${seed}`;
   const { file } = await renderVideo({
-    sim, seed, params, scale: 0.5, video: { fps: 30 }, preset: "ultrafast",
+    sim, seed, params: { ...params, ...tuned }, scale: 0.5, video: { fps: 30 }, preset: "ultrafast",
     outDir: resolve(out, name), fileName: "draft.mp4",
   });
   return { file, name };
