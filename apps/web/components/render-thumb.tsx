@@ -1,10 +1,10 @@
 import { Clapperboard } from "lucide-react";
-import type { Render } from "@reels/db";
+import type { RenderSummary } from "@reels/services";
 import { cn } from "@/lib/utils";
 import { videoOnThisMachine } from "@/lib/video";
 
 /** A 9:16 frame from the finished video (the browser fetches just enough of the file to show it). */
-export function RenderThumb({ render, className }: { render: Pick<Render, "id" | "status" | "filePath">; className?: string }) {
+export function RenderThumb({ render, className }: { render: Pick<RenderSummary, "id" | "status" | "filePath">; className?: string }) {
   return (
     <div className={cn("relative aspect-[9/16] w-9 shrink-0 overflow-hidden rounded-md border bg-muted", className)}>
       {videoOnThisMachine(render) ? (

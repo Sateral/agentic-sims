@@ -1,4 +1,3 @@
-import "server-only";
 import { and, desc, eq, gte, inArray, isNotNull, isNull, type SQL } from "drizzle-orm";
 import { db, metricSnapshots, posts, renders } from "@reels/db";
 
@@ -11,21 +10,6 @@ export interface Filters {
   platform?: (typeof posts.platform.enumValues)[number];
   clip?: "with" | "without";
   group: keyof typeof GROUPS;
-}
-
-type Params = Record<string, string | string[] | undefined>;
-const pick = <T extends string>(value: unknown, allowed: readonly T[]) =>
-  allowed.find((a) => a === value);
-
-/** Reads filters from the URL, ignoring anything unexpected. */
-export function parseFilters(p: Params): Filters {
-  return {
-    range: pick(p.range, Object.keys(RANGES) as (keyof typeof RANGES)[]) ?? "30",
-    sim: typeof p.sim === "string" && p.sim ? p.sim : undefined,
-    platform: pick(p.platform, posts.platform.enumValues),
-    clip: pick(p.clip, ["with", "without"] as const),
-    group: pick(p.group, Object.keys(GROUPS) as (keyof typeof GROUPS)[]) ?? "sim",
-  };
 }
 
 const DAY = 86_400_000;

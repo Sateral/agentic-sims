@@ -1,4 +1,4 @@
-import { collectMetrics } from "@reels/platforms";
+import { collectMetrics } from "@reels/services";
 
 /** Called hourly by Vercel (see vercel.json), which sends CRON_SECRET along. */
 export async function GET(req: Request) {

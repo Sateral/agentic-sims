@@ -10,19 +10,24 @@ const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const MAY_IMPORT: Record<string, string[]> = {
   "packages/core": [],
   "packages/audio": ["packages/core"],
+  "packages/tunes": ["packages/core"],
   "packages/player": ["packages/core", "simulations"],
   "packages/renderer": ["packages/core", "packages/audio", "packages/player", "simulations"],
   "packages/db": [],
-  "packages/platforms": ["packages/db"], // step 2 removes this: adapters get no database
-  "packages/worker": ["packages/core", "packages/db", "packages/platforms", "packages/renderer"], // step 3 leaves only renderer
-  "apps/web": ["packages/core", "packages/db", "packages/platforms", "packages/worker", "simulations"], // step 2 replaces worker with services
-  simulations: ["packages/core"],
+  "packages/platforms": [],
+  "packages/services": ["packages/core", "packages/db", "packages/platforms"],
+  "packages/worker": ["packages/core", "packages/renderer", "packages/services"], // step 3 leaves only core and renderer
+  "apps/web": ["packages/core", "packages/services", "simulations"],
+  simulations: ["packages/core", "packages/tunes"],
 };
 
 /** The part a file belongs to, such as "packages/core" or "simulations". */
 function partOf(file: string): string {
-  const [area, name] = relative(ROOT, file).split(/[\\/]/);
-  return area === "simulations" ? area : `${area}/${name}`;
+  return folderOf(file).replace(/^simulations\/.*/, "simulations");
+}
+
+function folderOf(file: string): string {
+  return relative(ROOT, file).split(/[\\/]/).slice(0, 2).join("/");
 }
 
 /** Every path a source file imports, exports from, or globs. */
@@ -53,6 +58,17 @@ test("parts only import what ARCHITECTURE.md allows", () => {
   }
   assert.deepEqual(problems, []);
   assert.deepEqual([...seen].sort(), Object.keys(MAY_IMPORT).sort(), "every part needs an entry in MAY_IMPORT");
+});
+
+test("simulations never import each other", () => {
+  const problems = files
+    .filter((file) => partOf(file) === "simulations")
+    .flatMap((file) =>
+      importsOf(file)
+        .filter((path) => path.startsWith(".") && folderOf(resolve(dirname(file), path)) !== folderOf(file))
+        .map((path) => `${relative(ROOT, file)} imports ${path}`),
+    );
+  assert.deepEqual(problems, []);
 });
 
 test("simulation logic never imports pixi.js, so it runs without a browser", () => {

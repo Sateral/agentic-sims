@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { connectYouTube } from "@reels/platforms";
+import { finishYouTubeConnect } from "@reels/services";
 
 export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   else if (!expected || params.get("state") !== expected) message = "The sign-in link expired. Try connecting again.";
   else {
     try {
-      const { channel } = await connectYouTube(params.get("code") ?? "", new URL(req.url).origin);
+      const { channel } = await finishYouTubeConnect(params.get("code") ?? "", new URL(req.url).origin);
       message = `Connected ${channel}`;
     } catch (err) {
       message = err instanceof Error ? err.message : "Could not connect YouTube";

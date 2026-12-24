@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { InitContext, Rng, StepContext } from "@reels/core";
-import { getTune, type Tune } from "../marble-round/tunes";
+import { getTune, type Tune } from "@reels/tunes";
 import { biggestSize, mostPosts, RADIUS, RELEASE, scatterPosts, TEETH, type Post } from "./course";
 import { collide, move, type Body } from "./physics";
 

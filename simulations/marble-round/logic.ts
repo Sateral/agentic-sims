@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { InitContext, Rng, StepContext } from "@reels/core";
 import { along, buildLayout, DROP, type Arc, type Post } from "./layout";
-import { BEAT, getTune, type Tune } from "./tunes";
+import { BEAT, getTune, type Tune } from "@reels/tunes";
 
 export const params = z.object({
   /** "original" writes a new melody for every seed. */
