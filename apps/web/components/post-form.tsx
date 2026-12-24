@@ -35,7 +35,7 @@ export function PostForm({ renderId, defaultTitle }: { renderId: string; default
         </Select>
         <Button type="submit" disabled={pending}>
           {pending ? <Loader2 className="animate-spin" /> : <YouTubeIcon />}
-          {pending ? "Queueing..." : "Post to YouTube"}
+          {pending ? "Starting..." : "Post to YouTube"}
         </Button>
         {state.error && <span className="text-sm text-destructive">{state.error}</span>}
       </div>

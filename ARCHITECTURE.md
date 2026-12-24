@@ -10,7 +10,7 @@ rules (`packages/core/test/boundaries.test.ts`); change that test and this file 
 | Part | Owns | Does not |
 | --- | --- | --- |
 | Dashboard (`apps/web`, on Vercel) and database (Neon) | Every decision: what to render, what to post, every state | Need a render machine to be running |
-| Render machine (the worker, on a PC for now) | Turning a recipe into a video file | Post, schedule, delete or decide anything |
+| Render machine (the worker, on a PC for now) | Turning a recipe into a video in storage, and keeping nothing | Post, schedule, delete or decide anything |
 
 ## Rules
 
@@ -36,6 +36,7 @@ Imports only point down this list.
 | `packages/worker` | Runs on the render machine: take a job, render it, report back |
 | `packages/services` | Every rule and every query: renders, posts, accounts, metrics, analytics, the job queue |
 | `packages/platforms` | YouTube today; Instagram and TikTok later. Gets logins as arguments |
+| `packages/storage` | Links to a private R2 bucket, and deleting from it. Knows no limits: `services` counts first |
 | `packages/db` | Schema, migrations and client |
 | `packages/renderer` | Recipe in, MP4 out: drives headless Chromium and ffmpeg |
 | `packages/player`, `packages/audio` | Drawing and sound; the player is the same page as the live preview |
@@ -52,12 +53,27 @@ share. The dashboard fixes these hashes when it is built and stores one with eve
 refuses the render, so changing one simulation never affects renders of another. Retrying makes the recipe again with
 the dashboard's current code.
 
-## Storage limits (step 4)
+## Life of a video
 
-Cloudflare R2 has no spending cap, so the cap is ours, and it must stay far inside the free tier:
+1. The worker renders it, asks `services` for a link, uploads the file there and deletes its own copy.
+2. It waits in Cloudflare R2. The dashboard plays it through a link that lasts an hour; lists show a small picture kept
+   in the database, so opening a page never touches the bucket.
+3. Posting runs on Vercel after the page has answered: start an upload with the platform, save its reference
+   (`posts.upload_ref`), send the video. If that is cut off, or someone posts again after a failure, the platform is
+   asked about the saved reference first. When it cannot say, a person decides; nothing is sent again on a guess.
+4. Once posted, deleted, failed or 13 days old it leaves the bucket. The recipe and the picture stay, and
+   "Render again" makes the same settings into a new render.
 
-- At most 2 GB stored, 10,000 writes and 100,000 reads a month, counted in our database. Past that, uploads are refused.
-- Standard storage class only, a private bucket, short-lived links, and a key that works on that one bucket.
+`hourlyUpkeep` finishes whatever was cut off. It is one hourly schedule rather than several, because every call wakes the
+database and Neon's free hours are limited.
+
+## Storage limits
+
+Cloudflare R2 has no spending cap, so the cap is ours (`packages/services/src/storage.ts`), far inside the free tier:
+
+- At most 2 GB stored, 10,000 writes and 100,000 reads a month, counted in our database before
+  they happen. Past that, uploads and playback are refused. An upload link counts as 3 writes, a link to watch as 20 reads.
+- Standard storage class only, a private bucket, short-lived links (an upload link fixes the exact size), and a key that works on that one bucket.
 - At most 3 tries per operation. Nothing polls or lists the bucket when a page loads.
 - Files go once posted, and a lifecycle rule in Cloudflare deletes everything after 14 days even if our code fails.
 
@@ -67,8 +83,7 @@ Each step is one pull request into `main`.
 
 | Step | Closes this gap |
 | --- | --- |
-| 3. Worker API | The worker connects to the database through `services`, and job state is also kept in pg-boss |
-| 4. Storage (Cloudflare R2) | Videos exist only on the PC that rendered them, so posting and playback need it. `runWorker` in `services` therefore still uploads, removes files and reads metrics there. An upload that fails midway cannot yet ask the platform what happened (rule 6), so it is never retried on its own |
+| 4. Worker API | The worker connects to the database through `services`, so its PC holds the database and storage keys, and job state is also kept in pg-boss. `renders.file_path` is unused and goes with it |
 | 5. Live preview in the dashboard | |
 | 6. Several accounts, scheduling, approval, Instagram | One account per platform |
 | 7. Retention against the event timeline | |

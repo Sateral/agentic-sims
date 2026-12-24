@@ -1,13 +1,14 @@
 import { and, count, desc, eq, getTableColumns, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Recipe } from "@reels/core";
 import { db, posts, renders, type Post, type Render } from "@reels/db";
-import { purgeRender } from "./files";
-import { sendCleanupJob, sendRenderJob } from "./queue";
+import { sendRenderJob } from "./queue";
+import { checkRoom, cleanUp } from "./storage";
 
-/** A render as lists show it, without the bulky timeline. */
-export type RenderSummary = Omit<Render, "timeline">;
+/** A render as lists show it, without the bulky parts. */
+export type RenderSummary = Omit<Render, "timeline" | "thumbnail" | "filePath"> & { hasThumbnail: boolean };
 
-const { timeline: _, ...summary } = getTableColumns(renders);
+const { timeline: _timeline, thumbnail: _thumbnail, filePath: _filePath, ...columns } = getTableColumns(renders);
+const summary = { ...columns, hasThumbnail: sql<boolean>`${renders.thumbnail} is not null` };
 
 // --- Reading
 
@@ -35,6 +36,11 @@ export async function getRender(id: string): Promise<{ render: RenderSummary; po
 export async function renderCounts(): Promise<Partial<Record<Render["status"], number>>> {
   const rows = await db().select({ status: renders.status, n: count() }).from(renders).where(isNull(renders.deletedAt)).groupBy(renders.status);
   return Object.fromEntries(rows.map((r) => [r.status, r.n]));
+}
+
+export async function getThumbnail(id: string): Promise<Buffer | null> {
+  const [row] = await db().select({ thumbnail: renders.thumbnail }).from(renders).where(eq(renders.id, id));
+  return row?.thumbnail ?? null;
 }
 
 // --- Dashboard and command line
@@ -81,8 +87,7 @@ export async function retryRender(id: string, recipe: Recipe, engineVersion: str
 }
 
 /**
- * Deletes renders. They disappear from the dashboard at once; a file on another machine is removed
- * by the worker there. A running render stops, and uploads that have not started are dropped.
+ * Deletes renders and their videos. A running render stops, and uploads that have not started are dropped.
  * Published posts keep their row, so their views stay in the analytics.
  */
 export async function deleteRenders(ids: string[]): Promise<void> {
@@ -93,16 +98,9 @@ export async function deleteRenders(ids: string[]): Promise<void> {
     .where(and(inArray(posts.renderId, ids), eq(posts.status, "uploading")));
   if (uploading) throw new Error("This video is being uploaded. Delete it when the upload is done.");
 
-  const rows = await db()
-    .update(renders)
-    .set({ deletedAt: new Date() })
-    .where(and(inArray(renders.id, ids), isNull(renders.deletedAt)))
-    .returning(summary);
+  await db().update(renders).set({ deletedAt: new Date() }).where(and(inArray(renders.id, ids), isNull(renders.deletedAt)));
   await db().delete(posts).where(and(inArray(posts.renderId, ids), ne(posts.status, "published")));
-
-  let left = 0;
-  for (const row of rows) if (!(await purgeRender(row))) left++;
-  if (left > 0) await sendCleanupJob();
+  await cleanUp();
 }
 
 export async function deleteFailedRenders(): Promise<void> {
@@ -114,18 +112,19 @@ export async function deleteFailedRenders(): Promise<void> {
 
 export interface RenderReport {
   frames: number;
-  file: string;
-  fileBytes: number;
   seconds: number;
   finishTime: number | null;
   renderSeconds: number;
   /** When each kind of event happened, in seconds. */
   timeline: Record<string, number[]>;
+  /** A small JPEG of one frame. */
+  thumbnail: Buffer;
 }
 
 /**
  * Takes a queued render, or returns null when there is nothing to do: it was deleted, is already done,
- * or was made with other simulation code than this machine has, which would give a different video.
+ * was made with other simulation code than this machine has, which would give a different video, or there is no
+ * room to store it.
  */
 export async function startRender(id: string, versionHere: (sim: string) => string | undefined): Promise<(Recipe & { id: string }) | null> {
   const [row] = await db().select(summary).from(renders).where(eq(renders.id, id));
@@ -142,6 +141,12 @@ export async function startRender(id: string, versionHere: (sim: string) => stri
     );
     return null;
   }
+  try {
+    await checkRoom();
+  } catch (err) {
+    await failRender(id, err instanceof Error ? err.message : String(err));
+    return null;
+  }
   await db().update(renders).set({ status: "rendering", startedAt: new Date(), progress: 0, framesDone: 0, error: null }).where(eq(renders.id, id));
   return { id, sim: row.sim, seed: row.seed, params: row.params, hook: row.hook ?? "" };
 }
@@ -156,6 +161,7 @@ export async function reportProgress(id: string, frames: number, totalFrames: nu
   return !now || now.deletedAt !== null;
 }
 
+/** Marks a render as done. Its video must be in storage already (see `uploadLink`). */
 export async function finishRender(id: string, out: RenderReport): Promise<void> {
   const [done] = await db()
     .update(renders)
@@ -164,31 +170,21 @@ export async function finishRender(id: string, out: RenderReport): Promise<void>
       progress: 1,
       framesDone: out.frames,
       framesTotal: out.frames,
-      filePath: out.file,
-      fileBytes: out.fileBytes,
       durationSeconds: out.seconds,
       finishTime: out.finishTime,
       renderSeconds: out.renderSeconds,
+      thumbnail: out.thumbnail,
       timeline: out.timeline,
       eventCounts: Object.fromEntries(Object.entries(out.timeline).map(([type, times]) => [type, times.length])),
       completedAt: new Date(),
     })
     .where(eq(renders.id, id))
-    .returning(summary);
-  if (done?.deletedAt) await purgeRender(done, true); // deleted in the last moments
+    .returning({ deletedAt: renders.deletedAt });
+  if (done?.deletedAt) await cleanUp(); // deleted in the last moments
 }
 
+/** Also for a render that stopped because it was deleted: its row then goes. */
 export async function failRender(id: string, error: string): Promise<void> {
   await db().update(renders).set({ status: "failed", error, completedAt: new Date() }).where(eq(renders.id, id));
-}
-
-/** The machine stopped rendering because the render was deleted. */
-export async function abandonRender(id: string): Promise<void> {
-  await purgeRender({ id, status: "failed", filePath: null });
-}
-
-/** Where a finished video is, for playing it on the machine that rendered it. */
-export async function videoFile(id: string): Promise<string | null> {
-  const [row] = await db().select({ filePath: renders.filePath }).from(renders).where(eq(renders.id, id));
-  return row?.filePath ?? null;
+  await cleanUp();
 }
