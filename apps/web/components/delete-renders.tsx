@@ -55,11 +55,11 @@ export function DeleteRender({ id, status, published, leavePage = false }: {
   leavePage?: boolean;
 }) {
   const description = published
-    ? "The video file is deleted from your PC and it leaves this list. The post stays online, and its views stay in Analytics."
+    ? "The video is deleted and leaves this list. The post stays online, and its views stay in Analytics."
     : status === "rendering"
       ? "The render stops and disappears from this list."
       : status === "done"
-        ? "The video file is deleted from your PC. This cannot be undone."
+        ? "The video is deleted. This cannot be undone."
         : "It disappears from this list.";
   return (
     <ConfirmDelete title="Delete this render?" description={description} onDelete={() => deleteRender(id, leavePage)}>

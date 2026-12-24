@@ -13,9 +13,10 @@ packages/audio          procedural synth + mixer: simulation events -> WAV
 packages/renderer       CLI: headless Chromium -> raw frames -> ffmpeg H.264 + AAC
 packages/db             Drizzle schema (Postgres schema "reels"): renders, posts, metric snapshots
 packages/platforms      YouTube uploads and view counts
+packages/storage        the Cloudflare R2 bucket where videos wait until they are posted
 packages/services       every rule: renders, posts, accounts, metrics, the job queue
 packages/tunes          melodies and backing music that simulations share
-packages/worker         runs on your PC: takes queued jobs and renders them
+packages/worker         runs on your PC: renders queued videos and stores them
 apps/web                Next.js dashboard: start renders, watch progress, play videos
 ```
 
@@ -63,7 +64,8 @@ minutes; on a machine without one (SwiftShader) it runs at about 2 frames per se
 
 ## Database and worker
 
-Copy `.env.example` to `.env` and fill in the Neon connection strings (pooled and direct). Then:
+Copy `.env.example` to `.env` and fill in the Neon connection strings (pooled and direct) and the
+[video storage](#video-storage) values. Then:
 
 ```bash
 npm run db:migrate                             # create or update the tables (safe to re-run)
@@ -73,15 +75,31 @@ npm run db:studio                              # browse the tables
 npm run dashboard                              # http://localhost:3000
 ```
 
-The dashboard works without the worker: you can browse, check views, delete renders and queue new ones.
-The worker does what needs your PC (rendering, uploading, removing video files) and catches up on everything
-that was queued while it was off. The sidebar shows whether it is on.
+The dashboard works without the worker: you can browse, watch, post, delete, check views and queue new renders.
+The worker only renders, and catches up on what was queued while it was off. The sidebar shows whether it is on.
 A queued render fixes its settings, caption and code version. If the worker has other simulation code than the
 dashboard, it refuses the render and says so: run `git pull` and `npm install` on that PC, restart it, and retry.
 
 Schema changes: edit `packages/db/src/schema.ts`, run `npm run db:generate`, commit the new file in
 `packages/db/drizzle/`, then `npm run db:migrate`. The v2 tables live in the `reels` Postgres schema, so the
 legacy Prisma tables in `public` are left alone.
+
+## Video storage
+
+Finished videos wait in a private [Cloudflare R2](https://developers.cloudflare.com/r2/) bucket until they are posted, and
+are deleted after that (or after 13 days). One-time setup:
+
+1. Create a bucket with the Standard storage class and public access off. Add a lifecycle rule that deletes objects
+   after 14 days, in case our own cleanup ever fails.
+2. Create an **Account API token** with **Object Read & Write** on that one bucket.
+3. Set `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` in `.env`, and in Vercel for the
+   hosted dashboard.
+
+R2 is free up to 10 GB, a million writes and ten million reads a month, and has no spending cap. The app therefore stops
+at 2 GB, 10,000 writes and 100,000 reads; **Settings** shows how much is used.
+
+To try things without a real bucket, set `R2_ENDPOINT` to
+[Cloudflare's local one](https://developers.cloudflare.com/r2/local-development/).
 
 ## Posting to YouTube
 
@@ -94,34 +112,32 @@ One-time setup in [Google Cloud Console](https://console.cloud.google.com/):
 4. Put its ID and secret in `.env` as `YOUTUBE_CLIENT_ID` and `YOUTUBE_CLIENT_SECRET`, then restart the dashboard.
 
 Then open **Settings → Connect YouTube** and pick your channel. A finished render shows a **Post to YouTube**
-form; the worker does the upload and the post's link appears on the render page. Until Google audits the API
+form, and the post's link appears on the render page. This does not need your PC. Until Google audits the API
 project, every upload is forced to private, whatever privacy you pick.
 
 ## Hosting the dashboard on Vercel
 
 The dashboard can run on Vercel while the worker keeps rendering on your PC: both talk through the
-Neon database, so renders and posts queued from the hosted dashboard are picked up by `npm run worker`.
+Neon database, so renders queued from the hosted dashboard are picked up by `npm run worker`.
 
 1. In Vercel, **Add New → Project**, import this repository, set **Root Directory** to `apps/web`
    (framework Next.js is detected; keep the default install and build commands).
 2. Add these environment variables (Production): `DATABASE_URL`, `DATABASE_URL_DIRECT`,
-   `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `DASHBOARD_PASSWORD` (anyone with the URL can
+   the four `R2_` values, `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `DASHBOARD_PASSWORD` (anyone with the URL can
    otherwise queue renders and post to your channel) and `CRON_SECRET` (any random text of 16+
-   characters; it protects the hourly metrics call).
+   characters; it protects the hourly call).
 3. Deploy. In Google Cloud, add `https://<your-app>.vercel.app/api/youtube/callback` as another
    authorized redirect URI so Connect YouTube also works from the hosted dashboard.
 
-Video files stay on the PC that rendered them, so the hosted dashboard shows a placeholder instead of
-the player; published posts link to the platform. Every push to `main` redeploys.
+Every push to `main` redeploys.
 
 ## Analytics
 
-Every published post is measured on a schedule: hourly for its first 2 days, every 6 hours until
-day 7, then daily until day 30. This does not need your PC: the hosted dashboard does it every hour
-(`apps/web/vercel.json`) and whenever you open **Analytics**; a running worker does it too, and no post is
-measured twice. Views, likes and comments are live; shares and the share of each video watched come from
-YouTube Analytics, which lags by a day or two. **Analytics** charts them and filters by publish date,
-simulation, platform and whether a clip was on top; **Refresh now** measures everything at once.
+Every published post is measured on a schedule: hourly for its first 2 days, every 6 hours until day 7, then
+daily until day 30. This does not need your PC: the hosted dashboard does it every hour (`apps/web/vercel.json`)
+and whenever you open **Analytics**. Views, likes and comments are live; shares and the share of each video
+watched come from YouTube Analytics, which lags by a day or two. **Analytics** charts them and filters by
+publish date, simulation, platform and whether a clip was on top; **Refresh now** measures everything at once.
 
 ## Structure
 

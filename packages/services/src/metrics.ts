@@ -19,7 +19,7 @@ let running: Promise<number> | undefined;
 
 /**
  * Takes a snapshot of every published post that is due (or all of them with `force`) and returns
- * how many. Runs anywhere with database access: the dashboard, its hourly schedule and the worker.
+ * how many. The hourly schedule calls this, and so does opening Analytics.
  */
 export function collectMetrics(force = false): Promise<number> {
   running ??= collect(force).finally(() => (running = undefined));

@@ -15,8 +15,9 @@ const MAY_IMPORT: Record<string, string[]> = {
   "packages/renderer": ["packages/core", "packages/audio", "packages/player", "simulations"],
   "packages/db": [],
   "packages/platforms": [],
-  "packages/services": ["packages/core", "packages/db", "packages/platforms"],
-  "packages/worker": ["packages/core", "packages/renderer", "packages/services"], // step 3 leaves only core and renderer
+  "packages/storage": [],
+  "packages/services": ["packages/core", "packages/db", "packages/platforms", "packages/storage"],
+  "packages/worker": ["packages/core", "packages/renderer", "packages/services"], // step 4 leaves only core and renderer
   "apps/web": ["packages/core", "packages/services", "simulations"],
   simulations: ["packages/core", "packages/tunes"],
 };

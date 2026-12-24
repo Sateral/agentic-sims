@@ -43,6 +43,13 @@
       "when": 1798083362173,
       "tag": "0005_recipes",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798084852222,
+      "tag": "0006_storage",
+      "breakpoints": true
     }
   ]
 }

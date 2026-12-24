@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { accounts, db, loadEnv, type Account } from "@reels/db";
-import { connectYouTube, uploadToYouTube, youtubeAuthUrl, type Upload, type YouTubeApp, type YouTubeLogin } from "@reels/platforms";
+import { connectYouTube, youtubeAuthUrl, youtubePublisher, type Publisher, type YouTubeApp, type YouTubeLogin } from "@reels/platforms";
 
 const YOUTUBE_REDIRECT_PATH = "/api/youtube/callback";
 
@@ -45,9 +45,10 @@ export async function youtubeLogin(): Promise<YouTubeLogin | null> {
   return account ? { ...requireYouTubeApp(), refreshToken: account.refreshToken } : null;
 }
 
-export async function publishTo(platform: Account["platform"], upload: Upload): Promise<{ id: string; url: string }> {
+/** The connected account on a platform, ready to upload to. */
+export async function publisherFor(platform: Account["platform"]): Promise<Publisher> {
   if (platform !== "youtube") throw new Error(`Publishing to ${platform} is not built yet`);
   const login = await youtubeLogin();
   if (!login) throw new Error("YouTube is not connected. Connect it on the Settings page.");
-  return uploadToYouTube(login, upload);
+  return youtubePublisher(login);
 }
