@@ -68,6 +68,18 @@ The dashboard builds its form from `params`, and plays the simulation through be
 "Bricolage Grotesque" (weights 600 and 800) is bundled and loaded before the view starts. The hook caption is drawn
 for you; set `ownsHook: true` to draw `ctx.hook` yourself.
 
+## Reviewing
+
+`npm run review -- my-sim --seed auto` renders a quick draft and lays it out as pictures and measurements
+(see `.claude/skills/review-video/SKILL.md`). To let it find lead changes, dull stretches and the moment the
+result is settled, tell it who is winning:
+
+```ts
+standings: (state) => state.racers.map((r) => ({ name: r.name, score: r.progress, out: r.out, color: 0xe8413c })),
+```
+
+`score` runs from 0 to 1 and must mean the same for everyone. With a goal but no rivals, return one entry with the progress so far.
+
 ## Sound presets
 
 Effects: `pluck`, `marimba`, `pop`, `shatter`, `chime`, `kick`, `whoosh`. Music: `pad`, `bass`, `keys`, `hat`, `snap`.

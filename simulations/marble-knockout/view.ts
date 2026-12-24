@@ -2,7 +2,7 @@ import { driftingColor, type SimView, type ViewContext } from "@reels/core";
 import { RADIUS, TEETH } from "./course";
 import type { Params, State } from "./logic";
 
-const MARBLES = [
+export const MARBLES = [
   { name: "Red", color: 0xe8413c },
   { name: "Blue", color: 0x2f7de0 },
   { name: "Yellow", color: 0xf7b012 },

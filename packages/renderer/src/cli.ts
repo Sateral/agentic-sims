@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 import { DEFAULT_FINISH_WINDOW, type SimulationDefinition } from "@reels/core";
 import { discoverSimulations, getSimulation } from "./discover";
+import { parseParam } from "./params";
 import { renderVideo } from "./render";
 import { findSeed, scanSeeds } from "./scan";
 
@@ -15,18 +16,6 @@ const HELP = `Simulation Reels
 
 --seed auto scans seeds and renders the first one that finishes between --min and --max seconds.
 `;
-
-function parseParam(raw: string[] = []): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const item of raw) {
-    const eq = item.indexOf("=");
-    if (eq < 1) throw new Error(`--param expects key=value, got "${item}"`);
-    const value = item.slice(eq + 1);
-    const num = Number(value);
-    out[item.slice(0, eq)] = value === "true" ? true : value === "false" ? false : Number.isFinite(num) && value !== "" ? num : value;
-  }
-  return out;
-}
 
 async function main() {
   const [command, ...rest] = process.argv.slice(2);

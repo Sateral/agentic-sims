@@ -2,7 +2,7 @@ import { defineSimulation, track } from "@reels/core";
 import { ALGORITHM_NAMES } from "./algorithms";
 import { fit, init, isFinished, params, step, vary } from "./logic";
 import * as music from "./music";
-import { view } from "./view";
+import { LOOKS, view } from "./view";
 
 export default defineSimulation({
   id: "maze-race",
@@ -15,6 +15,7 @@ export default defineSimulation({
   init,
   step,
   isFinished,
+  standings: (s) => s.racers.map((r) => ({ name: r.name, color: LOOKS[r.id].color, score: r.place ? 1 : 1 - r.best / s.stepsLeft[s.start] })),
   view,
   finishWindow: [15, 24],
   ownsHook: true,

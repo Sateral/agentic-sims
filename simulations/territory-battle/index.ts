@@ -2,7 +2,7 @@ import { defineSimulation, track } from "@reels/core";
 import { ALGORITHM_NAMES } from "./battle";
 import { fit, init, isFinished, params, step, vary } from "./logic";
 import * as sounds from "./sounds";
-import { view } from "./view";
+import { LOOKS, view } from "./view";
 
 export default defineSimulation({
   id: "territory-battle",
@@ -15,6 +15,7 @@ export default defineSimulation({
   init,
   step,
   isFinished,
+  standings: (s) => s.fighters.map((f) => ({ name: f.name, color: LOOKS[f.id].color, score: f.land / s.board.tiles.length, out: f.outAt >= 0 })),
   view,
   finishWindow: [34, 50],
   ownsHook: true,

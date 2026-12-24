@@ -12,6 +12,7 @@
     "preview": "vite packages/player",
     "render": "tsx packages/renderer/src/cli.ts render",
     "scan": "tsx packages/renderer/src/cli.ts scan",
+    "review": "tsx packages/review/src/cli.ts",
     "sims": "tsx packages/renderer/src/cli.ts list",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "tsx --test \"packages/*/test/*.test.ts\"",
