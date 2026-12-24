@@ -1,20 +1,22 @@
-import { createRng } from "@reels/core";
+import { createRng, type SoundCue } from "@reels/core";
+import { funny, FUNNY } from "./funny";
+import { midiToHz, SAMPLE_RATE } from "./pitch";
+import { sing } from "./voice";
 
-export const SAMPLE_RATE = 48000;
-
-export type Preset = "pluck" | "marimba" | "pop" | "shatter" | "chime" | "kick" | "whoosh"
-  | "pad" | "bass" | "keys" | "hat" | "snap";
-
-const midiToHz = (note: number) => 440 * Math.pow(2, (note - 69) / 12);
+export type Preset = Extract<SoundCue, { preset: string }>["preset"];
 
 /** Renders one mono sound. Cached by key, so repeated notes cost nothing. */
 const cache = new Map<string, Float32Array>();
 
-export function synth(preset: Preset, note = 60): Float32Array {
-  const key = `${preset}:${note}`;
+export function synth(preset: Preset, note = 60, seconds = 0.4, say = "doo"): Float32Array {
+  const key = `${preset}:${note}:${seconds}:${say}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const out = build(preset, note);
+  const out =
+    preset === "voice" ? sing(say, midiToHz(note), seconds)
+    : preset === "meow" ? sing("meow", midiToHz(note), seconds)
+    : FUNNY.has(preset) ? funny(preset, note, seconds)
+    : build(preset, note);
   cache.set(key, out);
   return out;
 }
@@ -175,5 +177,7 @@ function build(preset: Preset, note: number): Float32Array {
       }
       return out;
     }
+    default:
+      throw new Error(`No sound called ${preset}`);
   }
 }

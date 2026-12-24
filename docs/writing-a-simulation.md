@@ -93,6 +93,18 @@ A simulation with looks of its own, like the territory battle, lists them in its
 - Light up what is happening now and let the rest fade to `DIM`, like embers. It shows people where to look.
 - Deep colours vanish on it, so give those a lighter stand-in and check that no two look alike.
 
+## Music
+
+Automatic videos have silly music. Add `music` from `@reels/tunes` to `params` and `music: pickBand(rng)` as the last line of `vary`.
+
+- With a clock: emit `beat` for every sixteenth note at 120 BPM with `{ pulse, intensity, song }` and use the rules `beat`, `count`,
+  `go` and `resolve` from `@reels/tunes`. Raise `intensity` (0 to 3) as the video gets tenser; 3 doubles the speed of the tune.
+- Without one: let events play the next note of a tune, in a different `member` of the band for each contestant.
+- `either(calm, silly)` makes a rule that follows the setting. A cue with `{ hush: 1 }` stops the music for a second, which makes a
+  knockout or a joke land. Mark cues that should stop with `music: true`.
+
+Every video is brought to about -14 LUFS, so set `gain` for the balance between sounds, not for the volume.
+
 ## Reviewing
 
 `npm run review -- my-sim --seed auto` renders a quick draft and lays it out as pictures and measurements
@@ -108,7 +120,10 @@ standings: (state) => state.racers.map((r) => ({ name: r.name, score: r.progress
 ## Sound presets
 
 Effects: `pluck`, `marimba`, `pop`, `shatter`, `chime`, `kick`, `whoosh`. Music: `pad`, `bass`, `keys`, `hat`, `snap`.
-All are synthesized, so no audio files are needed. Add `reverb: 0.3` to a sound to place it in a room.
+Silly: `voice` (sings a syllable, `say: "doo"`), `meow`, `kazoo`, `tuba`, `trombone`, `recorder`, `accordion`, `honk`, `boing`,
+`slide` (negative `seconds` go down), `wood`, `splash`.
+All are synthesized, so no audio files are needed, and nobody can claim the video for its music. Keep it that way: no meme
+clips and no recordings. Tunes in `@reels/tunes` must be long out of copyright. Add `reverb: 0.3` to a sound to place it in a room.
 `note` is a MIDI number (60 = middle C). For your own samples use `{ file: "sounds/hit.wav" }`, relative to the
 simulation folder; files must be 16-bit, 48 kHz WAV. Playing in the browser (dashboard, `npm run preview`) only
 supports the built-in sounds so far.

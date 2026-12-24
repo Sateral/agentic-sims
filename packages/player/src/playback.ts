@@ -36,7 +36,7 @@ export async function createPlayback(def: SimulationDefinition, options: RunOpti
   const whole = new SimRun(def, options).runToEnd();
   const { fps } = whole.video;
   const seconds = (whole.frame + 1) / fps;
-  const mix = mixEvents({ events: whole.events, sounds: def.sounds ?? {}, durationSeconds: seconds });
+  const mix = mixEvents({ events: whole.events, sounds: def.sounds ?? {}, params: whole.params, durationSeconds: seconds });
   const sound = audio.createBuffer(2, mix.length / 2, SAMPLE_RATE);
   for (const side of [0, 1]) {
     const samples = sound.getChannelData(side);

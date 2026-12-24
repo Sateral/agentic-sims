@@ -4,5 +4,5 @@
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts" },
-  "dependencies": { "@reels/core": "*" }
+  "dependencies": { "@reels/core": "*", "zod": "^4.6.7" }
 }
