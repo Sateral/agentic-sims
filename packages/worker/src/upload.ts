@@ -1,8 +1,8 @@
 import { openAsBlob } from "node:fs";
-import type { uploadLink } from "@reels/services";
+import type { WorkerAnswers } from "@reels/core/worker-api";
 
 /** Sends a finished video to storage, trying as often as the link allows. */
-export async function upload(file: string, link: Awaited<ReturnType<typeof uploadLink>>): Promise<void> {
+export async function upload(file: string, link: WorkerAnswers["upload"]): Promise<void> {
   const body = await openAsBlob(file);
   for (let attempt = 1; ; attempt++) {
     let problem: string;

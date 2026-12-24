@@ -51,18 +51,19 @@ export async function deleteFailedRenders(): Promise<FormState> {
   return {};
 }
 
-export async function retry(renderId: string): Promise<void> {
+export async function retry(renderId: string): Promise<FormState> {
   const found = await services.getRender(renderId);
-  if (!found) return;
+  if (!found) return { error: "This render was deleted." };
   const { sim, seed, overrides } = found.render;
   try {
     const def = simulationDefs.get(sim);
     if (!def || seed === null) throw new Error("This render cannot be made any more. Start a new one.");
     await services.retryRender(renderId, makeRecipe(def, seed, overrides), engineVersion(sim));
   } catch (err) {
-    await services.failRender(renderId, message(err, "Could not queue this render"));
+    return { error: message(err, "Could not queue this render") };
   }
   revalidatePath(`/renders/${renderId}`);
+  return {};
 }
 
 /** Makes a video that is no longer stored once more, as a new render: the old one stays as it was posted. */

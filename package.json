@@ -20,7 +20,6 @@
     "db:migrate": "npm run migrate -w @reels/db",
     "db:studio": "npm run studio -w @reels/db",
     "worker": "tsx packages/worker/src/worker.ts",
-    "enqueue": "tsx packages/worker/src/enqueue.ts",
     "dashboard": "npm run dev -w @reels/web"
   },
   "devDependencies": {

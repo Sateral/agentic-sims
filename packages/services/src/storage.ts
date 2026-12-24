@@ -1,6 +1,7 @@
 import { and, eq, exists, isNotNull, isNull, lt, ne, notExists, or, sql, sum } from "drizzle-orm";
 import { db, loadEnv, posts, renders, storageUsage, type Db } from "@reels/db";
 import { Storage, type UploadLink } from "@reels/storage";
+import { Refused } from "./refused";
 
 /**
  * R2 has no spending cap, so these are ours. They are far inside its free tier (10 GB, a million writes and ten
@@ -22,13 +23,12 @@ type Tx = Pick<Db, "select" | "insert" | "update">;
 
 let instance: Storage | undefined;
 
-/** The bucket videos wait in. Throws when it is not set up. */
-export function storage(): Storage {
+function storage(): Storage {
   if (instance) return instance;
   loadEnv();
   const { R2_ACCOUNT_ID: account, R2_BUCKET: bucket, R2_ACCESS_KEY_ID: accessKeyId, R2_SECRET_ACCESS_KEY: secretAccessKey } = process.env;
   if (!account || !bucket || !accessKeyId || !secretAccessKey) {
-    throw new Error("Video storage is not set up. Set the four R2_ values in .env, and in Vercel for the hosted dashboard (see README).");
+    throw new Refused("Video storage is not set up. Set the four R2_ values in .env, and in Vercel for the hosted dashboard (see README).");
   }
   const endpoint = process.env.R2_ENDPOINT || `https://${account}.r2.cloudflarestorage.com`;
   return (instance = new Storage({ endpoint, bucket, accessKeyId, secretAccessKey }));
@@ -37,6 +37,9 @@ export function storage(): Storage {
 // --- Limits
 
 const thisMonth = () => new Date().toISOString().slice(0, 7);
+
+const FULL = "Video storage is at its limit, which keeps Cloudflare free. Post or delete some finished videos.";
+const usedUp = (kind: "writes" | "reads") => `This month's limit on storage ${kind} is reached, which keeps Cloudflare free. It resets on the 1st.`;
 
 /** Counts operations before they happen, and refuses the ones that would pass the monthly limit. */
 async function spend(kind: "writes" | "reads", n: number, tx: Tx = db()): Promise<void> {
@@ -50,7 +53,7 @@ async function spend(kind: "writes" | "reads", n: number, tx: Tx = db()): Promis
       setWhere: sql`${used} + ${n} <= ${STORAGE_LIMITS[kind]}`,
     })
     .returning();
-  if (!row) throw new Error(`This month's limit on storage ${kind} is reached, which keeps Cloudflare free. It resets on the 1st.`);
+  if (!row) throw new Refused(usedUp(kind));
 }
 
 async function storedBytes(tx: Tx = db()): Promise<number> {
@@ -58,11 +61,16 @@ async function storedBytes(tx: Tx = db()): Promise<number> {
   return row.total ?? 0;
 }
 
-const FULL = "Video storage is at its limit, which keeps Cloudflare free. Post or delete some finished videos, then retry.";
-
-/** Throws when a new video would not fit, before anyone spends time rendering it. */
-export async function checkRoom(): Promise<void> {
-  if ((await storedBytes()) + ROOM_FOR_ONE > STORAGE_LIMITS.bytes) throw new Error(FULL);
+/** Why one more video cannot be stored, or null when it can. Checked before anyone spends time rendering it. */
+export async function storageProblem(): Promise<string | null> {
+  try {
+    storage();
+  } catch (err) {
+    return (err as Refused).message;
+  }
+  const { bytes, writes } = await storageStatus();
+  if (bytes + ROOM_FOR_ONE > STORAGE_LIMITS.bytes) return FULL;
+  return writes + UPLOAD_TRIES > STORAGE_LIMITS.writes ? usedUp("writes") : null;
 }
 
 export async function storageStatus() {
@@ -75,19 +83,19 @@ export async function storageStatus() {
 
 // --- Videos
 
-/** Reserves room for a render's video and returns where to send it. */
-export async function uploadLink(renderId: string, bytes: number): Promise<UploadLink & { tries: number }> {
-  const key = `renders/${renderId}.mp4`;
-  await db().transaction(async (tx) => {
+/** Reserves room for the video of the render with this lease, and returns where to send it. */
+export async function uploadLink(leaseId: string, bytes: number): Promise<UploadLink & { tries: number }> {
+  const key = await db().transaction(async (tx) => {
     // First, as it locks the month's row: two uploads can then never both take the last room.
     await spend("writes", UPLOAD_TRIES, tx);
     const [row] = await tx
       .update(renders)
-      .set({ videoKey: key, fileBytes: bytes })
-      .where(and(eq(renders.id, renderId), eq(renders.status, "rendering"), isNull(renders.deletedAt)))
-      .returning({ id: renders.id });
-    if (!row) throw new Error("This render was deleted or stopped.");
-    if ((await storedBytes(tx)) > STORAGE_LIMITS.bytes) throw new Error(FULL);
+      .set({ videoKey: sql`'renders/' || ${renders.id} || '.mp4'`, fileBytes: bytes })
+      .where(and(eq(renders.leaseId, leaseId), eq(renders.status, "rendering"), isNull(renders.deletedAt)))
+      .returning({ key: renders.videoKey });
+    if (!row) throw new Refused("This render was deleted or stopped.");
+    if ((await storedBytes(tx)) > STORAGE_LIMITS.bytes) throw new Refused(FULL);
+    return row.key!;
   });
   return { ...(await storage().uploadLink(key, bytes, 30 * MINUTE)), tries: UPLOAD_TRIES };
 }
@@ -110,6 +118,7 @@ export async function readVideo(key: string): Promise<Uint8Array<ArrayBuffer>> {
  * deleted renders. A video that cannot be deleted now stays on record, and the next call tries again.
  */
 export async function cleanUp(): Promise<void> {
+  const notRendering = or(ne(renders.status, "rendering"), lt(renders.leaseUntil, sql`now()`));
   const itsPosts = (where: ReturnType<typeof or>) => db().select().from(posts).where(and(eq(posts.renderId, renders.id), where));
   const old = new Date(Date.now() - KEEP_DAYS * 24 * 60 * MINUTE * 1000);
   const unneeded = await db()
@@ -118,7 +127,7 @@ export async function cleanUp(): Promise<void> {
     .where(
       and(
         isNotNull(renders.videoKey),
-        ne(renders.status, "rendering"),
+        notRendering,
         notExists(itsPosts(or(eq(posts.status, "queued"), eq(posts.status, "uploading")))),
         or(isNotNull(renders.deletedAt), eq(renders.status, "failed"), lt(renders.completedAt, old), exists(itsPosts(eq(posts.status, "published")))),
       ),
@@ -134,5 +143,5 @@ export async function cleanUp(): Promise<void> {
   // Published posts keep their render's row, so their views stay in the analytics.
   await db()
     .delete(renders)
-    .where(and(isNotNull(renders.deletedAt), ne(renders.status, "rendering"), isNull(renders.videoKey), notExists(itsPosts(undefined))));
+    .where(and(isNotNull(renders.deletedAt), notRendering, isNull(renders.videoKey), notExists(itsPosts(undefined))));
 }

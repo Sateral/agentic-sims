@@ -50,6 +50,20 @@
       "when": 1798084852222,
       "tag": "0006_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798087234218,
+      "tag": "0007_worker_api",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798087235817,
+      "tag": "0008_drop_old_queue",
+      "breakpoints": true
     }
   ]
 }

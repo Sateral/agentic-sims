@@ -38,11 +38,15 @@ export const renders = reels.table(
     /** Path or URL of a clip shown above the simulation (split-screen); null when none. */
     clip: text(),
     status: renderStatus().notNull().default("queued"),
+    /** How often a worker took this render; more than one means that it went silent before. */
+    attempts: integer().notNull().default(0),
+    /** Proves that a report comes from the worker that has this render now. New each time it is taken. */
+    leaseId: uuid().unique(),
+    /** Until when the render is that worker's. Its reports extend this; after it, any worker may take the render. */
+    leaseUntil: timestamp({ withTimezone: true }),
     progress: doublePrecision().notNull().default(0),
     framesDone: integer().notNull().default(0),
     framesTotal: integer(),
-    /** No longer used: where the video was on the PC that rendered it. Dropped in step 4. */
-    filePath: text(),
     /** The video's name in storage; null when it is not there (yet, or any more). */
     videoKey: text(),
     fileBytes: bigint({ mode: "number" }),
@@ -64,10 +68,12 @@ export const renders = reels.table(
   (t) => [index().on(t.sim), index().on(t.createdAt)],
 );
 
-/** The render worker's last sign of life, so the dashboard can tell whether it is running. */
+/** The render worker's last call, so the dashboard can tell whether it is running and on which code. */
 export const workers = reels.table("workers", {
   id: text().primaryKey(),
   seenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  /** Version of each simulation's code there. */
+  versions: jsonb().$type<Record<string, string>>().notNull().default({}),
 });
 
 /** A render published to one platform. */

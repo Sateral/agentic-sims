@@ -5,7 +5,6 @@
   "type": "module",
   "dependencies": {
     "@reels/core": "*",
-    "@reels/renderer": "*",
-    "@reels/services": "*"
+    "@reels/renderer": "*"
   }
 }
