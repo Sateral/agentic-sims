@@ -42,10 +42,11 @@ test("marble-knockout: the number of posts is what was asked for, and the tune n
   for (const [posts, postSize] of FIELDS) {
     let total = 0;
     for (let seed = 1; seed <= 8; seed++) {
+      // Floors with seats clear some posts away, so count without them.
+      const field = new SimRun(def, { seed, params: { posts, postSize, rules: "chase" } }).state as State;
+      total += (field.posts.length / 39350) * 1520;
       const run = new SimRun(def, { seed, params: { posts, postSize } }).runToEnd();
-      const state = run.state as State;
-      total += (state.posts.length / 39350) * 1520;
-      const notes = run.events.filter((e) => e.type === "note" && e.data?.lead).map((e) => e.time);
+      const notes = run.events.filter((e) => (e.type === "note" && e.data?.lead) || e.type === "beat").map((e) => e.time);
       notes.slice(1).forEach((t, i) => assert.ok(t - notes[i] < 3, `${posts} posts of ${postSize}%, seed ${seed}: silent at ${notes[i]} s`));
     }
     assert.ok(Math.abs(total / 8 / posts - 1) < 0.15, `asked for ${posts} posts of ${postSize}%, got ${total / 8}`);
@@ -65,4 +66,44 @@ test("marble-knockout: one marble is left, and it plays the end of the tune", ()
       assert.equal(last.data?.pitch, state.tune.notes.at(-1)!.pitch);
     }
   }
+});
+
+test("marble-knockout: every floor takes exactly one marble, never one that has a seat, and nobody gets stuck", () => {
+  for (const marbles of [2, 3, 4]) {
+    for (let seed = 1; seed <= 25; seed++) {
+      const run = new SimRun(def, { seed, params: { marbles } });
+      const state = run.state as State;
+      let floor = 0;
+      while (run.finishTime === null && !run.done) {
+        const seated = state.marbles.map((m) => m.seated);
+        for (const ev of run.advanceFrame().events) {
+          if (ev.type === "out") assert.ok(!seated[Number(ev.data?.marble)], `${marbles} marbles, seed ${seed}: eaten in a seat`);
+          if (ev.type !== "open") continue;
+          floor++;
+          assert.equal(state.marbles.filter((m) => m.out).length, floor, `${marbles} marbles, seed ${seed}, floor ${floor}`);
+        }
+      }
+      assert.ok(run.finishTime !== null, `${marbles} marbles, seed ${seed}: never finishes`);
+      assert.equal(floor, marbles - 1);
+    }
+  }
+});
+
+test("marble-knockout: being in front halfway does not decide who wins", () => {
+  let [races, kept] = [0, 0];
+  for (let seed = 1; seed <= 120; seed++) {
+    const run = new SimRun(def, { seed });
+    const state = run.state as State;
+    const leaders: number[] = [];
+    while (state.winner < 0 && !run.done) {
+      run.advanceFrame();
+      const left = state.marbles.filter((m) => !m.out);
+      leaders.push(state.marbles.indexOf(left.reduce((a, b) => (b.y > a.y ? b : a))));
+    }
+    if (state.winner < 0) continue;
+    races++;
+    if (leaders[Math.floor(leaders.length / 2)] === state.winner) kept++;
+  }
+  // Chance alone gives a third to a half, as two or three are left by then. Without seats it was 61%.
+  assert.ok(kept / races < 0.52, `the leader at halfway won ${kept} of ${races}`);
 });

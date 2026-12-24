@@ -80,7 +80,8 @@ Verdicts from people on earlier versions, to check your judgement against:
 |---|---|---|
 | marble-round | Boring, the same thing four times | No contest, and the marbles follow one path 4 s apart |
 | marble-knockout, first version (`eff8659`) | Looked staged | Bounce spread above 0.4; real physics stays under 0.1 |
-| marble-knockout, current | Great | Knockouts, real bounces |
+| marble-knockout, `rules=chase` | Great at first, later "never a huge competition" | Over 150 seeds the leader at halfway won 61%, and two marbles often left within seconds of each other. One video does not show this; many seeds do |
+| marble-knockout, `rules=seats` | Not judged yet | The bounce spread reads 0.08 to 0.11 because the rocking floor moves, not because bounces are staged |
 | maze-race, first version (four small panels) | Annoying beeps, generic look | 13 sounds a second, 8% of the sound sharp; tiny mazes in the timeline |
 | territory-battle, first version (dark circle) | Too quick, hard on the eyes | Three times the change per second of the current one, and 1.2 to 1.8% of the screen blinking all the time |
 | territory-battle, `paint=fade` | White tint on new squares still bothered the owner | Barely measurable. Visible only in the zoomed rows |

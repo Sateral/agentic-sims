@@ -27,3 +27,24 @@ export function out(ev: SimEvent): SoundCue[] {
     { preset: "bass", note: num(ev, "bass") - 12, gain: 0.35, reverb: 0.4 },
   ];
 }
+
+/** A marble drops into a seat. Each one sounds higher, so you hear them run out. */
+export function seat(ev: SimEvent): SoundCue[] {
+  return [
+    { preset: "chime", note: num(ev, "pitch"), gain: 0.22, pan: panOf(ev), reverb: 0.3 },
+    { preset: "kick", gain: 0.35 },
+  ];
+}
+
+/** The seats let go. */
+export function open(ev: SimEvent): SoundCue[] {
+  return [
+    { preset: "whoosh", gain: 0.3, reverb: 0.3 },
+    { preset: "bass", note: num(ev, "bass"), gain: 0.3, reverb: 0.3 },
+  ];
+}
+
+/** A heartbeat while the teeth come down, louder the closer they are. */
+export function beat(ev: SimEvent): SoundCue {
+  return { preset: "kick", gain: 0.16 + 0.24 * num(ev, "near") };
+}

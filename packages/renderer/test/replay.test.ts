@@ -36,7 +36,7 @@ const RENDERS: { sim: string; seed: number; params?: Record<string, unknown>; fi
     finishTime: 44.40833333333333,
     events: { go: 1, out: 2, beat: 344, lead: 5, swat: 4, count: 3, finish: 1, clatter: 24, resolve: 1 },
   },
-  { sim: "marble-knockout", seed: 78015, params: { posts: 60 }, finishTime: 31, events: { out: 3, run: 7, win: 1, note: 291, chord: 26, clack: 7, finish: 1 } },
+  { sim: "marble-knockout", seed: 78015, params: { posts: 60, rules: "chase" }, finishTime: 31, events: { out: 3, run: 7, win: 1, note: 291, chord: 26, clack: 7, finish: 1 } },
 ];
 
 for (const { sim, seed, params, finishTime, events } of RENDERS) {
