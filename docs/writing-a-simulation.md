@@ -63,19 +63,20 @@ The dashboard builds its form from `params`, and plays the simulation through be
 
 `npm test` moves every parameter to its extremes and through random combinations, and fails if any of them break.
 
-## Picking exciting runs
+## Skipping dull runs
 
-With `standings` (see Reviewing) and `casting`, automatic videos are the best of many runs instead of the first one of a
-good length:
+Automatic videos are left to chance: the first run of a good length is taken. A knockout may come early or late, and that
+is part of the game. With `standings` (see Reviewing) and `casting`, only really dull runs are skipped:
 
 ```ts
-casting: { runs: 60, keep: ["first", "second"] },
+casting: { dull: 0.3, keep: ["first", "second"] },
 ```
 
-`packages/casting/src/drama.ts` judges three things: pace (no long wait without a lead change, knockout or step forward),
-swing (how far behind the winner once was) and finale (how late it is decided). `keep` lists parameters to draw by chance
-first; use it for anything that decides what kind of video it is, or the most dramatic kind takes over. All runs are played
-in the browser, so keep the total under 3 s. `npm run scan -- my-sim` lists the scores.
+`packages/casting/src/drama.ts` scores three things: pace (no long wait without a lead change, knockout or step forward),
+swing (how far behind the winner once was) and finale (how late it is decided). Set `dull` so that about one run in ten
+falls below it (`npm run scan -- my-sim --count 200` lists the scores), and check that knockouts and endings stay as spread
+out as without it. `keep` lists parameters that a skip must not change; use it for anything that decides what kind of video
+it is. After 6 dull runs in a row the least dull one is taken.
 
 ## Text
 

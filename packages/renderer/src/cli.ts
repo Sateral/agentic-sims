@@ -13,10 +13,9 @@ const HELP = `Simulation Reels
                          [--fps 60] [--max-seconds 60] [--out dir] [--min s] [--max s]
                          [--preset medium]   (x264 preset; ultrafast..veryslow)
                          [--encoder x264|amf|nvenc]   (amf = AMD GPU, nvenc = NVIDIA GPU)
-                         [--count 60]        (runs to compare for --seed auto)
 
---seed auto plays many seeds without drawing them and renders the most dramatic one that finishes between
---min and --max seconds. The dashboard chooses the same way.
+--seed auto takes a random seed that finishes between --min and --max seconds, skipping only really dull runs.
+The dashboard chooses the same way.
 `;
 
 async function main() {
@@ -76,9 +75,8 @@ async function main() {
       let tuned = {};
       if (!values.seed || values.seed === "auto") {
         const [min, max] = windowFor(def);
-        const casting = values.count ? { ...def.casting, runs: Number(values.count) } : def.casting;
-        const result = pickSeed({ ...def, finishWindow: [min, max], casting }, Math.floor(Math.random() * 1e6), params);
-        if (!result.ending?.fits) throw new Error(`No run finishes within ${min}-${max} s; widen --min/--max or compare more with --count`);
+        const result = pickSeed({ ...def, finishWindow: [min, max] }, Math.floor(Math.random() * 1e6), params);
+        if (!result.ending?.fits) throw new Error(`No run finishes within ${min}-${max} s; try again or widen --min/--max`);
         ({ tuned } = result);
         seed = result.ending.seed;
         console.log(`Picked seed ${seed} (finishes at ${result.ending.finishTime.toFixed(1)} s, drama ${Math.round(result.ending.drama.score * 100)}%)`);
