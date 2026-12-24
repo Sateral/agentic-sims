@@ -9,7 +9,6 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before adding a module, a table, a job o
 - The dashboard must stay fully usable while the worker is off.
 - Look up current docs for a library before using its API.
 - Pull requests target `main`, one step each. Do not stack them.
-- `legacy/` is the 2025 app. Do not import from it or extend it.
 
 ## Checks
 
