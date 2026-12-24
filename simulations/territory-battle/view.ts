@@ -76,9 +76,8 @@ const PIECES = 400;
 const PIECE = 13;
 /** How close to the bar, as a share of the circle, a fighter counts as in danger. */
 const DANGER = 0.03;
-/** Seconds a headline stays before a less important one may replace it, and before news from the final duel may. */
+/** Seconds a headline stays before it goes back to the question everybody is waiting on. */
 const NEWS = 2.4;
-const DUEL_NEWS = 1.2;
 
 const clamp = (t: number) => Math.max(0, Math.min(1, t));
 /** `t` of colour b over a. */
@@ -139,8 +138,6 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   let message = hook;
   let messageAt = -1;
   let celebrated = false;
-  /** Who led the final duel when the headline last mentioned it, -1 before. */
-  let duelLeader = -1;
 
   const say = (text: string, time: number) => {
     message = headline.text = text;
@@ -367,16 +364,9 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         } else if (message !== text && f.time > latest.at + HOLD) say(text, f.time);
       } else if (latest && latest.at > messageAt) say(`${s.fighters[latest.fighter].name} is out!`, latest.at);
       else if (visited && visited.at > messageAt) say(`The cat hates ${s.fighters[visited.visit.target].name}!`, visited.at);
-      else if (messageAt >= 0 && f.time > messageAt + (duelLeader < 0 ? NEWS : DUEL_NEWS)) {
-        if (left.length > 2) {
-          if (message !== "Who is next?") say("Who is next?", f.time);
-        } else if (duelLeader < 0) {
-          duelLeader = s.leader;
-          say(`${left[0].name} or ${left[1].name}?`, f.time);
-        } else if (duelLeader !== s.leader) {
-          duelLeader = s.leader;
-          say(`${s.fighters[duelLeader].name} strikes back!`, f.time);
-        }
+      else if (messageAt >= 0 && f.time > messageAt + NEWS) {
+        const question = left.length > 2 ? "Who is next?" : `${left[0].name} or ${left[1].name}?`;
+        if (message !== question) say(question, f.time);
       }
       headline.scale.set(fitWidth() * (messageAt < 0 ? 1 : 1 + 0.12 * (1 - easeOut((f.time - messageAt) / 0.35))));
 
