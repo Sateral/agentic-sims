@@ -8,7 +8,6 @@ import pg from "pg";
 import { db, posts, renders, storageUsage } from "@reels/db";
 import type { Publisher } from "@reels/platforms";
 import * as services from "../src/index";
-import { queue, RENDER_QUEUE } from "../src/queue";
 
 // Runs in a database of its own, made and dropped here, on the server TEST_DATABASE_URL points to.
 const server = process.env.TEST_DATABASE_URL;
@@ -51,7 +50,6 @@ before(async () => {
 after(async () => {
   if (skip) return;
   bucketServer.close();
-  await services.closeQueue();
   await db().$client.end();
   await onServer(`drop database ${name}`);
 });
@@ -60,7 +58,6 @@ beforeEach(async () => {
   if (skip) return;
   await db().delete(renders);
   await db().delete(storageUsage);
-  await (await queue()).deleteAllJobs(RENDER_QUEUE);
   bucket.files.clear();
   bucket.requests = [];
   bucket.broken = false;
@@ -69,15 +66,21 @@ beforeEach(async () => {
 const recipe = { sim: "ring-escape", seed: 7, params: { rings: 5, speed: 0.1 + 0.2 }, hook: "Can it escape?" };
 const add = () => services.queueRender({ recipe, overrides: { rings: 5 }, engineVersion: "v1" });
 const read = async (id: string) => (await db().select().from(renders).where(eq(renders.id, id)))[0];
-const report = { frames: 120, seconds: 2, finishTime: 1.5, renderSeconds: 3, timeline: { bounce: [0.5, 1], finish: [1.5] }, thumbnail: Buffer.from("jpeg") };
+const report = { frames: 120, seconds: 2, finishTime: 1.5, renderSeconds: 3, timeline: { bounce: [0.5, 1], finish: [1.5] }, thumbnail: btoa("jpeg") };
+
+const versions = { "ring-escape": "v1" };
+/** Takes the next render as a worker would. */
+const claim = async () => (await services.claimRender({ versions }))!;
+/** What happens when a worker says nothing for too long. */
+const goSilent = (id: string) => db().update(renders).set({ leaseUntil: new Date(Date.now() - 1000) }).where(eq(renders.id, id));
 
 /** Does what the worker does with a render: takes it, stores its video and reports it done. */
 async function finished() {
   const { id } = await add();
-  await services.startRender(id, () => "v1");
-  const link = await services.uploadLink(id, 5);
+  const { lease } = await claim();
+  const link = await services.uploadLink(lease, 5);
   await fetch(link.url, { method: "PUT", headers: link.headers, body: "video" });
-  await services.finishRender(id, report);
+  await services.finishRender({ lease, ...report });
   return id;
 }
 const usage = async () => (await db().select().from(storageUsage))[0];
@@ -85,24 +88,73 @@ const post = (renderId: string) => services.queuePost({ renderId, platform: "you
 
 test("a queued render keeps its full recipe, and the worker gets exactly that", { skip }, async () => {
   const { id } = await add();
-  assert.equal((await (await queue()).fetch(RENDER_QUEUE)).length, 1);
-  assert.deepEqual(await services.startRender(id, () => "v1"), { id, ...recipe });
+  const job = await claim();
+  assert.deepEqual([job.id, job.recipe], [id, recipe]);
   assert.equal((await read(id)).status, "rendering");
+  assert.equal(await claim(), null, "it is handed out once");
 });
 
-test("a worker with other simulation code refuses, and retrying fixes the version", { skip }, async () => {
+test("workers asking at the same time get different renders, oldest first", { skip }, async () => {
+  const ids = [];
+  for (let i = 0; i < 4; i++) ids.push((await add()).id);
+  assert.equal((await claim()).id, ids[0]);
+  const jobs = await Promise.all(Array.from({ length: 5 }, claim));
+  assert.deepEqual(jobs.flatMap((j) => j?.id ?? []).sort(), ids.slice(1).sort());
+});
+
+test("a worker only gets renders for the code it has, and retrying moves a waiting one to the new code", { skip }, async () => {
   const { id } = await add();
-  assert.equal(await services.startRender(id, () => "v2"), null);
-  assert.match((await read(id)).error!, /git pull/);
+  assert.equal(await services.claimRender({ versions: { "ring-escape": "v2" } }), null);
+  assert.deepEqual(await services.workerStatus(), { online: true, versions: { "ring-escape": "v2" } });
   await services.retryRender(id, { ...recipe, params: { rings: 6 } }, "v2");
-  assert.deepEqual((await services.startRender(id, () => "v2"))?.params, { rings: 6 });
+  const job = await services.claimRender({ versions: { "ring-escape": "v2" } });
+  assert.deepEqual(job?.recipe.params, { rings: 6 });
+});
+
+test("a render whose worker went silent goes to another, and the first can no longer touch it", { skip }, async () => {
+  const { id } = await add();
+  const first = await claim();
+  await goSilent(id);
+  assert.equal((await services.getRender(id))?.render.status, "queued", "shown as waiting");
+  const second = await claim();
+  assert.equal(second.id, id);
+  assert.deepEqual(await services.reportProgress({ lease: first.lease, frames: 5, totalFrames: 10 }), { stop: true });
+  await assert.rejects(services.uploadLink(first.lease, 5), services.Refused);
+  await assert.rejects(services.finishRender({ lease: first.lease, ...report }), services.Refused);
+  await services.failRender({ lease: first.lease, error: "late", again: false });
+  assert.equal((await read(id)).status, "rendering");
+  await services.finishRender({ lease: second.lease, ...report });
+  await services.finishRender({ lease: second.lease, ...report }); // its first answer got lost
+  assert.equal((await read(id)).status, "done");
+});
+
+test("reports keep a render with its worker", { skip }, async () => {
+  const { id } = await add();
+  const { lease } = await claim();
+  await goSilent(id);
+  assert.deepEqual(await services.reportProgress({ lease, frames: 5, totalFrames: 10 }), { stop: false });
+  assert.equal(await claim(), null);
+  assert.equal((await read(id)).progress, 0.5);
+});
+
+test("a render that silences its worker three times fails, and one given back on purpose does not", { skip }, async () => {
+  const { id } = await add();
+  for (let i = 0; i < 5; i++) await services.failRender({ lease: (await claim()).lease, error: "", again: true });
+  for (let i = 0; i < 3; i++) {
+    assert.equal((await claim()).id, id);
+    await goSilent(id);
+  }
+  assert.equal(await claim(), null);
+  assert.match((await read(id)).error!, /stopped 3 times/);
+  await services.retryRender(id, recipe, "v1");
+  assert.equal((await claim()).id, id);
 });
 
 test("only a failed render can be retried", { skip }, async () => {
   const id = await finished();
   await services.retryRender(id, recipe, "v2");
   assert.equal((await read(id)).status, "done");
-  assert.equal(await services.startRender(id, () => "v1"), null, "finished work is never redone");
+  assert.equal(await claim(), null, "finished work is never redone");
 });
 
 test("a finished render stores its timeline and counts, and lists leave the timeline out", { skip }, async () => {
@@ -127,27 +179,29 @@ test("a video goes into storage, and can be watched through a link", { skip }, a
 test("no upload is allowed past the storage limits", { skip }, async () => {
   const { bytes, writes, reads } = services.STORAGE_LIMITS;
   const { id } = await add();
-  await services.startRender(id, () => "v1");
-  await assert.rejects(services.uploadLink(id, bytes + 1), /at its limit/);
+  const { lease } = await claim();
+  await assert.rejects(services.uploadLink(lease, bytes + 1), /at its limit/);
   assert.equal((await read(id)).videoKey, null, "a refused upload takes no room");
 
   await db().insert(storageUsage).values({ month: new Date().toISOString().slice(0, 7), writes: writes - 3, reads });
-  await services.uploadLink(id, bytes - 1);
-  await assert.rejects(services.uploadLink(id, 5), /limit on storage writes/);
+  await services.uploadLink(lease, bytes - 1);
+  await assert.rejects(services.uploadLink(lease, 5), /limit on storage writes/);
   assert.equal((await usage()).writes, writes);
-  await services.finishRender(id, report);
+  await services.finishRender({ lease, ...report });
   await assert.rejects(services.watchLink(id), /limit on storage reads/);
 
   const next = await add();
-  assert.equal(await services.startRender(next.id, () => "v1"), null, "and nothing is rendered that would not fit");
-  assert.match((await read(next.id)).error!, /at its limit/);
+  assert.equal(await claim(), null, "and nothing is rendered that would not fit");
+  assert.equal((await read(next.id)).status, "queued");
+  assert.match((await services.storageProblem())!, /at its limit/, "with a reason to show");
   assert.deepEqual(bucket.requests, []);
 });
 
 test("two uploads at once cannot both take the last room", { skip }, async () => {
-  const ids = [(await add()).id, (await add()).id];
-  for (const id of ids) await services.startRender(id, () => "v1");
-  const results = await Promise.allSettled(ids.map((id) => services.uploadLink(id, services.STORAGE_LIMITS.bytes * 0.6)));
+  await add();
+  await add();
+  const leases = [(await claim()).lease, (await claim()).lease];
+  const results = await Promise.allSettled(leases.map((lease) => services.uploadLink(lease, services.STORAGE_LIMITS.bytes * 0.6)));
   assert.deepEqual(results.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
 });
 
@@ -159,12 +213,18 @@ test("deleting a render removes its video, stops one that is running, and drops 
   assert.equal(await read(id), undefined);
 
   const running = await add();
-  await services.startRender(running.id, () => "v1");
+  const { lease } = await claim();
   await services.deleteRenders([running.id]);
-  assert.equal(await services.reportProgress(running.id, 10, 100), true, "the worker is told to stop");
-  await assert.rejects(services.uploadLink(running.id, 5), /deleted/);
-  await services.failRender(running.id, "Deleted");
+  assert.deepEqual(await services.reportProgress({ lease, frames: 10, totalFrames: 100 }), { stop: true });
+  await assert.rejects(services.uploadLink(lease, 5), /deleted/);
+  await services.failRender({ lease, error: "Deleted", again: false });
   assert.equal(await read(running.id), undefined);
+
+  const silent = await add();
+  await claim();
+  await goSilent(silent.id);
+  await services.deleteRenders([silent.id]);
+  assert.equal(await read(silent.id), undefined, "no worker has to be around for it");
 });
 
 test("a video that cannot be deleted stays on record until it can", { skip }, async () => {
@@ -181,9 +241,9 @@ test("a video that cannot be deleted stays on record until it can", { skip }, as
 
 test("videos go when their upload failed or they are old, and stay while a post waits", { skip }, async () => {
   const half = await add();
-  await services.startRender(half.id, () => "v1");
-  await services.uploadLink(half.id, 5);
-  await services.failRender(half.id, "Could not upload");
+  const { lease } = await claim();
+  await services.uploadLink(lease, 5);
+  await services.failRender({ lease, error: "Could not upload", again: false });
   assert.equal((await read(half.id)).videoKey, null);
 
   const [old, posting] = [await finished(), await finished()];
@@ -283,10 +343,4 @@ test("a cut-off upload is settled by asking, and one that never began is started
   assert.equal((await postRow(never.id)).status, "published");
   assert.equal((await postRow(running.id)).status, "uploading", "one that is under way is left alone");
   assert.equal(calls.filter((c) => c.startsWith("send")).length, 1);
-});
-
-test("a row without a recipe, from an older version, fails with a reason", { skip }, async () => {
-  const [old] = await db().insert(renders).values({ sim: "ring-escape", seed: 1 }).returning();
-  assert.equal(await services.startRender(old.id, () => "v1"), null);
-  assert.match((await read(old.id)).error!, /Retry render/);
 });

@@ -15,7 +15,7 @@ packages/review         CLI: turns a video into pictures and measurements that C
 packages/db             Drizzle schema (Postgres schema "reels"): renders, posts, metric snapshots
 packages/platforms      YouTube uploads and view counts
 packages/storage        the Cloudflare R2 bucket where videos wait until they are posted
-packages/services       every rule: renders, posts, accounts, metrics, the job queue
+packages/services       every rule: renders, posts, accounts, metrics, handing out jobs
 packages/tunes          melodies and backing music that simulations share
 packages/worker         runs on your PC: renders queued videos and stores them
 apps/web                Next.js dashboard: start renders, watch progress, play videos
@@ -65,23 +65,37 @@ the gyan.dev full build, set via `FFMPEG_PATH`.
 The render log prints which graphics device Chromium is using. With a real GPU a 60 s video renders in a few
 minutes; on a machine without one (SwiftShader) it runs at about 2 frames per second.
 
-## Database and worker
+## Worker
 
-Copy `.env.example` to `.env` and fill in the Neon connection strings (pooled and direct) and the
-[video storage](#video-storage) values. Then:
+The worker runs on the PC that renders. It needs two lines in `.env`, and no database, storage or YouTube keys:
 
 ```bash
-npm run db:migrate                             # create or update the tables (safe to re-run)
-npm run worker                                 # leave running: processes queued renders one at a time
-npm run enqueue -- ring-escape --seed auto     # queue a render; its progress is stored in reels.renders
-npm run db:studio                              # browse the tables
-npm run dashboard                              # http://localhost:3000
+DASHBOARD_URL="https://<your-app>.vercel.app"  # or http://localhost:3000
+WORKER_KEY="..."                               # the same random text (16+ characters) as on the dashboard
+```
+
+```bash
+npm run worker                                 # leave running: renders what is queued, one at a time
 ```
 
 The dashboard works without the worker: you can browse, watch, post, delete, check views and queue new renders.
 The worker only renders, and catches up on what was queued while it was off. The sidebar shows whether it is on.
+Ctrl+C puts an unfinished render back in the queue; after a crash it becomes available again within 2 minutes.
 A queued render fixes its settings, caption and code version. If the worker has other simulation code than the
-dashboard, it refuses the render and says so: run `git pull` and `npm install` on that PC, restart it, and retry.
+dashboard, the render waits and the sidebar says **Worker needs an update**: run `git pull` and `npm install` on that PC
+and start it again.
+
+## Running the dashboard yourself
+
+Only needed to work on the dashboard; otherwise use the [hosted one](#hosting-the-dashboard-on-vercel). Copy
+`.env.example` to `.env` and fill in the Neon connection strings (the direct one is only for migrations), the
+[video storage](#video-storage) values and `WORKER_KEY`. Then:
+
+```bash
+npm run db:migrate                             # create or update the tables (safe to re-run)
+npm run db:studio                              # browse the tables
+npm run dashboard                              # http://localhost:3000
+```
 
 Schema changes: edit `packages/db/src/schema.ts`, run `npm run db:generate`, commit the new file in
 `packages/db/drizzle/`, then `npm run db:migrate`. The v2 tables live in the `reels` Postgres schema, so the
@@ -95,8 +109,8 @@ are deleted after that (or after 13 days). One-time setup:
 1. Create a bucket with the Standard storage class and public access off. Add a lifecycle rule that deletes objects
    after 14 days, in case our own cleanup ever fails.
 2. Create an **Account API token** with **Object Read & Write** on that one bucket.
-3. Set `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` in `.env`, and in Vercel for the
-   hosted dashboard.
+3. Set `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` in Vercel, and in `.env` if you
+   run the dashboard yourself.
 
 R2 is free up to 10 GB, a million writes and ten million reads a month, and has no spending cap. The app therefore stops
 at 2 GB, 10,000 writes and 100,000 reads; **Settings** shows how much is used.
@@ -120,13 +134,13 @@ project, every upload is forced to private, whatever privacy you pick.
 
 ## Hosting the dashboard on Vercel
 
-The dashboard can run on Vercel while the worker keeps rendering on your PC: both talk through the
-Neon database, so renders queued from the hosted dashboard are picked up by `npm run worker`.
+The dashboard runs on Vercel while the worker keeps rendering on your PC. The worker asks the dashboard for work, so
+renders queued there are picked up by `npm run worker`.
 
 1. In Vercel, **Add New → Project**, import this repository, set **Root Directory** to `apps/web`
    (framework Next.js is detected; keep the default install and build commands).
-2. Add these environment variables (Production): `DATABASE_URL`, `DATABASE_URL_DIRECT`,
-   the four `R2_` values, `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `DASHBOARD_PASSWORD` (anyone with the URL can
+2. Add these environment variables (Production): `DATABASE_URL`, the four `R2_` values, `WORKER_KEY` (the
+   text your worker sends; 16+ characters), `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `DASHBOARD_PASSWORD` (anyone with the URL can
    otherwise queue renders and post to your channel) and `CRON_SECRET` (any random text of 16+
    characters; it protects the hourly call).
 3. Deploy. In Google Cloud, add `https://<your-app>.vercel.app/api/youtube/callback` as another

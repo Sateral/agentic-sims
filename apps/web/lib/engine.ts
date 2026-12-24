@@ -7,3 +7,8 @@ const versions = JSON.parse(process.env.ENGINE_VERSIONS!) as Record<string, stri
 export function engineVersion(sim: string): string {
   return versions[sim];
 }
+
+/** Whether a machine has the same code as this dashboard for every simulation. */
+export function sameEngine(there: Record<string, string>): boolean {
+  return Object.entries(versions).every(([sim, version]) => there[sim] === version);
+}
