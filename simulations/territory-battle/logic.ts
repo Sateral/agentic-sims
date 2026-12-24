@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { look, track, type InitContext, type Rng, type StepContext } from "@reels/core";
+import { track, type InitContext, type Rng, type StepContext } from "@reels/core";
 import { music, pickBand } from "@reels/tunes";
 import { ALGORITHM_NAMES, ALGORITHMS, barAt, CAT, fight, leaderOf, type AlgorithmId, type Battle, type Move } from "./battle";
 import { distance, FREE, makeBoard, type Board } from "./board";
@@ -7,6 +7,7 @@ import { swatted, VISIT_SECONDS, type Hit, type Visit } from "./cat";
 
 const SLOTS = ["first", "second", "third", "fourth"] as const;
 const PAINT_STYLES = ["grow", "fade", "instant"] as const;
+export const THEMES = ["embers", "graphite", "bright", "dark"] as const;
 const fighter = (value: AlgorithmId, title: string) => z.enum(ALGORITHMS).default(value).meta({ title, labels: ALGORITHM_NAMES });
 
 export const params = z.object({
@@ -21,7 +22,7 @@ export const params = z.object({
     description: "Looks for starting spots this fighter wins from. The battle itself is never faked, so in rare matchups someone else wins.",
     labels: { any: "Anyone", first: "Fighter 1", second: "Fighter 2", third: "Fighter 3", fourth: "Fighter 4" },
   }),
-  size: z.number().int().min(17).max(49).default(37).meta({ title: "Board size", description: "Squares across the circle." }),
+  size: z.number().int().min(17).max(241).default(181).meta({ title: "Board size", description: "Squares across the circle." }),
   /** Seconds from GO until only one fighter is left, without the pauses at knockouts. */
   battleSeconds: z.number().min(10).max(48).default(36).meta({ title: "Battle length", unit: "s" }),
   cats: z.number().int().min(0).max(2).default(0).meta({
@@ -51,7 +52,11 @@ export const params = z.object({
   music,
   /** Picks the key, chords and pattern of the soundtrack. */
   song: z.number().int().min(0).max(999).default(0).meta({ title: "Song number" }),
-  look,
+  look: z.enum(THEMES).default("embers").meta({
+    title: "Look",
+    description: "In Embers, land that nobody fights over goes dim and only the borders stay lit.",
+    labels: { embers: "Embers", graphite: "Graphite", bright: "Bright", dark: "First dark look" },
+  }),
 });
 export type Params = z.infer<typeof params>;
 
@@ -61,10 +66,11 @@ export const INTRO = 3 * track.BEAT;
 export const HOLD = 0.6;
 /** Seconds the winner takes to fill the rest of the circle. */
 const VICTORY_LAP = 2.4;
-/** One in so many tiles that the cat knocks off is heard. */
-const CLATTER = 14;
-/** Starting spots to try when looking for a good battle. */
+/** One in so many tiles that the cat knocks off is heard. On a fine board it has more to knock off, so fewer. */
+const clatter = (tiles: number) => Math.max(14, Math.round(tiles / 78));
+/** Starting spots to try when looking for a good battle, and how many tiles those boards may have in all: a fine board takes long. */
 const ATTEMPTS = 60;
+const TILES = 400_000;
 /** Tries after which any winner is fine, so that every choice of settings still gives a video. */
 const GIVE_UP = 300;
 
@@ -115,8 +121,8 @@ export function vary(rng: Rng): Partial<Params> {
     second: draw(),
     third: draw(),
     fourth: draw(),
-    winner: rng.pick(SLOTS.slice(0, fighters)),
-    size: 2 * rng.int(15, 19) + 1,
+    // These two were picked here once. The draws stay, so that every seed keeps its other values.
+    ...(rng.next(), rng.next(), {}),
     battleSeconds: rng.range(33, 39),
     song: rng.int(0, 999),
     paint: rng.pick(PAINT_STYLES),
@@ -163,15 +169,21 @@ function score(b: Battle, tiles: number, cats: number): number {
   return s;
 }
 
-export function init(p: Params, { rng }: InitContext): State {
-  const ids = activeSlots(p).map((slot) => p[slot]);
+/** The last battle that was looked for. The dashboard plays the same one several times, and finding it takes seconds. */
+let latest: { key: string; battle: Battle } | null = null;
+
+function findBattle(p: Params, ids: AlgorithmId[], board: Board, rng: Rng): Battle {
   const wanted = p.winner === "any" ? -1 : SLOTS.indexOf(p.winner);
-  const board = makeBoard(p.size);
+  // The first number stands for the seed.
+  let turned = rng.range(0, Math.PI * 2);
+  const key = JSON.stringify([turned, ids, wanted, p.size, p.cats, p.taken, p.duel]);
+  if (latest?.key === key) return latest.battle;
   const middle = (p.size - 1) / 2;
   let best: Battle | null = null;
   let least = Infinity;
-  for (let i = 0; !best || (i < ATTEMPTS && least > 0.25); i++) {
-    const turned = rng.range(0, Math.PI * 2);
+  const attempts = Math.min(ATTEMPTS, Math.ceil(TILES / board.tiles.length));
+  for (let i = 0; !best || (i < attempts && least > 0.25); i++) {
+    if (i > 0) turned = rng.range(0, Math.PI * 2);
     const places = ids.map((_, k) => k);
     for (let k = places.length - 1; k > 0; k--) {
       const j = rng.int(0, k);
@@ -187,7 +199,14 @@ export function init(p: Params, { rng }: InitContext): State {
     const s = score(battle, board.tiles.length, p.cats);
     if (s < least) [least, best] = [s, battle];
   }
+  latest = { key, battle: best };
+  return best;
+}
 
+export function init(p: Params, { rng }: InitContext): State {
+  const ids = activeSlots(p).map((slot) => p[slot]);
+  const board = makeBoard(p.size);
+  const best = findBattle(p, ids, board, rng);
   const decided = best.knockouts[best.knockouts.length - 1];
   const state: State = {
     board,
@@ -270,7 +289,7 @@ function swat(s: State, emit: StepContext["emit"]): void {
       const { shoulder, swats } = now.visit;
       emit("swat", { swat, pan: Math.max(-0.6, Math.min(0.6, shoulder.x + swats[swat].reach * Math.cos(swats[swat].from))), pulse: s.pulse, song: s.song });
     }
-    if (now.gone % CLATTER === 0) emit("clatter", { pan: ((tile % s.board.width) / s.board.width - 0.5) * 0.8, pulse: s.pulse, song: s.song });
+    if (now.gone % clatter(s.board.tiles.length) === 0) emit("clatter", { pan: ((tile % s.board.width) / s.board.width - 0.5) * 0.8, pulse: s.pulse, song: s.song });
     s.owner[tile] = FREE;
     s.fighters[owner].land--;
     now.gone++;

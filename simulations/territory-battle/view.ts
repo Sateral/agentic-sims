@@ -15,19 +15,45 @@ export const LOOKS: Record<AlgorithmId, { color: number; style: string; darkText
 };
 const INK = 0x2a2522;
 const WHITE = 0xffffff;
-const THEMES = {
-  bright: { paper: 0xf6f0e4, empty: 0xe6ddcc, ink: INK, disc: WHITE, spot: WHITE, spotEdge: INK },
-  dark: { paper: 0x161210, empty: 0x2c2622, ink: CREAM, disc: 0x161210, spot: CREAM, spotEdge: 0x161210 },
+interface Theme {
+  dark: boolean;
+  paper: number;
+  empty: number;
+  ink: number;
+  /** Less important text. */
+  soft: number;
+  /** How dark the gaps between tiles are: 1 is the colour of the paper, less lets the tiles shine through. */
+  gaps: number;
+  /** How much of its colour land keeps where nobody fights over it, if it goes dim. */
+  dim?: number;
+  /** Fighters whose usual colour does not work here. */
+  colors: Partial<Record<AlgorithmId, number>>;
+}
+const THEMES: Record<Params["look"], Theme> = {
+  embers: {
+    dark: true, paper: 0x111214, empty: 0x1d1f22, ink: 0xf2f1ee, soft: 0x9d9ea3, gaps: 0.6, dim: 0.42,
+    colors: { bfs: 0x3fcfa4, dfs: 0xff7a55, random: 0x9672f5, hunter: 0xffcf5a, spiral: 0xffb4da, rim: 0x62b6fa },
+  },
+  graphite: {
+    dark: true, paper: 0x1b1c1f, empty: 0x2a2c30, ink: 0xeceae6, soft: 0xa9a8a6, gaps: 0.45,
+    colors: { bfs: 0x5fc4a3, dfs: 0xee7a5f, random: 0x9680e2, hunter: 0xf5d67f, spiral: 0xf9c3da, rim: 0x6cb2f2 },
+  },
+  bright: { dark: false, paper: 0xf6f0e4, empty: 0xe6ddcc, ink: INK, soft: INK, gaps: 1, colors: {} },
+  dark: { dark: true, paper: 0x161210, empty: 0x2c2622, ink: CREAM, soft: CREAM, gaps: 1, colors: { random: 0x9a6fc6, rim: 0xb5cbe0 } },
 };
-/** Stand-ins for colours that are too deep to see on a dark background. */
-const LIGHTER: Partial<Record<AlgorithmId, number>> = { random: 0x9a6fc6, rim: 0xb5cbe0 };
 const FONT = "Bricolage Grotesque, Arial, sans-serif";
 const MARGIN = 36;
 /** The circle ends above y = 1590; Shorts and TikTok cover the area below with their own buttons. */
 const CENTER_Y = 1076;
 const RADIUS = 504;
-/** Space between tiles. */
+/** Space between tiles, and the most of a tile it may take. */
 const GAP = 2.5;
+const GAP_SHARE = 0.12;
+/** Seconds new land glows before it goes dim. */
+const GLOW = 0.9;
+/** The paw throws about so many pieces at most, however many tiles it hits, and none smaller than this. */
+const PIECES = 400;
+const PIECE = 13;
 /** How close to the bar, as a share of the circle, a fighter counts as in danger. */
 const DANGER = 0.03;
 /** Seconds a headline stays before a less important one may replace it, and before news from the final duel may. */
@@ -35,13 +61,18 @@ const NEWS = 2.4;
 const DUEL_NEWS = 1.2;
 
 const clamp = (t: number) => Math.max(0, Math.min(1, t));
+/** `t` of colour b over a. */
+function mix(a: number, b: number, t: number): number {
+  const ch = (s: number) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t) << s;
+  return ch(16) | ch(8) | ch(0);
+}
 const easeOut = (t: number) => 1 - (1 - clamp(t)) ** 3;
 
 export function view(ctx: ViewContext<Params>): SimView<State> {
   const { pixi, stage, width, height, params, hook, rng } = ctx;
   const { Graphics, Text, Container } = pixi;
   const theme = THEMES[params.look];
-  const colorOf = (id: AlgorithmId) => (params.look === "dark" && LIGHTER[id]) || LOOKS[id].color;
+  const colorOf = (id: AlgorithmId) => theme.colors[id] ?? LOOKS[id].color;
   type Label = InstanceType<typeof Text>;
 
   const label = (text: string, size: number, fill: number, weight: "600" | "800" = "800"): Label => {
@@ -53,12 +84,11 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   const background = new Graphics().rect(0, 0, width, height).fill({ color: theme.paper });
   const headline = label(hook, 82, theme.ink);
   headline.position.set(width / 2, 170);
-  const rule = label("", 44, theme.ink);
+  const rule = label("", 44, theme.soft);
   rule.position.set(width / 2, 500);
   const arena = new Container();
   arena.position.set(width / 2 - RADIUS, CENTER_Y - RADIUS);
-  const empty = new Graphics();
-  const land = new Graphics();
+  const land = new Container();
   const changing = new Graphics();
   const falling = new Graphics();
   const marks = new Container();
@@ -67,10 +97,10 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   const digit = label("3", 150, theme.ink);
   const countdown = new Container();
   countdown.position.set(width / 2, CENTER_Y);
-  countdown.addChild(new Graphics().circle(0, 0, 120).fill({ color: theme.disc }).stroke({ width: 12, color: theme.ink }), digit);
-  arena.addChild(empty, land, changing, falling, marks, flying);
+  countdown.addChild(new Graphics().circle(0, 0, 120).fill({ color: theme.dark ? theme.paper : WHITE }).stroke({ width: 12, color: theme.ink }), digit);
+  arena.addChild(land, falling, marks, flying);
   stage.addChild(background, arena);
-  const paw = makePaw(ctx, width / 2, CENTER_Y, RADIUS, params.look);
+  const paw = makePaw(ctx, width / 2, CENTER_Y, RADIUS, theme.dark ? "dark" : "bright");
   // On top, so that the numbers stay readable while tiles fly past.
   stage.addChild(headline, rule, confettiGfx, countdown);
 
@@ -110,7 +140,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       const strike = new Graphics().rect(-name.width / 2 - 8, -71, name.width + 16, 7).fill({ color });
       const share = label("0%", 76, color);
       share.position.set(0, 10);
-      const style = label(look.style, 32, theme.ink, "600");
+      const style = label(look.style, 32, theme.soft, "600");
       style.position.set(0, 74);
       style.scale.set(Math.min(1, (column - 16) / style.width));
       box.addChild(name, strike, share, style);
@@ -118,53 +148,75 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
 
       const x = ((f.start % s.board.width) + 0.5) * tile;
       const y = (Math.floor(f.start / s.board.width) + 0.5) * tile;
-      const ring = new Graphics().circle(0, 0, tile * 0.8).fill({ color: theme.spot }).stroke({ width: tile * 0.24, color: theme.spotEdge });
+      const ring = new Graphics().circle(0, 0, 21).fill({ color: theme.dark ? theme.ink : WHITE }).stroke({ width: 6.5, color: theme.dark ? theme.paper : INK });
       // The name shows who starts where, and leaves once the fight is on.
       const tag = new Container();
-      const text = label(f.name, 44, look.darkText || params.look === "dark" ? INK : WHITE);
+      const text = label(f.name, 44, look.darkText || theme.dark ? INK : WHITE);
       tag.addChild(new Graphics().roundRect(-text.width / 2 - 20, -34, text.width + 40, 68, 34).fill({ color }), text);
       ring.position.set(x, y);
       tag.position.set(x, y - 72);
       marks.addChild(ring, tag);
       cards.push({ box, share, tag, ring, strike });
     });
-    addTiles(empty, s, s.board.tiles);
-    empty.fill({ color: theme.empty });
+    addBoard(s);
   }
 
-  /** `scale` shrinks tiles around their middle. */
-  const addTiles = (g: InstanceType<typeof Graphics>, s: State, tiles: number[], scale = 1) => {
+  /** The board as a picture with one pixel for each tile: thousands of shapes would take too long to draw. */
+  let pixels = new Uint32Array(0);
+  let picture: InstanceType<typeof pixi.BufferImageSource>;
+
+  function addBoard(s: State) {
     const w = s.board.width;
-    const size = (tile - GAP) * scale;
-    for (const t of tiles) {
-      g.roundRect(((t % w) + 0.5) * tile - size / 2, (Math.floor(t / w) + 0.5) * tile - size / 2, size, size, size * 0.16);
-    }
-  };
+    pixels = new Uint32Array(w * w);
+    picture = new pixi.BufferImageSource({ resource: new Uint8Array(pixels.buffer), width: w, height: w, format: "rgba8unorm", scaleMode: "nearest" });
+    const tiles = new pixi.Sprite(new pixi.Texture({ source: picture }));
 
-  function drawLand(s: State) {
-    land.clear();
-    s.fighters.forEach((f, i) => {
-      if (!f.land) return;
-      addTiles(land, s, s.board.tiles.filter((t) => s.owner[t] === i));
-      land.fill({ color: colorOf(f.id) });
-    });
+    // The gaps lie over it as a second picture that never changes.
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 2 * RADIUS;
+    const pen = canvas.getContext("2d")!;
+    pen.fillStyle = `#${theme.paper.toString(16).padStart(6, "0")}`;
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+    pen.globalCompositeOperation = "destination-out";
+    const size = tile - Math.min(GAP, tile * GAP_SHARE);
+    pen.beginPath();
+    for (const t of s.board.tiles) pen.roundRect(((t % w) + 0.5) * tile - size / 2, (Math.floor(t / w) + 0.5) * tile - size / 2, size, size, size * 0.16);
+    pen.fill();
+    const gaps = new pixi.Sprite(pixi.Texture.from(canvas));
+    gaps.alpha = theme.gaps;
+    for (const sprite of [tiles, gaps]) sprite.setSize(2 * RADIUS);
+    land.addChild(tiles, changing, gaps);
   }
 
-  /** Newly painted tiles: the old colour stays on top of the finished land while the new one grows over it, or while it fades. */
-  function drawChanging(s: State, time: number) {
+  /** What a tile looks like. In a theme with dim land, new land and borders are lit. */
+  function tileColor(s: State, t: number, time: number, colors: number[], dimmed: number[]): number {
+    const owner = s.owner[t];
+    if (owner === FREE) return theme.empty;
+    if (!theme.dim || s.board.next[t].some((n) => n >= 0 && s.owner[n] !== owner)) return colors[owner];
+    return mix(dimmed[owner], colors[owner], clamp(1 - (time - s.since[t]) / GLOW));
+  }
+
+  function drawLand(s: State, time: number) {
+    const w = s.board.width;
+    const colors = s.fighters.map((f) => colorOf(f.id));
+    const dimmed = colors.map((color) => mix(theme.paper, color, theme.dim ?? 1));
+    const before = (t: number) => (s.before[t] === FREE ? theme.empty : colors[s.before[t]]);
     changing.clear();
-    if (params.paint === "instant") return;
-    const ownerColor = (owner: number) => (owner === FREE ? theme.empty : colorOf(s.fighters[owner].id));
     for (const t of s.board.tiles) {
+      let color = tileColor(s, t, time, colors, dimmed);
       const age = (time - s.since[t]) / params.paintSeconds;
-      if (s.owner[t] === FREE || age >= 1) continue;
-      // Slightly larger, so the edge of the tile underneath does not show.
-      addTiles(changing, s, [t], 1.04);
-      changing.fill({ color: ownerColor(s.before[t]), alpha: params.paint === "fade" ? 1 - age : 1 });
-      if (params.paint !== "grow") continue;
-      addTiles(changing, s, [t], 0.3 + 0.7 * easeOut(age));
-      changing.fill({ color: ownerColor(s.owner[t]) });
+      if (s.owner[t] !== FREE && age < 1 && params.paint !== "instant") {
+        // The new colour grows over the old one, or fades in.
+        if (params.paint === "grow") {
+          const size = tile * (0.3 + 0.7 * easeOut(age));
+          changing.rect(((t % w) + 0.5) * tile - size / 2, (Math.floor(t / w) + 0.5) * tile - size / 2, size, size).fill({ color });
+          color = before(t);
+        } else color = mix(before(t), color, age);
+      }
+      // Red comes first in memory.
+      pixels[t] = 0xff000000 | ((color & 255) << 16) | (color & 0xff00) | (color >> 16);
     }
+    picture.update();
   }
 
   /** Lost land shrinks away, starting where that fighter started. */
@@ -177,7 +229,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         const size = tile * (1 - clamp((time - at - 0.1 - (0.3 * k) / tiles.length) / 0.2));
         if (size > 0) falling.roundRect(((t % w) + 0.5) * tile - size / 2, (Math.floor(t / w) + 0.5) * tile - size / 2, size, size, size * 0.15);
       });
-      falling.fill({ color: colorOf(s.fighters[fighter].id) });
+      falling.fill({ color: mix(theme.paper, colorOf(s.fighters[fighter].id), theme.dim ?? 1) });
     }
   }
 
@@ -187,7 +239,9 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     flying.clear();
     for (const { visit, at, hits, gone } of s.visits) {
       if (time > at + 3) continue;
-      for (const hit of hits.slice(0, gone)) {
+      const every = Math.ceil(hits.length / PIECES);
+      for (let k = 0; k < gone; k += every) {
+        const hit = hits[k];
         const age = time - at - hit.at;
         // Scatter that looks random and is the same every time.
         const [a, b, c] = [12.9898, 78.233, 37.719].map((k) => Math.abs(Math.sin(hit.tile * k) * 43758.5453) % 1);
@@ -201,7 +255,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         const px = x + ((-dy / reach) * way * speed + 500 * (b - 0.5)) * age;
         const py = y + ((dx / reach) * way * speed - 500 * c - 200) * age + 1300 * age * age;
         if (py > height) continue;
-        const half = (tile - GAP) * 0.5 * (1 + 0.5 * Math.min(1, age * 3));
+        const half = Math.max(PIECE, tile - GAP) * 0.5 * (1 + 0.5 * Math.min(1, age * 3));
         const turned = (b - 0.5) * 18 * age;
         const [cos, sin] = [half * Math.cos(turned), half * Math.sin(turned)];
         flying.poly([px + cos - sin, py + sin + cos, px - cos - sin, py - sin + cos, px - cos + sin, py - sin - cos, px + cos + sin, py + sin - cos]);
@@ -223,7 +277,6 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   }
 
   let last = 0;
-  let drawn = "";
   return {
     update(s, f) {
       if (!cards.length) build(s);
@@ -233,10 +286,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       const needed = bar(s);
 
       const visited = s.visits[s.visits.length - 1];
-      const progress = `${s.shown} ${visited?.gone}`;
-      if (progress !== drawn) drawLand(s);
-      drawn = progress;
-      drawChanging(s, f.time);
+      drawLand(s, f.time);
       drawFalling(s, f.time);
       drawFlying(s, f.time);
       const coming = s.planned[s.visits.length];
