@@ -1,14 +1,12 @@
-import { readFileSync } from "node:fs";
 import type { SimEvent, SoundCue, SoundRule } from "@reels/core";
 import { SAMPLE_RATE, synth } from "./synth";
-import { decodeWav } from "./wav";
 
 export interface MixOptions {
   events: SimEvent[];
   sounds: Record<string, SoundRule>;
   durationSeconds: number;
-  /** Resolves `{ file }` cues to absolute paths. */
-  resolveFile?: (file: string) => string;
+  /** Reads the sample of a `{ file }` cue, as mono floats at SAMPLE_RATE. */
+  loadFile?: (file: string) => Float32Array;
   /** Master volume, default 0.9 */
   master?: number;
 }
@@ -31,7 +29,7 @@ export function mixEvents(opts: MixOptions): Float32Array {
     const result = typeof rule === "function" ? rule(ev, index) : rule;
     if (!result) continue;
     for (const cue of Array.isArray(result) ? result : [result]) {
-      const samples = cueSamples(cue, files, opts.resolveFile);
+      const samples = cueSamples(cue, files, opts.loadFile);
       const gain = cue.gain ?? 0.6;
       const pan = Math.max(-1, Math.min(1, cue.pan ?? 0));
       const gl = gain * Math.cos(((pan + 1) * Math.PI) / 4);
@@ -88,13 +86,13 @@ function addReverb(input: Float32Array, out: Float32Array, spread: number): void
   }
 }
 
-function cueSamples(cue: SoundCue, files: Map<string, Float32Array>, resolve?: (f: string) => string): Float32Array {
+function cueSamples(cue: SoundCue, files: Map<string, Float32Array>, load: MixOptions["loadFile"]): Float32Array {
   if ("file" in cue) {
-    const path = resolve ? resolve(cue.file) : cue.file;
-    let data = files.get(path);
+    let data = files.get(cue.file);
     if (!data) {
-      data = decodeWav(readFileSync(path), SAMPLE_RATE);
-      files.set(path, data);
+      if (!load) throw new Error("Sound files cannot be played here, only the built-in sounds");
+      data = load(cue.file);
+      files.set(cue.file, data);
     }
     return data;
   }

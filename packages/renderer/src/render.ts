@@ -6,7 +6,8 @@ import { chromium, type Browser } from "playwright";
 import { WebSocketServer } from "ws";
 import { createServer } from "vite";
 import { resolveVideo, SimRun, timelineOf, type VideoSettings } from "@reels/core";
-import { encodeWav, mixEvents, SAMPLE_RATE } from "@reels/audio";
+import { mixEvents, SAMPLE_RATE } from "@reels/audio";
+import { decodeWav, encodeWav } from "@reels/audio/wav";
 import { getSimulation, REPO_ROOT } from "./discover";
 import { runFfmpeg } from "./ffmpeg";
 import type { RenderResult } from "../../player/src/render-mode";
@@ -184,7 +185,7 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
     events: result.events,
     sounds: def.sounds ?? {},
     durationSeconds: seconds,
-    resolveFile: (f) => resolve(simDir, f),
+    loadFile: (f) => decodeWav(readFileSync(resolve(simDir, f)), SAMPLE_RATE),
   });
   writeFileSync(audioFile, encodeWav(audio, SAMPLE_RATE));
   await runFfmpeg([

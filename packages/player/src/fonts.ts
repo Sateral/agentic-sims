@@ -1,5 +1,5 @@
-import semibold from "@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-600-normal.woff2?url";
-import extrabold from "@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-800-normal.woff2?url";
+import semibold from "@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-600-normal.woff2";
+import extrabold from "@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-800-normal.woff2";
 
 let loading: Promise<void> | null = null;
 

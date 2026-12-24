@@ -1,5 +1,5 @@
 import * as PIXI from "pixi.js";
-import { createRng, SimRun, type FrameInfo, type RunOptions, type SimulationDefinition, type SimView } from "@reels/core";
+import { createRng, SimRun, type RunOptions, type SimulationDefinition, type SimView } from "@reels/core";
 import { loadFonts } from "./fonts";
 
 /** Shared overlay drawn above every simulation: the hook caption. */
@@ -30,12 +30,13 @@ function hookOverlay(text: string, width: number, height: number): PIXI.Containe
 export interface Player {
   app: PIXI.Application;
   run: SimRun;
-  /** Advance one video frame and draw it. */
-  renderNext(): FrameInfo;
+  /** Moves on by one video frame. `draw` shows it. */
+  step(): void;
+  draw(): void;
   destroy(): void;
 }
 
-/** `scale` shrinks the drawn picture without changing the simulation; drafts use it to render faster. */
+/** `scale` shrinks the drawn picture without changing the simulation; drafts and previews use it. */
 export async function createPlayer(def: SimulationDefinition, options: RunOptions, scale = 1): Promise<Player> {
   const run = new SimRun(def, options);
   const { width, height } = run.video;
@@ -75,12 +76,8 @@ export async function createPlayer(def: SimulationDefinition, options: RunOption
   return {
     app,
     run,
-    renderNext() {
-      const info = run.advanceFrame();
-      view.update(run.state, info);
-      app.render();
-      return info;
-    },
+    step: () => view.update(run.state, run.advanceFrame()),
+    draw: () => app.render(),
     destroy() {
       view.destroy?.();
       app.destroy(true, { children: true });

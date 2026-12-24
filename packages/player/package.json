@@ -4,10 +4,11 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/player.ts"
+    ".": "./src/playback.ts"
   },
   "dependencies": {
     "@fontsource/bricolage-grotesque": "^5.3.2",
+    "@reels/audio": "*",
     "@reels/core": "*",
     "pixi.js": "^8.23.0"
   }
