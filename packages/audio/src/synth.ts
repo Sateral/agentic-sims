@@ -1,4 +1,5 @@
 import { createRng, type SoundCue } from "@reels/core";
+import { blast, BLASTS } from "./blasts";
 import { funny, FUNNY } from "./funny";
 import { midiToHz, SAMPLE_RATE } from "./pitch";
 import { sing } from "./voice";
@@ -16,6 +17,7 @@ export function synth(preset: Preset, note = 60, seconds = 0.4, say = "doo"): Fl
     preset === "voice" ? sing(say, midiToHz(note), seconds)
     : preset === "meow" ? sing("meow", midiToHz(note), seconds)
     : FUNNY.has(preset) ? funny(preset, note, seconds)
+    : BLASTS.has(preset) ? blast(preset, note, seconds)
     : build(preset, note);
   cache.set(key, out);
   return out;

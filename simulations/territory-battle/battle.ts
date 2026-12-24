@@ -1,8 +1,9 @@
 import type { Rng } from "@reels/core";
 import { distance, FREE, type Board } from "./board";
 import { Border } from "./border";
-import { aim, barTurn, swatted, visitTurns, type Visit } from "./cat";
 import { DRAWERS, makePlanner, PENS, type DrawerId, type Planner, type Stroke } from "./strokes";
+import { weaponOf, type WeaponId } from "./weapons";
+import { barTurn, oldCats, planStrikes, type Schedule } from "./weapons/schedule";
 
 export const ALGORITHMS = [...DRAWERS, "bfs", "random", "dfs", "hunter", "spiral", "rim"] as const;
 export type AlgorithmId = (typeof ALGORITHMS)[number];
@@ -22,9 +23,9 @@ export const ALGORITHM_NAMES: Record<AlgorithmId, string> = {
   rocket: "Rocket",
 };
 
-/** Instead of a tile: the fighter went out, or the cat came for it. */
+/** Instead of a tile: the fighter went out, or a weapon struck it. */
 export const OUT = -1;
-export const CAT = -2;
+export const STRUCK = -2;
 
 const isDrawer = (id: AlgorithmId): id is DrawerId => (DRAWERS as readonly string[]).includes(id);
 
@@ -35,10 +36,23 @@ export interface Move {
   tile: number;
 }
 
+/** A weapon that struck, and for whom it was meant. */
+export interface Strike {
+  turn: number;
+  weapon: WeaponId;
+  target: number;
+  /** Tiles the target lost to it. */
+  lost: number;
+  /** Where exactly it struck. Only the weapon itself can read this. */
+  plan: unknown;
+}
+
 export interface Battle {
   starts: number[];
   moves: Move[];
-  visits: Visit[];
+  /** When weapons were due, and those that struck before the battle was over. */
+  schedule: Schedule;
+  strikes: Strike[];
   winner: number;
   /** Turn of each knockout. */
   knockouts: number[];
@@ -69,16 +83,18 @@ interface Fighter {
 
 /**
  * Share of the board a fighter needs to stay in. It starts rising after a while and reaches a half,
- * which two fighters cannot both hold more than, so every battle ends. It waits a while after each visit of the cat.
+ * which two fighters cannot both hold more than, so every battle ends. It waits a while after each strike of a weapon.
  */
-export function barAt(turn: number, tiles: number, cats: number): number {
-  const progress = barTurn(turn, cats, tiles) / (1.2 * tiles);
+export function barAt(turn: number, tiles: number, schedule: Schedule): number {
+  const progress = barTurn(turn, schedule, tiles) / (1.2 * tiles);
   return Math.min(0.5, Math.max(0, (0.5 * (progress - 0.15)) / 0.85));
 }
 
 /** What makes one battle play differently from another, besides who fights and where they start. */
 export interface Rules {
-  /** Visits of the cat. */
+  /** Weapons that strike, in this order. */
+  weapons: WeaponId[];
+  /** Visits of the cat at fixed times, as in videos from before there were weapons. */
   cats: number;
   /** A square that was taken from a rival is safe for a while, so two fighters cannot swap one forever. */
   safe: boolean;
@@ -113,7 +129,7 @@ export function leaderOf(land: number[], current: number, tiles: number): number
  * its own land, or along the stroke it is drawing. Whoever does not hold more than the bar is out, and its land is free again.
  * With a `wanted` winner (not -1) it gives up as soon as that fighter is out.
  */
-export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: Rng, wanted: number, { cats, safe, surges }: Rules): Battle | null {
+export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: Rng, wanted: number, { weapons, cats, safe, surges }: Rules): Battle | null {
   const { width, next, tiles } = board;
   const owner = new Int8Array(next.length).fill(FREE);
   const center = (next.length - 1) / 2;
@@ -175,10 +191,12 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
   };
   /** Until which turn each taken tile is safe. */
   const safeUntil = new Int32Array(next.length);
+  /** Until which turn the ground burns where a weapon struck. */
+  const burnsUntil = new Int32Array(next.length);
   let surge = { fighter: -1, until: 0 };
   const knockouts: number[] = [];
-  const visits: Visit[] = [];
-  const visitsAt = visitTurns(cats, tiles.length);
+  const strikes: Strike[] = [];
+  const schedule = weapons.length ? planStrikes(weapons, tiles.length, rng.fork("schedule")) : oldCats(cats, tiles.length);
   let turn = 0;
 
   const fighters: Fighter[] = ids.map((id, i) => ({
@@ -214,14 +232,14 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
 
   /** Whether a tile has nothing left to paint next to it, now or later. */
   const isDone = (i: number, tile: number) => owner[tile] !== i || edges[tile] === 0;
-  const isTarget = (i: number, n: number) => n >= 0 && owner[n] !== i && (owner[n] === FREE || safeUntil[n] <= turn);
+  const isTarget = (i: number, n: number) => n >= 0 && owner[n] !== i && (owner[n] === FREE ? burnsUntil[n] : safeUntil[n]) <= turn;
   const targets = (i: number, tile: number) => next[tile].filter((n) => isTarget(i, n));
   const hasTarget = (i: number, [a, b, c, d]: number[]) => isTarget(i, a) || isTarget(i, b) || isTarget(i, c) || isTarget(i, d);
 
   /** The first turn on which one of the tiles next to this one can be painted. */
   const readyAt = (i: number, tile: number) => {
     let first = Infinity;
-    for (const n of next[tile]) if (n >= 0 && owner[n] !== i) first = Math.min(first, owner[n] === FREE ? 0 : safeUntil[n]);
+    for (const n of next[tile]) if (n >= 0 && owner[n] !== i) first = Math.min(first, owner[n] === FREE ? burnsUntil[n] : safeUntil[n]);
     return first;
   };
 
@@ -336,9 +354,33 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
       besieged[tile] = 0;
       const by = besieger(tile);
       if (by === FREE) continue;
-      if (safeUntil[tile] > turn) besiege(tile, safeUntil[tile]);
+      const holds = Math.max(safeUntil[tile], burnsUntil[tile]);
+      if (holds > turn) besiege(tile, holds);
       else paint(by, tile);
     }
+  };
+
+  /** A weapon strikes: tiles go, whoever they belong to, and the ground may burn for a while. */
+  const strike = (id: WeaponId) => {
+    const weapon = weaponOf(id);
+    const luck = rng.fork(id);
+    const land = fighters.map((f) => f.land);
+    const alive = ids.map((_, i) => i).filter((i) => fighters[i].alive);
+    const target = weapon.picks === "leader" ? land.indexOf(Math.max(...land)) : luck.pick(alive);
+    const plan = weapon.aim({ board, owner, land, target, needed: barAt(turn, tiles.length, schedule) * tiles.length }, luck);
+    const hits = weapon.hits(board, plan);
+    for (const { tile, burn = 0 } of hits) if (burn) burnsUntil[tile] = turn + Math.round(burn * tiles.length);
+    const lost = hits.map((hit) => hit.tile).filter((t) => owner[t] !== FREE);
+    moves.push({ turn, fighter: target, tile: STRUCK });
+    strikes.push({ turn, weapon: id, target, lost: lost.filter((t) => owner[t] === target).length, plan });
+    for (const t of lost) {
+      fighters[owner[t]].land--;
+      fighters[owner[t]].border?.doubt(t);
+      owner[t] = FREE;
+    }
+    lost.forEach(recount);
+    // The gap is open to everyone around it.
+    for (const t of tiles) if (owner[t] !== FREE && next[t].some((n) => n >= 0 && owner[n] === FREE)) list(fighters[owner[t]], t);
   };
 
   starts.forEach((tile, i) => paint(i, tile));
@@ -372,12 +414,12 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
     if (alive.length === 1) {
       if (alive[0].land < tiles.length) continue;
       const winner = fighters.indexOf(alive[0]);
-      return { starts, moves, visits, winner, knockouts, turns: turn, leadChanges, deficit: Math.max(...landAtFirstOut) - landAtFirstOut[winner] };
+      return { starts, moves, schedule, strikes, winner, knockouts, turns: turn, leadChanges, deficit: Math.max(...landAtFirstOut) - landAtFirstOut[winner] };
     }
     // In this turn's shuffled order, so chance decides between equals.
     const least = order.map((i) => fighters[i]).filter((f) => f.alive).reduce((a, b) => (b.land < a.land ? b : a));
     // Two fighters can each hold exactly half and keep trading tiles, so being level with the bar is not enough.
-    if (least.land <= barAt(turn, tiles.length, cats) * tiles.length) {
+    if (least.land <= barAt(turn, tiles.length, schedule) * tiles.length) {
       if (!knockouts.length) landAtFirstOut = fighters.map((f) => f.land);
       const i = fighters.indexOf(least);
       if (i === wanted) return null;
@@ -393,21 +435,7 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
     if (now !== leader && leader >= 0 && fighters[leader].alive) leadChanges++;
     leader = now;
 
-    if (visitsAt.includes(turn) && fighters.filter((f) => f.alive).length > 1) {
-      const land = fighters.map((f) => f.land);
-      const target = land.indexOf(Math.max(...land));
-      const visit = aim(board, owner, land, target, barAt(turn, tiles.length, cats) * tiles.length, turn, rng.fork("cat"));
-      moves.push({ turn, fighter: target, tile: CAT });
-      visits.push(visit);
-      const lost = swatted(board, visit).map((hit) => hit.tile).filter((t) => owner[t] !== FREE);
-      for (const t of lost) {
-        fighters[owner[t]].land--;
-        fighters[owner[t]].border?.doubt(t);
-        owner[t] = FREE;
-      }
-      lost.forEach(recount);
-      // The gap is open to everyone around it.
-      for (const t of tiles) if (owner[t] !== FREE && next[t].some((n) => n >= 0 && owner[n] === FREE)) list(fighters[owner[t]], t);
-    }
+    const due = schedule.find((s) => s.turn === turn);
+    if (due && fighters.filter((f) => f.alive).length > 1) strike(due.weapon);
   }
 }
