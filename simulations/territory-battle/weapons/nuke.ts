@@ -55,8 +55,8 @@ export const nuke = defineWeapon<Plan>({
     bomb: (ev) => ({ preset: "slide", note: 74, seconds: -FALL, gain: 0.26, pan: panOf(ev) }),
     nuke: (ev) => [
       { hush: 1.5 },
-      { preset: "boom", note: 30, seconds: 2.4, gain: 0.95, pan: panOf(ev), reverb: 0.25 },
-      { preset: "kick", gain: 0.6 },
+      { preset: "boom", note: 30, seconds: 2.4, gain: 0.75, pan: panOf(ev), reverb: 0.25 },
+      { preset: "kick", gain: 0.45 },
       { preset: "crackle", seconds: 2.6, gain: 0.3, pan: panOf(ev), delay: 0.5 },
     ],
   },
