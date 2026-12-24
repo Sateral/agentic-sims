@@ -1,4 +1,4 @@
-import type { Rng } from "@reels/core";
+import { maths, type Rng } from "@reels/core";
 import { RADIUS } from "./course";
 import { bounce, type Body } from "./physics";
 
@@ -58,14 +58,14 @@ export function makeFloor(y: number, count: number, width: number, rng: Rng): Fl
 export function rock(floor: Floor, time: number): void {
   const rate = (2 * Math.PI) / PERIOD;
   // It leans one way for a while before it tips over, long enough to roll from wall to wall.
-  const lean = Math.tanh(FIRM * Math.sin(floor.phase + rate * time));
-  floor.angle = (TILT * lean) / Math.tanh(FIRM);
-  floor.turning = (TILT * (1 - lean * lean) * FIRM * Math.cos(floor.phase + rate * time) * rate) / Math.tanh(FIRM);
+  const lean = maths.tanh(FIRM * maths.sin(floor.phase + rate * time));
+  floor.angle = (TILT * lean) / maths.tanh(FIRM);
+  floor.turning = (TILT * (1 - lean * lean) * FIRM * maths.cos(floor.phase + rate * time) * rate) / maths.tanh(FIRM);
 }
 
 /** A marble's place as the floor sees it: along it from its middle, and down from its top. */
 function onFloor(m: Body, { x, y, angle }: Floor): [along: number, down: number] {
-  const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+  const [sin, cos] = [maths.sin(angle), maths.cos(angle)];
   return [(m.x - x) * cos + (m.y - y) * sin, (m.y - y) * cos - (m.x - x) * sin];
 }
 
@@ -73,14 +73,14 @@ function onFloor(m: Body, { x, y, angle }: Floor): [along: number, down: number]
 export function land(m: Body, floor: Floor, dt: number): number {
   if (Math.abs(m.y - floor.y) > 400) return 0;
   const { seats, angle, turning } = floor;
-  const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+  const [sin, cos] = [maths.sin(angle), maths.cos(angle)];
   const closed = floor.openedAt < 0;
   let hardest = 0;
   const hit = (left: number, right: number, top: number, bottom: number) => {
     const [along, down] = onFloor(m, floor);
     const dx = along - Math.max(left, Math.min(right, along));
     const dy = down - Math.max(top, Math.min(bottom, down));
-    const distance = Math.hypot(dx, dy);
+    const distance = maths.hypot(dx, dy);
     if (distance >= RADIUS || distance === 0) return;
     const nx = (dx * cos - dy * sin) / distance;
     const ny = (dx * sin + dy * cos) / distance;

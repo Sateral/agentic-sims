@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { InitContext, Rng, StepContext } from "@reels/core";
+import { maths, type InitContext, type Rng, type StepContext } from "@reels/core";
 import { getTune, music, pickBand, TUNE_NAMES, type Tune, type TuneId } from "@reels/tunes";
 import { biggestSize, mostPosts, RADIUS, RELEASE, scatterPosts, TEETH, type Post } from "./course";
 import { collide, move, type Body } from "./physics";
@@ -279,7 +279,7 @@ export function step(s: State, { dt, time, rng, emit }: StepContext): void {
       }
     }
   } else {
-    s.scroll += s.scrollSpeed * Math.exp(-(time - s.wonAt) / 0.25) * dt;
+    s.scroll += s.scrollSpeed * maths.exp(-(time - s.wonAt) / 0.25) * dt;
     if (s.runs < s.run.length && time >= s.wonAt + 0.45 + s.runs * RUN) {
       emit("run", { pitch: s.run[s.runs], last: s.runs === s.run.length - 1 });
       s.runs++;

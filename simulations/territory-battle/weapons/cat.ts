@@ -1,4 +1,4 @@
-import { type Rng, type SimEvent, type SoundCue } from "@reels/core";
+import { maths, type Rng, type SimEvent, type SoundCue } from "@reels/core";
 import { either, member } from "@reels/tunes";
 import { FREE, type Board } from "../board";
 import { makePaw, PAUSE, PAW, PEEK, SWAT_SECONDS, VISIT_SECONDS, type Swat, type Visit } from "./paw";
@@ -14,11 +14,11 @@ const OFFSET = 0.18;
 /** When a swat starts. */
 const startOf = (swat: number) => swat * (SWAT_SECONDS + PAUSE);
 /** The other way round of `swatProgress`: when the paw is that far. */
-const swatTime = (progress: number) => Math.acos(1 - 2 * progress) / Math.PI;
+const swatTime = (progress: number) => maths.acos(1 - 2 * progress) / Math.PI;
 
 /** Where a place is, seen from a shoulder. */
 function from(shoulder: Spot, { x, y }: Spot): { reach: number; angle: number } {
-  return { reach: Math.hypot(x - shoulder.x, y - shoulder.y), angle: Math.atan2(y - shoulder.y, x - shoulder.x) };
+  return { reach: maths.hypot(x - shoulder.x, y - shoulder.y), angle: maths.atan2(y - shoulder.y, x - shoulder.x) };
 }
 
 /** How far along its way (0 to 1) a swat passes over a place, or -1 if it does not. */
@@ -55,7 +55,7 @@ function aim({ board, owner, land, target, needed }: Sight, rng: Rng): Visit {
   const sides = Array.from({ length: 4 }, () => rng.range(-0.25, Math.PI + 0.25));
   const first = rng.pick([-1, 1]);
   for (const side of sides) {
-    const shoulder = { x: SHOULDER * Math.cos(side), y: SHOULDER * Math.sin(side) };
+    const shoulder = { x: SHOULDER * maths.cos(side), y: SHOULDER * maths.sin(side) };
     const taken = looked.map((tile) => ({ tile, ...from(shoulder, spotOf(board, tile)) }));
     for (let reach = SHOULDER - 0.75; reach <= SHOULDER + 0.75; reach += 0.15) {
       for (const shift of [-0.5, -0.25, 0, 0.25, 0.5]) {
@@ -103,7 +103,7 @@ export const cat = defineWeapon<Visit>({
   aim,
   hits,
   moments: ({ shoulder, swats }) =>
-    swats.map(({ reach, from }, k) => ({ at: startOf(k), sound: "swat", pan: Math.max(-0.6, Math.min(0.6, shoulder.x + reach * Math.cos(from))) })),
+    swats.map(({ reach, from }, k) => ({ at: startOf(k), sound: "swat", pan: Math.max(-0.6, Math.min(0.6, shoulder.x + reach * maths.cos(from))) })),
   sounds: { swat },
   view: ({ pixi, sky, radius, edge, dark }) => makePaw(pixi, sky, radius, edge, dark).show,
 });

@@ -78,3 +78,10 @@ test("simulation logic never imports pixi.js, so it runs without a browser", () 
   const problems = files.filter((f) => partOf(f) === "simulations" && /^import (?!type\b).*["']pixi\.js["']/m.test(readFileSync(f, "utf8")));
   assert.deepEqual(problems.map((f) => relative(ROOT, f)), []);
 });
+
+test("simulations use the shared maths, so a seed plays out the same in Node and in every browser", () => {
+  const inexact = /\bMath\.(a?(sin|cos|tan)h?|atan2|expm?1?|pow|log(1p|2|10)?|hypot|cbrt)\b/;
+  // view.ts only draws: there the last digit of a sine changes nothing anyone can see.
+  const problems = files.filter((f) => partOf(f) === "simulations" && !/[\\/]view\.ts$/.test(f) && inexact.test(readFileSync(f, "utf8")));
+  assert.deepEqual(problems.map((f) => relative(ROOT, f)), []);
+});

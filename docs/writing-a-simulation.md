@@ -44,6 +44,8 @@ export default defineSimulation({
 ## Rules
 
 - **Deterministic only.** Use the `rng` you are given, never `Math.random`, `Date` or `performance.now`.
+  For sines, angles and distances use `maths` from `@reels/core`: the last digit of `Math.sin` differs between Node and
+  Chrome, and that can change who wins. Only `view.ts`, which just draws, may use `Math.sin` and the like.
   `npm test` runs every simulation twice per seed and fails if anything differs.
 - **Logic and drawing stay apart.** `init`, `step` and `isFinished` must not touch PixiJS; only `view` draws.
   This lets `npm run scan` run thousands of seeds in seconds without a browser.

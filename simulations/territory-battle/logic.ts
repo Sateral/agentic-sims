@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { track, type InitContext, type Rng, type StepContext } from "@reels/core";
+import { maths, track, type InitContext, type Rng, type StepContext } from "@reels/core";
 import { music, pickBand } from "@reels/tunes";
 import { ALGORITHM_NAMES, ALGORITHMS, barAt, fight, leaderOf, STRUCK, type AlgorithmId, type Battle, type Move, type Strike } from "./battle";
 import { distance, FREE, makeBoard, type Board } from "./board";
@@ -244,7 +244,7 @@ function findBattle(p: Params, ids: AlgorithmId[], board: Board, rng: Rng): Batt
     const out = rng.range(0.5, 0.75) * middle;
     const starts = places.map((k) => {
       const angle = turned + (k * Math.PI * 2) / ids.length;
-      return Math.round(middle + out * Math.sin(angle)) * p.size + Math.round(middle + out * Math.cos(angle));
+      return Math.round(middle + out * maths.sin(angle)) * p.size + Math.round(middle + out * maths.cos(angle));
     });
     const battle = fight(board, ids, starts, rng.fork(`battle${i}`), i < GIVE_UP ? wanted : -1, { weapons: attacksOf(p), cats: p.cats, safe: p.taken === "safe", surges: p.duel === "surges" });
     if (!battle) continue;
