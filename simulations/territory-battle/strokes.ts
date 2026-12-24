@@ -5,8 +5,46 @@ import type { Board } from "./board";
 export const DRAWERS = ["lightning", "bubbles", "rays", "snake", "swirl", "rocket"] as const;
 export type DrawerId = (typeof DRAWERS)[number];
 
-/** How many strokes each of them draws at the same time. More of them grow slower, as a turn is still one tile. */
-export const PENS: Record<DrawerId, number> = { lightning: 2, bubbles: 4, rays: 3, snake: 1, swirl: 1, rocket: 3 };
+/** Thin lines are erratic and cut everybody's land to pieces. Thick ones strike thin, then swell, and are easier to follow. */
+export const LINES = ["thin", "thick"] as const;
+export type Lines = (typeof LINES)[number];
+
+interface Style {
+  /** How many strokes each fighter draws at the same time. More of them grow slower, as a turn is still one tile. */
+  pens: Record<DrawerId, number>;
+  /** Half the width of bolts and beams where they are widest, as a share of the board's width. */
+  half: number;
+  /** How many tiles of a rival a bolt or a beam takes before it gets stuck. */
+  reach: (board: Board) => number;
+  /** Beams that go all around from the start, before the others fill up what is left between them. */
+  firstBeams: number;
+  /** Rounds of the thin arm in each ring of the swirl. */
+  arms: number;
+  /** Radius of the rocket's blast, as a share of the board's width. It has to keep up with the others. */
+  blast: [number, number];
+  /** How long a tile holds out with one rival on three sides, in turns per tile. Ten times as long in the beginning. */
+  holdsOut: number;
+}
+export const STYLES: Record<Lines, Style> = {
+  thin: {
+    pens: { lightning: 6, bubbles: 4, rays: 8, snake: 1, swirl: 1, rocket: 3 },
+    half: 0,
+    reach: ({ width }) => 0.07 * width,
+    firstBeams: 24,
+    arms: 4,
+    blast: [0.07, 0.12],
+    holdsOut: 0.025,
+  },
+  thick: {
+    pens: { lightning: 2, bubbles: 4, rays: 3, snake: 1, swirl: 1, rocket: 3 },
+    half: 0.0166,
+    reach: ({ tiles }) => 0.01 * tiles.length,
+    firstBeams: 12,
+    arms: 2,
+    blast: [0.085, 0.14],
+    holdsOut: 0.01,
+  },
+};
 
 /** What a fighter knows when it plans a stroke. */
 export interface Sight {
@@ -26,26 +64,19 @@ export interface Stroke {
 }
 export type Planner = (sight: Sight) => Stroke;
 
-/** How much of a rival's land a bolt or a beam takes, as a share of the board. */
-const REACH = 0.01;
-/** Half the width of bolts and beams where they are widest, as a share of the board's width. Thinner ones shred the land. */
-const HALF = 0.0166;
-/** Beams that go all around from the start, before the others fill up what is left between them. */
-const FIRST_BEAMS = 12;
-
 const TURN = Math.PI * 2;
 const GOLDEN = TURN * 0.381966;
 
-export function makePlanner(id: DrawerId, board: Board, start: number, rng: Rng): Planner {
-  const plan = makePath(id, board, start, rng);
-  const reach = id === "lightning" || id === "rays" ? REACH * board.tiles.length : Infinity;
+export function makePlanner(id: DrawerId, board: Board, start: number, rng: Rng, style: Style): Planner {
+  const plan = makePath(id, board, start, rng, style);
+  const reach = id === "lightning" || id === "rays" ? style.reach(board) : Infinity;
   return (sight) => {
     const path = plan(sight);
     return { path, reach, flight: id === "rocket" ? path.indexOf(sight.rival) : 0 };
   };
 }
 
-function makePath(id: DrawerId, board: Board, start: number, rng: Rng): (sight: Sight) => number[] {
+function makePath(id: DrawerId, board: Board, start: number, rng: Rng, style: Style): (sight: Sight) => number[] {
   const { width } = board;
   const inside = new Uint8Array(width * width);
   for (const t of board.tiles) inside[t] = 1;
@@ -79,10 +110,11 @@ function makePath(id: DrawerId, board: Board, start: number, rng: Rng): (sight: 
   };
   /** Widens a thin line from its start to its end. It is all drawn first, so it strikes and then swells. */
   const swell = (path: number[], halfAt: (part: number) => number) => {
+    if (!style.half) return;
     const thin = [...path];
     const drawn = new Set(thin);
     thin.forEach((t, k) => {
-      const half = width * HALF * halfAt(k / thin.length);
+      const half = width * style.half * halfAt(k / thin.length);
       const around = Math.floor(half);
       for (let dy = -around; dy <= around; dy++) {
         for (let dx = -around; dx <= around; dx++) {
@@ -138,8 +170,8 @@ function makePath(id: DrawerId, board: Board, start: number, rng: Rng): (sight: 
       const first = rng.range(0, TURN);
       return ({ to }) => {
         const path: number[] = [];
-        const angle = drawn < FIRST_BEAMS ? first + GOLDEN * drawn++ : outward(to);
-        const from = drawn < FIRST_BEAMS ? start : to;
+        const angle = drawn < style.firstBeams ? first + GOLDEN * drawn++ : outward(to);
+        const from = drawn < style.firstBeams ? start : to;
         line(path, xOf(from), yOf(from), xOf(from) + 2 * width * Math.cos(angle), yOf(from) + 2 * width * Math.sin(angle));
         swell(path, (part) => 0.4 + 0.6 * part);
         return path;
@@ -175,7 +207,7 @@ function makePath(id: DrawerId, board: Board, start: number, rng: Rng): (sight: 
     case "swirl": {
       // One spiral that keeps getting wider. Each round of it is a thin arm first, which is then swept full.
       const band = Math.max(4, width * 0.1);
-      const gap = band / 2;
+      const gap = band / style.arms;
       const middle = (width - 1) / 2;
       const way = rng.sign();
       let inner = 0;
@@ -213,7 +245,7 @@ function makePath(id: DrawerId, board: Board, start: number, rng: Rng): (sight: 
           const t = k / steps;
           dot(path, (1 - t) ** 2 * sx + 2 * t * (1 - t) * bx + t * t * x, (1 - t) ** 2 * sy + 2 * t * (1 - t) * by + t * t * y);
         }
-        disc(path, x, y, Math.max(2, width * rng.range(0.085, 0.14)), false);
+        disc(path, x, y, Math.max(2, width * rng.range(...style.blast)), false);
         return path;
       };
   }

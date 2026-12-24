@@ -121,9 +121,9 @@ test("territory-battle: no two fighters wear the same colour", () => {
   }
 });
 
-test("territory-battle: land stays in pieces that a viewer can follow", () => {
+test("territory-battle: thick lines leave land in pieces that a viewer can follow", () => {
   // The four that cut through each other the most, halfway through battles on the full board.
-  const params = { fighters: 4, first: "lightning", second: "rays", third: "snake", fourth: "swirl", cats: 0 };
+  const params = { fighters: 4, first: "lightning", second: "rays", third: "snake", fourth: "swirl", cats: 0, lines: "thick" };
   const shares = [1, 2, 3, 4].map((seed) => {
     const { state } = new SimRun(def, { seed, params });
     const { next, tiles } = state.board;

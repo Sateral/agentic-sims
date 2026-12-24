@@ -2,7 +2,7 @@ import type { Rng } from "@reels/core";
 import { distance, FREE, type Board } from "./board";
 import { Border } from "./border";
 import { aim, barTurn, swatted, visitTurns, type Visit } from "./cat";
-import { DRAWERS, makePlanner, PENS, type DrawerId, type Planner, type Stroke } from "./strokes";
+import { DRAWERS, makePlanner, STYLES, type DrawerId, type Lines, type Planner, type Stroke } from "./strokes";
 
 export const ALGORITHMS = [...DRAWERS, "bfs", "random", "dfs", "hunter", "spiral", "rim"] as const;
 export type AlgorithmId = (typeof ALGORITHMS)[number];
@@ -84,6 +84,8 @@ export interface Rules {
   safe: boolean;
   /** The last two take turns painting faster, so that land keeps changing hands. */
   surges: boolean;
+  /** How the fighters that draw do it. */
+  lines: Lines;
 }
 
 /** How long a taken square is safe, in turns per tile. */
@@ -93,8 +95,6 @@ const SURGE = 0.05;
 const SURGE_TILES = 4;
 /** How likely the next surge goes to the one who is behind. */
 const COMEBACK = 0.7;
-/** How long a tile holds out with one rival on three sides, in turns per tile. Ten times as long in the beginning. */
-const HOLDS_OUT = 0.01;
 /** With only two fighters the surges wait until there is land to win back. */
 const FIRST_SURGE = 0.3;
 
@@ -113,7 +113,8 @@ export function leaderOf(land: number[], current: number, tiles: number): number
  * its own land, or along the stroke it is drawing. Whoever does not hold more than the bar is out, and its land is free again.
  * With a `wanted` winner (not -1) it gives up as soon as that fighter is out.
  */
-export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: Rng, wanted: number, { cats, safe, surges }: Rules): Battle | null {
+export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: Rng, wanted: number, { cats, safe, surges, lines }: Rules): Battle | null {
+  const style = STYLES[lines];
   const { width, next, tiles } = board;
   const owner = new Int8Array(next.length).fill(FREE);
   const center = (next.length - 1) / 2;
@@ -161,7 +162,7 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
       const t = k < 0 ? tile : next[tile][k];
       if (t < 0) continue;
       if (strokes && !besieged[t] && besieger(t) !== FREE) {
-        const holds = (HOLDS_OUT * tiles.length) / Math.min(1, Math.max(0.1, turn / tiles.length));
+        const holds = (style.holdsOut * tiles.length) / Math.min(1, Math.max(0.1, turn / tiles.length));
         besiege(t, turn + Math.ceil(holds * rng.range(0.5, 1.5)));
       }
       if (owner[t] === FREE) continue;
@@ -184,8 +185,8 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
   const fighters: Fighter[] = ids.map((id, i) => ({
     id, alive: true, land: 0, open: [], listed: new Uint8Array(next.length), start: starts[i], facing: rng.int(0, 3),
     border: ["bfs", "hunter", "rim"].includes(id) ? new Border(next.length, id !== "bfs", (tile) => isDone(i, tile), (tile) => readyAt(i, tile)) : undefined,
-    pens: isDrawer(id) ? Array.from({ length: PENS[id] }, () => ({ path: [], at: 0, reach: 0, flight: 0 })) : [], pen: 0,
-    plan: isDrawer(id) ? makePlanner(id, board, starts[i], rng.fork(`strokes${i}`)) : undefined,
+    pens: isDrawer(id) ? Array.from({ length: style.pens[id] }, () => ({ path: [], at: 0, reach: 0, flight: 0 })) : [], pen: 0,
+    plan: isDrawer(id) ? makePlanner(id, board, starts[i], rng.fork(`strokes${i}`), style) : undefined,
   }));
 
   const list = (f: Fighter, tile: number) => {

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { track, type InitContext, type Rng, type StepContext } from "@reels/core";
 import { ALGORITHM_NAMES, ALGORITHMS, barAt, CAT, fight, leaderOf, type AlgorithmId, type Battle, type Move } from "./battle";
 import { distance, FREE, makeBoard, type Board } from "./board";
-import { DRAWERS } from "./strokes";
+import { DRAWERS, LINES } from "./strokes";
 import { swatted, VISIT_SECONDS, type Hit, type Visit } from "./cat";
 
 const SLOTS = ["first", "second", "third", "fourth"] as const;
@@ -45,6 +45,11 @@ export const params = z.object({
     title: "Taken squares",
     description: "Without a safe time, two fighters can get stuck swapping the same square.",
     labels: { safe: "Safe for a moment", open: "Can be taken back at once" },
+  }),
+  lines: z.enum(LINES).default("thin").meta({
+    title: "Lines",
+    description: "Thin lines are erratic and cut everything to pieces. Thick ones swell after they strike, and are easier to follow.",
+    labels: { thin: "Thin and erratic", thick: "Thick and clear" },
   }),
   paint: z.enum(PAINT_STYLES).default("grow").meta({
     title: "Square style",
@@ -195,7 +200,7 @@ function findBattle(p: Params, ids: AlgorithmId[], board: Board, rng: Rng): Batt
   const wanted = p.winner === "any" ? -1 : SLOTS.indexOf(p.winner);
   // The first number stands for the seed.
   let turned = rng.range(0, Math.PI * 2);
-  const key = JSON.stringify([turned, ids, wanted, p.size, p.cats, p.taken, p.duel]);
+  const key = JSON.stringify([turned, ids, wanted, p.size, p.cats, p.taken, p.duel, p.lines]);
   if (latest?.key === key) return latest.battle;
   const middle = (p.size - 1) / 2;
   let best: Battle | null = null;
@@ -213,7 +218,7 @@ function findBattle(p: Params, ids: AlgorithmId[], board: Board, rng: Rng): Batt
       const angle = turned + (k * Math.PI * 2) / ids.length;
       return Math.round(middle + out * Math.sin(angle)) * p.size + Math.round(middle + out * Math.cos(angle));
     });
-    const battle = fight(board, ids, starts, rng.fork(`battle${i}`), i < GIVE_UP ? wanted : -1, { cats: p.cats, safe: p.taken === "safe", surges: p.duel === "surges" });
+    const battle = fight(board, ids, starts, rng.fork(`battle${i}`), i < GIVE_UP ? wanted : -1, { cats: p.cats, safe: p.taken === "safe", surges: p.duel === "surges", lines: p.lines });
     if (!battle) continue;
     const s = score(battle, board.tiles.length, p.cats);
     if (s < least) [least, best] = [s, battle];
