@@ -1,5 +1,6 @@
 import type { Rng } from "@reels/core";
 import { distance, FREE, type Board } from "./board";
+import { Border } from "./border";
 import { aim, barTurn, swatted, visitTurns, type Visit } from "./cat";
 
 export const ALGORITHMS = ["bfs", "dfs", "random", "hunter", "spiral", "rim"] as const;
@@ -47,6 +48,8 @@ interface Fighter {
   open: number[];
   listed: Uint8Array;
   start: number;
+  /** Used instead of that list by those who go for the nearest tile to some place, or for the oldest one. */
+  border?: Border;
   /** Direction of the last move, for the spiral. */
   facing: number;
 }
@@ -100,13 +103,30 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
   const owner = new Int8Array(next.length).fill(FREE);
   const center = (next.length - 1) / 2;
   // Distances are looked up for every open tile on every turn, so each target gets a table once.
-  const tables = new Map<number, number[]>();
+  const tables = new Map<number, Float64Array>();
   const distancesTo = (target: number) => {
     let table = tables.get(target);
-    if (!table) tables.set(target, (table = next.map((_, t) => distance(width, t, target))));
+    if (!table) tables.set(target, (table = Float64Array.from(next, (_, t) => distance(width, t, target))));
     return table;
   };
+  /** Lowest at the edge of the circle. */
+  const fromEdge = distancesTo(center).map((d) => -d);
+  /** All tiles alike, so the oldest comes first. */
+  const anywhere = new Float64Array(next.length);
   const moves: Move[] = [];
+  /** For each painted tile, how many tiles next to it its owner could still paint, now or later. */
+  const edges = new Int8Array(next.length);
+  /** Call after a tile changed hands. */
+  const recount = (tile: number) => {
+    for (const t of [tile, ...next[tile]]) {
+      if (t < 0 || owner[t] === FREE) continue;
+      edges[t] = 0;
+      for (const n of next[t]) if (n >= 0 && owner[n] !== owner[t]) edges[t]++;
+      const { border } = fighters[owner[t]];
+      if (edges[t] === 0) border?.doubt(t);
+      else border?.wake(t);
+    }
+  };
   /** Until which turn each taken tile is safe. */
   const safeUntil = new Int32Array(next.length);
   let surge = { fighter: -1, until: 0 };
@@ -117,9 +137,11 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
 
   const fighters: Fighter[] = ids.map((id, i) => ({
     id, alive: true, land: 0, open: [], listed: new Uint8Array(next.length), start: starts[i], facing: rng.int(0, 3),
+    border: ["bfs", "hunter", "rim"].includes(id) ? new Border(next.length, id !== "bfs", (tile) => isDone(i, tile), (tile) => readyAt(i, tile)) : undefined,
   }));
 
   const list = (f: Fighter, tile: number) => {
+    if (f.border) return f.border.add(tile);
     if (f.listed[tile]) return;
     f.listed[tile] = 1;
     f.open.push(tile);
@@ -129,10 +151,12 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
     const f = fighters[i];
     const before = owner[tile];
     owner[tile] = i;
+    recount(tile);
     if (before !== FREE) {
       if (safe) safeUntil[tile] = turn + SAFE * tiles.length;
       const loser = fighters[before];
       loser.land--;
+      loser.border?.doubt(tile);
       for (const n of next[tile]) if (n >= 0 && owner[n] === before) list(loser, n);
     }
     f.land++;
@@ -141,53 +165,53 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
   };
 
   /** Whether a tile has nothing left to paint next to it, now or later. */
-  const isDone = (i: number, tile: number) => owner[tile] !== i || next[tile].every((n) => n < 0 || owner[n] === i);
-  const targets = (i: number, tile: number) => next[tile].filter((n) => n >= 0 && owner[n] !== i && (owner[n] === FREE || safeUntil[n] <= turn));
+  const isDone = (i: number, tile: number) => owner[tile] !== i || edges[tile] === 0;
+  const isTarget = (i: number, n: number) => n >= 0 && owner[n] !== i && (owner[n] === FREE || safeUntil[n] <= turn);
+  const targets = (i: number, tile: number) => next[tile].filter((n) => isTarget(i, n));
+  const hasTarget = (i: number, [a, b, c, d]: number[]) => isTarget(i, a) || isTarget(i, b) || isTarget(i, c) || isTarget(i, d);
 
-  /** Takes the open tile nearest to `target` (or farthest: sign -1), dropping finished ones on the way, and its best neighbour. */
-  const nearest = (i: number, target: number, sign = 1): number => {
-    const f = fighters[i];
-    const away = distancesTo(target);
-    let from = -1;
-    let least = Infinity;
-    f.open = f.open.filter((t) => {
-      if (isDone(i, t)) {
-        f.listed[t] = 0;
-        return false;
-      }
-      const v = sign * away[t];
-      if (v < least && targets(i, t).length) [least, from] = [v, t];
-      return true;
-    });
-    if (from < 0) return -1;
-    return targets(i, from).reduce((a, b) => (sign * away[b] < sign * away[a] ? b : a));
+  /** The first turn on which one of the tiles next to this one can be painted. */
+  const readyAt = (i: number, tile: number) => {
+    let first = Infinity;
+    for (const n of next[tile]) if (n >= 0 && owner[n] !== i) first = Math.min(first, owner[n] === FREE ? 0 : safeUntil[n]);
+    return first;
+  };
+
+  /** Goes on from the open tile with the lowest distance, to its best neighbour. */
+  const nearest = (i: number, border: Border, distances: Float64Array): number => {
+    const from = border.nearest(distances, turn);
+    return from < 0 ? -1 : targets(i, from).reduce((a, b) => (distances[b] < distances[a] ? b : a));
   };
 
   /** The tile a fighter paints next, or -1 if everything around it is safe. */
   const choose = (i: number): number => {
     const f = fighters[i];
-    if (f.id === "rim") return nearest(i, center, -1);
-    if (f.id === "hunter") {
+    if (f.border) {
+      if (f.id === "bfs") {
+        const from = f.border.nearest(anywhere, turn);
+        return from < 0 ? -1 : rng.pick(targets(i, from));
+      }
+      if (f.id === "rim") return nearest(i, f.border, fromEdge);
       const rivals = fighters.filter((r) => r.alive && r !== f);
       const target = rivals.length ? rivals.reduce((a, b) => (b.land > a.land ? b : a)).start : center;
-      return nearest(i, target);
+      return nearest(i, f.border, distancesTo(target));
     }
     // Tiles with only safe neighbours are passed over, and kept for later.
     let passed = 0;
     while (passed < f.open.length) {
-      // BFS takes its oldest tile, Random any, DFS and the spiral their newest.
-      const k: number = f.id === "bfs" ? passed : f.id === "random" ? rng.int(0, f.open.length - 1) : f.open.length - 1 - passed;
+      // Random takes any tile, DFS and the spiral their newest.
+      const k: number = f.id === "random" ? rng.int(0, f.open.length - 1) : f.open.length - 1 - passed;
       const from = f.open[k];
       if (isDone(i, from)) {
         f.listed[from] = 0;
         f.open.splice(k, 1);
         continue;
       }
-      const options = targets(i, from);
-      if (!options.length) {
+      if (!hasTarget(i, next[from])) {
         passed++;
         continue;
       }
+      const options = targets(i, from);
       if (f.id !== "spiral") return rng.pick(options);
       // Turn right if it can, else go straight on, left, or back.
       const by = [1, 0, 3, 2].find((d) => options.includes(next[from][(f.facing + d) % 4]))!;
@@ -238,7 +262,9 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
       if (i === wanted) return null;
       least.alive = false;
       least.land = 0;
-      for (const t of tiles) if (owner[t] === i) owner[t] = FREE;
+      const lost = tiles.filter((t) => owner[t] === i);
+      for (const t of lost) owner[t] = FREE;
+      lost.forEach(recount);
       moves.push({ turn, fighter: i, tile: OUT });
       knockouts.push(turn);
     }
@@ -252,11 +278,13 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
       const visit = aim(board, owner, land, target, barAt(turn, tiles.length, cats) * tiles.length, turn, rng.fork("cat"));
       moves.push({ turn, fighter: target, tile: CAT });
       visits.push(visit);
-      for (const { tile } of swatted(board, visit)) {
-        if (owner[tile] === FREE) continue;
-        fighters[owner[tile]].land--;
-        owner[tile] = FREE;
+      const lost = swatted(board, visit).map((hit) => hit.tile).filter((t) => owner[t] !== FREE);
+      for (const t of lost) {
+        fighters[owner[t]].land--;
+        fighters[owner[t]].border?.doubt(t);
+        owner[t] = FREE;
       }
+      lost.forEach(recount);
       // The gap is open to everyone around it.
       for (const t of tiles) if (owner[t] !== FREE && next[t].some((n) => n >= 0 && owner[n] === FREE)) list(fighters[owner[t]], t);
     }
