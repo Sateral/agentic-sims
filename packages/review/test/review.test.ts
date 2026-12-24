@@ -52,8 +52,9 @@ test("an object that moves past does not count as blinking", () => {
 
 test("finds a square that two rivals keep swapping, and no spot where everything moves", () => {
   const swap = measurePicture(film(8, (x, y, f) => (x < 3 && y < 3 && f > 60 && f % 6 < 3 ? 200 : 60))).stuck;
-  assert.ok(swap && swap.seconds >= 5 && swap.x < 0.1 && swap.y < 0.1);
-  assert.equal(measurePicture(film(8, (x, y, f) => ((y + f) % 12 < 6 ? 200 : 60))).stuck, null);
+  assert.equal(swap.length, 1);
+  assert.ok(swap[0].seconds >= 5 && swap[0].x < 0.1 && swap[0].y < 0.1);
+  assert.deepEqual(measurePicture(film(8, (x, y, f) => ((y + f) % 12 < 6 ? 200 : 60))).stuck, []);
 });
 
 test("the busiest area is where things change", () => {

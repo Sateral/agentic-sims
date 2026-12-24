@@ -39,8 +39,8 @@ export interface PictureStats {
   /** For every second, the share of the screen that flashes at least once, and more than three times. */
   flash: number[];
   strobe: number[];
-  /** The spot that keeps switching colours for the longest, while little moves around it. */
-  stuck: Stuck | null;
+  /** Up to three spots that keep switching colours for seconds while little moves around them, longest first. */
+  stuck: Stuck[];
   /** Share of the screen where anything ever moves. */
   stage: number;
   /** Average brightness, 0..1. */
@@ -115,7 +115,7 @@ export function measurePicture(frames: Frames): PictureStats {
 }
 
 /** Finds spots that switch back and forth for seconds, such as two rivals trading one square. Things that pass by do not stay that long. */
-function findStuck({ data, count, width, height, fps }: Frames, seconds: number, changed: Uint8Array): Stuck | null {
+function findStuck({ data, count, width, height, fps }: Frames, seconds: number, changed: Uint8Array): Stuck[] {
   const pixels = width * height;
   const calm = (p: number, second: number) => {
     const [x, y] = [p % width, Math.floor(p / width)];
@@ -127,7 +127,7 @@ function findStuck({ data, count, width, height, fps }: Frames, seconds: number,
     return moving <= CALM * all;
   };
   const size = pixels * 3;
-  let longest: Stuck | null = null;
+  const found: Stuck[] = [];
   const turns = new Uint16Array(seconds);
   for (let p = 0; p < pixels; p++) {
     turns.fill(0);
@@ -149,13 +149,18 @@ function findStuck({ data, count, width, height, fps }: Frames, seconds: number,
     }
     for (let s = 0, since = 0; s <= seconds; s++) {
       if (s < seconds && turns[s] >= SWAPS && calm(p, s)) continue;
-      if (s - since >= Math.max(STUCK_SECONDS, (longest?.seconds ?? 0) + 1)) {
-        longest = { from: since, seconds: s - since, x: ((p % width) + 0.5) / width, y: (Math.floor(p / width) + 0.5) / height };
+      if (s - since >= STUCK_SECONDS) {
+        found.push({ from: since, seconds: s - since, x: ((p % width) + 0.5) / width, y: (Math.floor(p / width) + 0.5) / height });
       }
       since = s + 1;
     }
   }
-  return longest;
+  // Pixels close together are the same spot.
+  const spots: Stuck[] = [];
+  for (const one of found.sort((a, b) => b.seconds - a.seconds)) {
+    if (spots.length < 3 && spots.every((other) => Math.hypot((one.x - other.x) * width, (one.y - other.y) * height) > 2 * AROUND)) spots.push(one);
+  }
+  return spots;
 }
 
 /** The square, a third of the screen wide, in which the most changes between two times. */

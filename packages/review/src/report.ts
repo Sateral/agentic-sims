@@ -79,8 +79,7 @@ export function findProblems({ info, picture, sound, story }: Review): string[] 
   if (touched < 0.03) found.push(`Very little moves: in a typical second only ${percent(touched)} of the screen changes. That can work for a calm first part, but not without a big moment after it.`);
   if (blink > 0.01 && blink > touched * 0.1) found.push(`Blinking all the time: ${percent(blink)} of the screen flashes in a typical second, ${percent(blink / touched, 0)} of everything that changes.`);
   else if (blink > touched * 0.055) found.push(`Small blinks: ${percent(blink / touched, 0)} of what changes flashes brighter or darker first. Check the zoomed rows in 3-moments.jpg.`);
-  if (picture.stuck) {
-    const { from, seconds, x, y } = picture.stuck;
+  for (const { from, seconds, x, y } of picture.stuck) {
     found.push(`One spot keeps switching colours for ${s(seconds)} from ${s(from)}, ${percent(x, 0)} from the left and ${percent(y, 0)} from the top. Look at its row in 3-moments.jpg: a counter is fine, two rivals stuck swapping a square are not.`);
   }
   // Three flashes a second over a quarter of the central view is the WCAG limit; on a phone that is about 6% of the screen.

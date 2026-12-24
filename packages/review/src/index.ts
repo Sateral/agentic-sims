@@ -127,8 +127,7 @@ async function momentsPage({ name, file, info, manifest, picture, story }: Revie
       ];
     }),
   );
-  if (picture.stuck) {
-    const { from, seconds, x, y } = picture.stuck;
+  for (const { from, seconds, x, y } of picture.stuck) {
     const [across, down] = [0.16, 0.09];
     const place = (at: number, size: number) => Math.max(0, Math.min(1 - size, at - size / 2));
     const times = Array.from({ length: FRAMES }, (_, i) => from + seconds / 2 + i * APART);
