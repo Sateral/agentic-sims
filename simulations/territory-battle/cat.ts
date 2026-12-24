@@ -60,9 +60,9 @@ export interface Hit {
 }
 
 /** Where each tile of the board is, seen from a shoulder. */
-function around(board: Board, shoulder: Visit["shoulder"]): { tile: number; reach: number; angle: number }[] {
+function around(board: Board, shoulder: Visit["shoulder"], tiles = board.tiles): { tile: number; reach: number; angle: number }[] {
   const radius = board.width / 2;
-  return board.tiles.map((tile) => {
+  return tiles.map((tile) => {
     const x = ((tile % board.width) + 0.5) / radius - 1 - shoulder.x;
     const y = (Math.floor(tile / board.width) + 0.5) / radius - 1 - shoulder.y;
     return { tile, reach: Math.hypot(x, y), angle: Math.atan2(y, x) };
@@ -93,8 +93,13 @@ export function swatted(board: Board, { shoulder, swats }: Visit): Hit[] {
   return hits.sort((a, b) => a.at - b.at);
 }
 
+/** About how many tiles are looked at to compare swats. A fine board has far more than it takes to tell. */
+const SAMPLE = 2000;
+
 /** Aims for the leader's land, and prefers swats that leave everybody more than `needed` tiles. */
 export function aim(board: Board, owner: Int8Array, land: number[], target: number, needed: number, turn: number, rng: Rng): Visit {
+  const every = Math.ceil(board.tiles.length / SAMPLE);
+  const looked = board.tiles.filter((tile, k) => k % every === 0 && owner[tile] !== FREE);
   let best: Visit | null = null;
   let most = -Infinity;
   // Any side but the top, where the arm would hide who has how much.
@@ -102,20 +107,21 @@ export function aim(board: Board, owner: Int8Array, land: number[], target: numb
   const first = rng.pick([-1, 1]);
   for (const side of sides) {
     const shoulder = { x: SHOULDER * Math.cos(side), y: SHOULDER * Math.sin(side) };
-    const taken = around(board, shoulder).filter(({ tile }) => owner[tile] !== FREE);
+    const taken = around(board, shoulder, looked);
     for (let reach = SHOULDER - 0.75; reach <= SHOULDER + 0.75; reach += 0.15) {
       for (const shift of [-0.5, -0.25, 0, 0.25, 0.5]) {
         const angle = side + Math.PI + shift / reach;
         const swat = (r: number, way: number): Swat => ({ reach: r, from: angle - (way * HALF) / r, to: angle + (way * HALF) / r });
         const swats = [swat(reach + OFFSET, first), swat(reach - OFFSET, -first)];
         const lost = land.map(() => 0);
-        for (const at of taken) if (swats.some((one) => passes(one, at.reach, at.angle) >= 0)) lost[owner[at.tile]]++;
+        for (const at of taken) if (swats.some((one) => passes(one, at.reach, at.angle) >= 0)) lost[owner[at.tile]] += every;
         // Losing a whole piece of land is a shock; clearing free tiles is not. Nobody should go out by a paw alone.
         const doomed = land.filter((l, i) => l > needed && l - lost[i] <= needed * 1.1).length;
         const value = lost[target] - 0.3 * lost.reduce((a, b) => a + b, -lost[target]) - 1000 * doomed;
-        if (value > most) [most, best] = [value, { turn, target, lost: lost[target], shoulder, swats }];
+        if (value > most) [most, best] = [value, { turn, target, lost: 0, shoulder, swats }];
       }
     }
   }
+  best!.lost = swatted(board, best!).filter(({ tile }) => owner[tile] === target).length;
   return best!;
 }

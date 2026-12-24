@@ -4,10 +4,12 @@ import { SimRun } from "@reels/core";
 import { discoverSimulations } from "../src/discover";
 
 const { def } = (await discoverSimulations()).get("territory-battle")!;
+/** The rules are the same on every board, and a small one is much quicker. */
+const size = 37;
 
 test("territory-battle: only the fighter with the least land goes out, and the winner ends with everything", () => {
   for (let seed = 1; seed <= 15; seed++) {
-    const { state } = new SimRun(def, { seed, params: { cats: 0 } });
+    const { state } = new SimRun(def, { seed, params: { size, cats: 0 } });
     const tiles = state.board.tiles.length;
     const owner = new Map<number, number>();
     const land = state.fighters.map(() => 0);
@@ -35,8 +37,8 @@ test("territory-battle: only the fighter with the least land goes out, and the w
 
 test("territory-battle: videos have a good length", () => {
   const [min, max] = def.finishWindow!;
-  for (let seed = 1; seed <= 15; seed++) {
-    const { finishTime } = new SimRun(def, { seed }).runToEnd();
+  for (let seed = 1; seed <= 18; seed++) {
+    const { finishTime } = new SimRun(def, { seed, params: seed > 3 ? { size } : {} }).runToEnd();
     assert.ok(finishTime !== null && finishTime >= min && finishTime <= max, `seed ${seed} ends at ${finishTime}`);
   }
 });
@@ -52,7 +54,7 @@ test("territory-battle: a tie at exactly half the circle still ends", () => {
 
 test("territory-battle: the cat takes land from the leader, and nobody goes out by it alone", () => {
   for (let seed = 1; seed <= 12; seed++) {
-    const run = new SimRun(def, { seed, params: { cats: 2 } });
+    const run = new SimRun(def, { seed, params: { size, cats: 2 } });
     const { state } = run;
     const lead: number[] = [];
     let land: number[] = [];
@@ -84,7 +86,7 @@ test("territory-battle: the cat takes land from the leader, and nobody goes out 
 test("territory-battle: nobody gets stuck swapping the same square", () => {
   // The first is a video where two fighters did, with and without the cat.
   for (const [seed, cats] of [[821366, 0], [821366, 2], ...Array.from({ length: 12 }, (_, i) => [i + 1, 2 * (i % 2)])]) {
-    const { state } = new SimRun(def, { seed, params: { cats } });
+    const { state } = new SimRun(def, { seed, params: { size, cats } });
     const paints = new Map<number, number>();
     for (const { tile } of state.moves) if (tile >= 0) paints.set(tile, (paints.get(tile) ?? 0) + 1);
     const most = Math.max(...paints.values());

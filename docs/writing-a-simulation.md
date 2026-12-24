@@ -86,6 +86,7 @@ for you; set `ownsHook: true` to draw `ctx.hook` yourself.
 
 Most people scroll at night, so videos are dark unless asked otherwise. To offer both, add `look` from `@reels/core` to
 `params` and read `params.look` in the view. Only the view: the same seed must play out the same in both looks.
+A simulation with looks of its own, like the territory battle, lists them in its own `look` setting under the same rule.
 
 - Dark is a warm near-black with `CREAM` instead of white. No large white areas, and no flashes.
 - Deep colours vanish on it, so give those a lighter stand-in and check that no two look alike.

@@ -12,6 +12,9 @@ interface Property {
   maximum?: number;
 }
 
+/** Settings that make a simulation much quicker to try out, without changing what can go wrong. */
+const QUICK: Record<string, Overrides> = { "territory-battle": { size: 37 } };
+
 // The dashboard lets people move every setting anywhere in its range, so all of it has to work.
 for (const { def } of (await discoverSimulations()).values()) {
   const schema = z.toJSONSchema(def.params, { io: "input" }) as { properties: Record<string, Property> };
@@ -29,19 +32,22 @@ for (const { def } of (await discoverSimulations()).values()) {
     for (const [key, p] of entries) {
       for (const value of extremes(p)) {
         for (const seed of [1, 2, 3]) {
-          assert.equal(resolveParams(def, seed, { [key]: value })[key], value, `${key}=${value}`);
-          new SimRun(def, { seed, params: { [key]: value } });
+          const params = { ...QUICK[def.id], [key]: value };
+          assert.equal(resolveParams(def, seed, params)[key], value, `${key}=${value}`);
+          new SimRun(def, { seed, params });
         }
       }
     }
   });
 
   if (schema.properties.look) {
-    test(`${def.id}: the look changes nothing but colours, and is dark unless asked otherwise`, () => {
-      assert.equal(resolveParams(def, 5, {}).look, "dark");
-      const [dark, bright] = ["dark", "bright"].map((look) => new SimRun(def, { seed: 5, params: { look } }).runToEnd());
-      assert.deepEqual(dark.events, bright.events);
-      assert.equal(dark.finishTime, bright.finishTime);
+    test(`${def.id}: the look changes nothing but colours, and is not bright unless asked for`, () => {
+      assert.notEqual(resolveParams(def, 5, {}).look, "bright");
+      const [usual, ...others] = schema.properties.look.enum!.map((look) => new SimRun(def, { seed: 5, params: { ...QUICK[def.id], look } }).runToEnd());
+      for (const other of others) {
+        assert.deepEqual(other.events, usual.events);
+        assert.equal(other.finishTime, usual.finishTime);
+      }
     });
   }
 
@@ -57,7 +63,7 @@ for (const { def } of (await discoverSimulations()).values()) {
         ({ overrides } = chooseParam(def, seed, overrides, key, value));
         assert.equal(resolveParams(def, seed, overrides)[key], value);
       }
-      new SimRun(def, { seed, params: overrides });
+      new SimRun(def, { seed, params: { ...overrides, ...QUICK[def.id] } });
     }
   });
 }

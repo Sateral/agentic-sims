@@ -1,4 +1,4 @@
-import type { Look, ViewContext } from "@reels/core";
+import type { ViewContext } from "@reels/core";
 import { PAUSE, PAW, SWAT_SECONDS, swatProgress, VISIT_SECONDS, type Visit } from "./cat";
 
 const FUR = 0x9a918b;
@@ -21,7 +21,7 @@ const clamp = (t: number) => Math.max(0, Math.min(1, t));
 const smooth = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t));
 
 /** The cat's arm, with the shoulder at its origin. `radius` is that of the circle, around `x`, `y`. */
-export function makePaw({ pixi, stage, width: screenWidth, height }: ViewContext<unknown>, x: number, y: number, radius: number, look: Look) {
+export function makePaw({ pixi, stage, width: screenWidth, height }: ViewContext<unknown>, x: number, y: number, radius: number, look: keyof typeof THEMES) {
   const { Container, Graphics } = pixi;
   const width = PAW * radius;
   const arm = 3 * radius;
