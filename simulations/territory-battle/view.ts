@@ -3,7 +3,7 @@ import { FREE, type AlgorithmId } from "./battle";
 import { bar, HOLD, INTRO, isFinished, standing, type Params, type State } from "./logic";
 
 /** Each algorithm keeps its colour and character across videos. */
-const LOOKS: Record<AlgorithmId, { color: number; style: string; darkText?: boolean }> = {
+export const LOOKS: Record<AlgorithmId, { color: number; style: string; darkText?: boolean }> = {
   bfs: { color: 0x1f9e8f, style: "Spreads evenly" },
   dfs: { color: 0xe4572e, style: "Snakes around" },
   random: { color: 0x7a4e9f, style: "Just guesses" },

@@ -35,7 +35,8 @@ export interface Player {
   destroy(): void;
 }
 
-export async function createPlayer(def: SimulationDefinition, options: RunOptions): Promise<Player> {
+/** `scale` shrinks the drawn picture without changing the simulation; drafts use it to render faster. */
+export async function createPlayer(def: SimulationDefinition, options: RunOptions, scale = 1): Promise<Player> {
   const run = new SimRun(def, options);
   const { width, height } = run.video;
   await loadFonts();
@@ -43,7 +44,7 @@ export async function createPlayer(def: SimulationDefinition, options: RunOption
   await app.init({
     width,
     height,
-    resolution: 1,
+    resolution: scale,
     autoDensity: false,
     antialias: true,
     preference: "webgl",

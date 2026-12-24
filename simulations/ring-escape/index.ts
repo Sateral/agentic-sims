@@ -26,6 +26,7 @@ export default defineSimulation({
   init,
   step,
   isFinished,
+  standings: (s) => [{ name: "Rings broken", score: s.broken / s.rings.length }],
   view,
   hooks: [
     "Can it escape {rings} rings?",

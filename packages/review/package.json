@@ -1,0 +1,14 @@
+{
+  "name": "@reels/review",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@reels/core": "*",
+    "@reels/renderer": "*",
+    "playwright": "1.63.0"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

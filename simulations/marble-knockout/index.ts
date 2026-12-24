@@ -1,8 +1,9 @@
 import { defineSimulation } from "@reels/core";
 import { chord, run } from "@reels/tunes";
+import { TEETH } from "./course";
 import { fit, init, isFinished, params, step, vary } from "./logic";
 import * as sounds from "./sounds";
-import { view } from "./view";
+import { MARBLES, view } from "./view";
 
 export default defineSimulation({
   id: "marble-knockout",
@@ -16,6 +17,9 @@ export default defineSimulation({
   init,
   step,
   isFinished,
+  // How far each marble is ahead of the teeth.
+  standings: (s) =>
+    s.marbles.map((m, i) => ({ ...MARBLES[i], score: Math.max(0, Math.min(1, (m.y - s.scroll - TEETH) / 1500)), out: m.out })),
   view,
   ownsHook: true,
   hooks: ["Pick a marble", "Which one survives?", "Only one makes it", "Don't get eaten"],
