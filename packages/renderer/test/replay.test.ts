@@ -32,7 +32,7 @@ const RENDERS: { sim: string; seed: number; params?: Record<string, unknown>; fi
   {
     sim: "territory-battle",
     seed: 779145,
-    params: { cats: 2, duel: "surges", look: "dark", size: 31, song: 563, first: "random", second: "bfs", third: "spiral", fourth: "bfs", paint: "instant", taken: "safe", winner: "any", fighters: 3, battleSeconds: 37.2873055706732 },
+    params: { cats: 2, ending: "plain", duel: "surges", look: "dark", size: 31, song: 563, first: "random", second: "bfs", third: "spiral", fourth: "bfs", paint: "instant", taken: "safe", winner: "any", fighters: 3, battleSeconds: 37.2873055706732 },
     finishTime: 44.40833333333333,
     events: { go: 1, out: 2, beat: 344, lead: 5, swat: 4, count: 3, finish: 1, clatter: 24, resolve: 1 },
   },

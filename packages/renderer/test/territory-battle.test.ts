@@ -55,7 +55,7 @@ test("territory-battle: a tie at exactly half the circle still ends", () => {
 
 test("territory-battle: the cat takes land from the leader, and nobody goes out by it alone", () => {
   for (let seed = 1; seed <= 12; seed++) {
-    const run = new SimRun(def, { seed, params: { size, cats: 2 } });
+    const run = new SimRun(def, { seed, params: { size, cats: 2, ending: "plain" } });
     const { state } = run;
     const lead: number[] = [];
     let land: number[] = [];
@@ -82,6 +82,20 @@ test("territory-battle: the cat takes land from the leader, and nobody goes out 
     assert.ok(run.finishTime! >= min && run.finishTime! <= max, `seed ${seed} ends at ${run.finishTime}`);
     assert.equal(Math.max(...state.fighters.map((f: { land: number }) => f.land)), state.board.tiles.length);
   }
+});
+
+test("territory-battle: the cat's last word comes after the winner has everything, and empties the board", () => {
+  for (let seed = 1; seed <= 3; seed++) {
+    const run = new SimRun(def, { seed, params: { size, cats: 2, ending: "cat" } });
+    const { state } = run;
+    const tiles = state.board.tiles.length;
+    while (run.finishTime === null) run.advanceFrame();
+    assert.equal(Math.max(...state.fighters.map((f: { land: number }) => f.land)), tiles);
+    run.runToEnd();
+    assert.ok(state.board.tiles.every((t: number) => state.owner[t] < 0));
+    assert.ok(state.fighters.every((f: { land: number }) => f.land === 0));
+  }
+  assert.equal(new SimRun(def, { seed: 1, params: { size, cats: 0 } }).params.ending, "plain");
 });
 
 test("territory-battle: nobody gets stuck swapping the same square", () => {
