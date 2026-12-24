@@ -1,4 +1,4 @@
-import { CREAM, driftingColor, type SimView, type ViewContext } from "@reels/core";
+import { CHALK, driftingColor, type SimView, type ViewContext } from "@reels/core";
 import { along } from "./layout";
 import { FIRST_NOTE, type Params, type State } from "./logic";
 
@@ -24,7 +24,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   const { pixi, stage, width, height, params, hook } = ctx;
   const { Graphics, Text } = pixi;
   const dark = params.look === "dark";
-  const ink = dark ? CREAM : WHITE;
+  const ink = dark ? CHALK : WHITE;
   /** How far a post turns white when it is hit. */
   const glow = dark ? 0.4 : 0.75;
   const ramp = RAMPS[params.color < 0.5 ? 0 : 1];

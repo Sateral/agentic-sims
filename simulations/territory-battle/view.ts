@@ -1,4 +1,4 @@
-import { CREAM, track, type SimView, type ViewContext } from "@reels/core";
+import { CHALK, DIM, track, type SimView, type ViewContext } from "@reels/core";
 import { ALGORITHMS, type AlgorithmId } from "./battle";
 import { FREE } from "./board";
 import { bar, HOLD, INTRO, isFinished, standing, type Params, type State } from "./logic";
@@ -51,7 +51,7 @@ interface Theme {
 }
 const THEMES: Record<Params["look"], Theme> = {
   embers: {
-    dark: true, paper: 0x111214, empty: 0x1d1f22, ink: 0xf2f1ee, soft: 0x9d9ea3, gaps: 0.6, dim: 0.42,
+    dark: true, paper: 0x111214, empty: 0x1d1f22, ink: CHALK, soft: 0x9d9ea3, gaps: 0.6, dim: DIM,
     colors: { bfs: 0x3fcfa4, dfs: 0xff7a55, random: 0x9672f5, hunter: 0xffcf5a, spiral: 0xffb4da, rim: 0x62b6fa, lightning: 0xcddcff, bubbles: 0x62b6fa, rays: 0xffcf5a, snake: 0xb2de4e, swirl: 0xff9ccf, rocket: 0xff6f4e },
   },
   graphite: {
@@ -59,7 +59,7 @@ const THEMES: Record<Params["look"], Theme> = {
     colors: { bfs: 0x5fc4a3, dfs: 0xee7a5f, random: 0x9680e2, hunter: 0xf5d67f, spiral: 0xf9c3da, rim: 0x6cb2f2, lightning: 0xb9c7e4, bubbles: 0x6cb2f2, rays: 0xf5d67f, snake: 0xa9cf5e, swirl: 0xf3a6cb, rocket: 0xee6f58 },
   },
   bright: { dark: false, paper: 0xf6f0e4, empty: 0xe6ddcc, ink: INK, soft: INK, gaps: 1, colors: {} },
-  dark: { dark: true, paper: 0x161210, empty: 0x2c2622, ink: CREAM, soft: CREAM, gaps: 1, colors: { random: 0x9a6fc6, rim: 0xb5cbe0, lightning: 0xb5cbe0 } },
+  dark: { dark: true, paper: 0x161210, empty: 0x2c2622, ink: 0xf0e6d6, soft: 0xf0e6d6, gaps: 1, colors: { random: 0x9a6fc6, rim: 0xb5cbe0, lightning: 0xb5cbe0 } },
 };
 const FONT = "Bricolage Grotesque, Arial, sans-serif";
 const MARGIN = 36;
