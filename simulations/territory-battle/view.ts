@@ -26,8 +26,9 @@ const RADIUS = 504;
 const GAP = 2.5;
 /** How close to the bar, as a share of the circle, a fighter counts as in danger. */
 const DANGER = 0.03;
-/** Seconds the headline is about the cat. */
-const CAT_NEWS = 4;
+/** Seconds a headline stays before a less important one may replace it, and before news from the final duel may. */
+const NEWS = 2.4;
+const DUEL_NEWS = 1.2;
 
 const clamp = (t: number) => Math.max(0, Math.min(1, t));
 const easeOut = (t: number) => 1 - (1 - clamp(t)) ** 3;
@@ -80,6 +81,8 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   let message = hook;
   let messageAt = -1;
   let celebrated = false;
+  /** Who led the final duel when the headline last mentioned it, -1 before. */
+  let duelLeader = -1;
 
   const say = (text: string, time: number) => {
     message = headline.text = text;
@@ -255,7 +258,17 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         if (message !== text && f.time > latest.at + HOLD) say(text, f.time);
       } else if (latest && latest.at > messageAt) say(`${s.fighters[latest.fighter].name} is out!`, latest.at);
       else if (visited && visited.at > messageAt) say(`The cat hates ${s.fighters[visited.visit.target].name}!`, visited.at);
-      else if (visited && messageAt === visited.at && f.time > visited.at + CAT_NEWS) say(left.length === 2 ? `${left[0].name} or ${left[1].name}?` : "Who is next?", f.time);
+      else if (messageAt >= 0 && f.time > messageAt + (duelLeader < 0 ? NEWS : DUEL_NEWS)) {
+        if (left.length > 2) {
+          if (message !== "Who is next?") say("Who is next?", f.time);
+        } else if (duelLeader < 0) {
+          duelLeader = s.leader;
+          say(`${left[0].name} or ${left[1].name}?`, f.time);
+        } else if (duelLeader !== s.leader) {
+          duelLeader = s.leader;
+          say(`${s.fighters[duelLeader].name} strikes back!`, f.time);
+        }
+      }
       headline.scale.set(fitWidth() * (messageAt < 0 ? 1 : 1 + 0.12 * (1 - easeOut((f.time - messageAt) / 0.35))));
 
       const percent = Math.ceil(needed * 100);

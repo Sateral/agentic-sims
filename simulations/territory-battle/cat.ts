@@ -39,7 +39,7 @@ const HALF = 0.62;
 const OFFSET = 0.18;
 
 /** When the visits come, in turns per tile, and how long the bar waits after each so that everybody can recover. */
-const SCHEDULE: Record<number, number[]> = { 0: [], 1: [0.36], 2: [0.27, 0.56] };
+const SCHEDULE: Record<number, number[]> = { 0: [], 1: [0.3], 2: [0.21, 0.5] };
 const GRACE = 0.1;
 
 export const visitTurns = (visits: number, tiles: number) => SCHEDULE[visits].map((share) => Math.round(share * tiles));

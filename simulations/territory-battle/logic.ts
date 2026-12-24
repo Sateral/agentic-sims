@@ -27,6 +27,16 @@ export const params = z.object({
     title: "Cat attacks",
     description: "How often a giant cat paw swats tiles off the leader's land. The battle carries on from what is left.",
   }),
+  duel: z.enum(["surges", "even"]).default("surges").meta({
+    title: "Final duel",
+    description: "With surges, the last two take turns painting faster, so land swings back and forth.",
+    labels: { surges: "Surges", even: "Even" },
+  }),
+  taken: z.enum(["safe", "open"]).default("safe").meta({
+    title: "Taken squares",
+    description: "Without a safe time, two fighters can get stuck swapping the same square.",
+    labels: { safe: "Safe for a moment", open: "Can be taken back at once" },
+  }),
   paint: z.enum(PAINT_STYLES).default("grow").meta({
     title: "Square style",
     description: "How a square takes on a new colour.",
@@ -107,6 +117,7 @@ export function vary(rng: Rng): Partial<Params> {
     battleSeconds: rng.range(33, 39),
     song: rng.int(0, 999),
     paint: rng.pick(PAINT_STYLES),
+    cats: 2,
   };
 }
 
@@ -167,7 +178,7 @@ export function init(p: Params, { rng }: InitContext): State {
       const angle = turned + (k * Math.PI * 2) / ids.length;
       return Math.round(middle + out * Math.sin(angle)) * p.size + Math.round(middle + out * Math.cos(angle));
     });
-    const battle = fight(board, ids, starts, rng.fork(`battle${i}`), i < GIVE_UP ? wanted : -1, p.cats);
+    const battle = fight(board, ids, starts, rng.fork(`battle${i}`), i < GIVE_UP ? wanted : -1, { cats: p.cats, safe: p.taken === "safe", surges: p.duel === "surges" });
     if (!battle) continue;
     const s = score(battle, board.tiles.length, p.cats);
     if (s < least) [least, best] = [s, battle];

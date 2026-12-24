@@ -7,7 +7,7 @@ const { def } = (await discoverSimulations()).get("territory-battle")!;
 
 test("territory-battle: only the fighter with the least land goes out, and the winner ends with everything", () => {
   for (let seed = 1; seed <= 15; seed++) {
-    const { state } = new SimRun(def, { seed });
+    const { state } = new SimRun(def, { seed, params: { cats: 0 } });
     const tiles = state.board.tiles.length;
     const owner = new Map<number, number>();
     const land = state.fighters.map(() => 0);
@@ -44,7 +44,7 @@ test("territory-battle: videos have a good length", () => {
 test("territory-battle: a tie at exactly half the circle still ends", () => {
   // Only boards with an even number of squares can be split in half, and those have an even width.
   for (let seed = 1; seed <= 25; seed++) {
-    const { state } = new SimRun(def, { seed, params: { fighters: 2, size: 18 } });
+    const { state } = new SimRun(def, { seed, params: { fighters: 2, size: 18, cats: 0 } });
     assert.equal(state.board.tiles.length % 2, 0);
     assert.equal(state.moves.filter((m: { tile: number }) => m.tile < 0).length, 1);
   }
@@ -78,5 +78,16 @@ test("territory-battle: the cat takes land from the leader, and nobody goes out 
     const [min, max] = def.finishWindow!;
     assert.ok(run.finishTime! >= min && run.finishTime! <= max, `seed ${seed} ends at ${run.finishTime}`);
     assert.equal(Math.max(...state.fighters.map((f: { land: number }) => f.land)), state.board.tiles.length);
+  }
+});
+
+test("territory-battle: nobody gets stuck swapping the same square", () => {
+  // The first is a video where two fighters did, with and without the cat.
+  for (const [seed, cats] of [[821366, 0], [821366, 2], ...Array.from({ length: 12 }, (_, i) => [i + 1, 2 * (i % 2)])]) {
+    const { state } = new SimRun(def, { seed, params: { cats } });
+    const paints = new Map<number, number>();
+    for (const { tile } of state.moves) if (tile >= 0) paints.set(tile, (paints.get(tile) ?? 0) + 1);
+    const most = Math.max(...paints.values());
+    assert.ok(most <= 25, `seed ${seed}: one square was painted ${most} times`);
   }
 });
