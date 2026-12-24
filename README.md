@@ -3,8 +3,6 @@
 Generates short, satisfying simulation videos (ring escapes, battle balls, algorithm races) as finished
 1080x1920 MP4s with synced sound, ready for YouTube Shorts, TikTok and Instagram Reels.
 
-The original Next.js prototype lives in [`legacy/`](legacy/) for reference. Everything at the top level is v2.
-
 ## How it works
 
 ```
