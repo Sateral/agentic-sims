@@ -5,6 +5,7 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { DeleteRender } from "@/components/delete-renders";
 import { PageHeader } from "@/components/page-header";
 import { PostForm } from "@/components/post-form";
+import { RenderAgain } from "@/components/render-again";
 import { ProgressBar } from "@/components/progress-bar";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -12,8 +13,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Separator } from "@/components/ui/separator";
 import { getRender, workerStatus } from "@reels/services";
 import { ago, bytes, platformName, seconds } from "@/lib/format";
-import { videoOnThisMachine } from "@/lib/video";
 import { retry } from "../actions";
+
+/** Posting goes on after the page has its answer, for as long as Vercel allows. */
+export const maxDuration = 300;
 
 const value = (v: unknown) => (typeof v === "number" && !Number.isInteger(v) ? v.toFixed(2) : String(v));
 
@@ -26,7 +29,7 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
   const active =
     r.status === "queued" || r.status === "rendering" || posts.some((p) => p.status === "queued" || p.status === "uploading");
   const youtubePost = posts.find((p) => p.platform === "youtube");
-  const canPost = r.status === "done" && (!youtubePost || youtubePost.status === "failed");
+  const canPost = r.videoKey !== null && r.status === "done" && (!youtubePost || youtubePost.status === "failed");
 
   const facts: [string, React.ReactNode][] = [
     ["Seed", r.seed ?? "None"],
@@ -57,8 +60,16 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_1fr]">
         <Card className="aspect-[9/16] overflow-hidden bg-black p-0">
-          {videoOnThisMachine(r) ? (
-            <video src={`/api/renders/${r.id}/video`} controls playsInline className="size-full" />
+          {r.status === "done" && r.videoKey ? (
+            // Loads nothing from storage until someone presses play.
+            <video
+              src={`/api/renders/${r.id}/video`}
+              poster={r.hasThumbnail ? `/api/renders/${r.id}/thumbnail` : undefined}
+              preload="none"
+              controls
+              playsInline
+              className="size-full"
+            />
           ) : (
             <div className="flex size-full flex-col items-center justify-center gap-4 p-8 text-center text-sm text-muted-foreground">
               {r.status === "rendering" && (
@@ -71,8 +82,13 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
               )}
               {r.status === "done" && (
                 <>
-                  <span className="font-medium text-foreground">The video is on the worker PC</span>
-                  <span>Open the dashboard on that machine to play it.{posts.some((p) => p.url) ? " Or watch the published post below." : ""}</span>
+                  <span className="font-medium text-white">This video is no longer stored</span>
+                  <span>
+                    {posts.some((p) => p.url)
+                      ? "It was deleted once it was posted. Watch the post, or render it again."
+                      : "Videos that are not posted are deleted after two weeks. You can render it again."}
+                  </span>
+                  <RenderAgain id={r.id} />
                 </>
               )}
               {r.status === "queued" && (worker.online ? "Waiting for the worker to pick it up." : "The worker on your PC is off. This renders once you run npm run worker.")}
@@ -114,7 +130,6 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
               <CardTitle>Posts</CardTitle>
               <CardDescription>
                 {posts.length ? "Where this video is published." : "Not posted anywhere yet."}
-                {canPost && !worker.online && " The file is on your PC, so uploads wait until the worker is on."}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">

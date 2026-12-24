@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { endingOf, makeRecipe, type Recipe } from "@reels/core";
 import * as services from "@reels/services";
 import { engineVersion } from "@/lib/engine";
@@ -64,20 +65,30 @@ export async function retry(renderId: string): Promise<void> {
   revalidatePath(`/renders/${renderId}`);
 }
 
+/** Makes a video that is no longer stored once more, as a new render: the old one stays as it was posted. */
+export async function renderAgain(renderId: string): Promise<FormState> {
+  const found = await services.getRender(renderId);
+  if (!found || found.render.seed === null) return { error: "This render cannot be made again. Start a new one." };
+  const { sim, seed, overrides } = found.render;
+  return createRender({ sim, seed, params: overrides });
+}
+
 export async function postToYouTube(renderId: string, _prev: FormState, form: FormData): Promise<FormState> {
   const title = String(form.get("title") ?? "").trim();
   if (!title) return { error: "Add a title." };
   const privacy = services.PRIVACY.find((p) => p === form.get("privacy")) ?? "private";
   try {
-    await services.queuePost({
+    const post = await services.queuePost({
       renderId,
       platform: "youtube",
       title,
       description: String(form.get("description") ?? "").trim() || undefined,
       privacy,
     });
+    // Goes on after the page has its answer. If it is cut off, the hourly upkeep settles it.
+    after(() => services.publishPost(post.id));
   } catch (err) {
-    return { error: message(err, "Could not queue the upload") };
+    return { error: message(err, "Could not start the upload") };
   }
   revalidatePath(`/renders/${renderId}`);
   return {};

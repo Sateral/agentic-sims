@@ -1,11 +1,13 @@
+import { rmSync } from "node:fs";
 import { engineVersions } from "@reels/core/version";
 import { discoverSimulations, renderVideo, REPO_ROOT } from "@reels/renderer";
-import { abandonRender, failRender, finishRender, reportProgress, runWorker, startRender } from "@reels/services";
+import { failRender, finishRender, reportProgress, runWorker, startRender, uploadLink } from "@reels/services";
+import { upload } from "./upload";
 
 // Taken once, at the start, like the simulation code this process has loaded.
 const versions = engineVersions(REPO_ROOT);
 
-/** Renders one queued video, keeping its record current for the dashboard. */
+/** Renders one queued video and stores it, keeping its record current for the dashboard. Nothing stays on this machine. */
 async function render(renderId: string): Promise<void> {
   const recipe = await startRender(renderId, (sim) => versions[sim]);
   if (!recipe) return;
@@ -26,10 +28,16 @@ async function render(renderId: string): Promise<void> {
           .catch((err) => console.error("[progress]", err));
       },
     });
+    try {
+      await upload(out.file, await uploadLink(recipe.id, out.fileBytes));
+    } finally {
+      for (const file of [out.file, out.manifest]) rmSync(file, { force: true });
+    }
     await finishRender(recipe.id, out);
+    console.log(`${label} Done and stored.`);
   } catch (err) {
     if (stop.signal.aborted) {
-      await abandonRender(recipe.id);
+      await failRender(recipe.id, "Deleted");
       console.log(`${label} Deleted while rendering, stopped.`);
       return;
     }
@@ -40,7 +48,7 @@ async function render(renderId: string): Promise<void> {
 
 console.log(`Simulations available: ${[...(await discoverSimulations()).keys()].join(", ") || "none"}`);
 const stopWorker = await runWorker(render);
-console.log("Worker ready. Waiting for render, publish and metrics jobs (Ctrl+C to stop).");
+console.log("Worker ready. Waiting for renders (Ctrl+C to stop).");
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, async () => {

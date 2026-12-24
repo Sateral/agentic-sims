@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import type { AddressInfo } from "node:net";
@@ -45,6 +45,8 @@ export interface RenderOutput {
   /** When each kind of event happened, in seconds. */
   timeline: Record<string, number[]>;
   manifest: string;
+  /** A small JPEG of one frame. */
+  thumbnail: Buffer;
   frames: number;
   seconds: number;
   finishTime: number | null;
@@ -196,6 +198,9 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
     "-movflags", "+faststart",
     finalFile,
   ]).done;
+  const thumbnailFile = join(work, "thumbnail.jpg");
+  await runFfmpeg(["-y", "-ss", String(Math.min(2, seconds / 2)), "-i", finalFile, "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "5", thumbnailFile]).done;
+  const thumbnail = readFileSync(thumbnailFile);
   rmSync(work, { recursive: true, force: true });
 
   const timeline = timelineOf(result.events);
@@ -228,6 +233,7 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
     hook: result.hook,
     timeline,
     manifest,
+    thumbnail,
     frames: result.frames,
     seconds,
     finishTime: result.finishTime,

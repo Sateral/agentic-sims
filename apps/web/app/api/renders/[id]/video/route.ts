@@ -1,36 +1,9 @@
-import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
-import { Readable } from "node:stream";
-import { videoFile } from "@reels/services";
+import { watchLink } from "@reels/services";
 
-/** Streams a finished render, with Range support so the player can seek. */
-export async function GET(req: Request, ctx: RouteContext<"/api/renders/[id]/video">) {
+/** Sends the player to the video in storage. The browser remembers where for almost as long as the link works. */
+export async function GET(_req: Request, ctx: RouteContext<"/api/renders/[id]/video">) {
   const { id } = await ctx.params;
-  const file = await videoFile(id);
-  if (!file) return new Response("Not found", { status: 404 });
-
-  let size: number;
-  try {
-    size = (await stat(file)).size;
-  } catch {
-    return new Response("Video file is missing on disk", { status: 404 });
-  }
-
-  const range = /bytes=(\d*)-(\d*)/.exec(req.headers.get("range") ?? "");
-  const start = range?.[1] ? Number(range[1]) : 0;
-  const end = range?.[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
-  if (start >= size || start > end) {
-    return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
-  }
-
-  const body = Readable.toWeb(createReadStream(file, { start, end })) as ReadableStream;
-  return new Response(body, {
-    status: range ? 206 : 200,
-    headers: {
-      "Content-Type": "video/mp4",
-      "Content-Length": String(end - start + 1),
-      "Accept-Ranges": "bytes",
-      ...(range && { "Content-Range": `bytes ${start}-${end}/${size}` }),
-    },
-  });
+  const link = await watchLink(id);
+  if (!link) return new Response("This video is no longer stored", { status: 404 });
+  return new Response(null, { status: 307, headers: { location: link, "cache-control": "private, max-age=3000" } });
 }

@@ -1,6 +1,6 @@
-import { createReadStream } from "node:fs";
 import { auth, youtube } from "@googleapis/youtube";
 import { youtubeAnalytics } from "@googleapis/youtubeanalytics";
+import type { Published, Publisher } from "./publisher";
 
 /** The Google Cloud OAuth client. */
 export interface YouTubeApp {
@@ -64,37 +64,71 @@ async function channelAuth(login: YouTubeLogin) {
   return client;
 }
 
-export interface Upload {
-  filePath: string;
-  title: string;
-  description?: string;
-  tags?: string[];
-  privacy: "private" | "unlisted" | "public";
+const UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status";
+
+export async function youtubePublisher(login: YouTubeLogin): Promise<Publisher> {
+  const { token } = await (await channelAuth(login)).getAccessToken();
+  return resumableUploads(token!);
 }
 
 /**
- * Uploads a vertical video. YouTube files any vertical video up to 3 minutes as a Short;
- * #Shorts in the title is optional.
+ * YouTube's resumable upload protocol, whose session link can be asked later what became of the upload:
+ * https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol
  */
-export async function uploadToYouTube(login: YouTubeLogin, opts: Upload): Promise<{ id: string; url: string }> {
-  const yt = youtube({ version: "v3", auth: await channelAuth(login) });
-  const res = await yt.videos.insert({
-    part: ["snippet", "status"],
-    notifySubscribers: true,
-    requestBody: {
-      snippet: {
-        title: opts.title.slice(0, 100),
-        description: opts.description ?? "",
-        tags: opts.tags,
-        categoryId: "28", // Science & Technology
-      },
-      status: { privacyStatus: opts.privacy, selfDeclaredMadeForKids: false },
+export function resumableUploads(token: string): Publisher {
+  const request = (method: string, url: string, timeout: number, headers: Record<string, string>, body?: BodyInit) =>
+    fetch(url, {
+      method,
+      body,
+      headers: { authorization: `Bearer ${token}`, ...headers },
+      redirect: "manual", // YouTube uses status 308 for something else
+      signal: AbortSignal.timeout(timeout),
+    });
+
+  return {
+    async start({ title, description, privacy, bytes }) {
+      const res = await request(
+        "POST",
+        UPLOAD_URL,
+        30_000,
+        { "content-type": "application/json; charset=UTF-8", "x-upload-content-type": "video/mp4", "x-upload-content-length": String(bytes) },
+        JSON.stringify({
+          snippet: { title: title.slice(0, 100), description, categoryId: "28" }, // Science & Technology
+          status: { privacyStatus: privacy, selfDeclaredMadeForKids: false },
+        }),
+      );
+      const session = res.headers.get("location");
+      if (!res.ok || !session) throw await refusal(res);
+      return session;
     },
-    media: { mimeType: "video/mp4", body: createReadStream(opts.filePath) },
-  });
-  const id = res.data.id;
+
+    async send(session, video) {
+      const res = await request("PUT", session, 140_000, { "content-type": "video/mp4" }, video);
+      if (!res.ok) throw await refusal(res);
+      return published(res);
+    },
+
+    async check(session, bytes) {
+      const res = await request("PUT", session, 30_000, { "content-range": `bytes */${bytes}` });
+      if (res.ok) return published(res);
+      if (res.status === 308) return res.headers.get("range") === `bytes=0-${bytes - 1}` ? "processing" : "unfinished";
+      if (res.status === 404 || res.status === 410) return "unknown";
+      if (res.status === 400) return "unfinished"; // YouTube refused the video itself
+      throw await refusal(res);
+    },
+  };
+}
+
+/** YouTube files any vertical video up to 3 minutes as a Short; #Shorts in the title is optional. */
+async function published(res: Response): Promise<Published> {
+  const { id } = (await res.json()) as { id?: string };
   if (!id) throw new Error("YouTube accepted the upload but returned no video id");
   return { id, url: `https://www.youtube.com/shorts/${id}` };
+}
+
+async function refusal(res: Response): Promise<Error> {
+  const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+  return new Error(`YouTube refused the upload: ${body?.error?.message ?? `HTTP ${res.status}`}`);
 }
 
 export interface VideoMetrics {

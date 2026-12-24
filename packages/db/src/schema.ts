@@ -1,5 +1,6 @@
 import {
   bigint,
+  customType,
   doublePrecision,
   index,
   integer,
@@ -17,6 +18,8 @@ export const renderStatus = reels.enum("render_status", ["queued", "rendering", 
 export const platform = reels.enum("platform", ["youtube", "tiktok", "instagram"]);
 export const privacy = reels.enum("privacy", ["private", "unlisted", "public"]);
 export const postStatus = reels.enum("post_status", ["queued", "uploading", "published", "failed"]);
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 
 /** One video produced from one simulation seed. */
 export const renders = reels.table(
@@ -38,8 +41,13 @@ export const renders = reels.table(
     progress: doublePrecision().notNull().default(0),
     framesDone: integer().notNull().default(0),
     framesTotal: integer(),
+    /** No longer used: where the video was on the PC that rendered it. Dropped in step 4. */
     filePath: text(),
+    /** The video's name in storage; null when it is not there (yet, or any more). */
+    videoKey: text(),
     fileBytes: bigint({ mode: "number" }),
+    /** A small JPEG, kept after the video itself is gone. */
+    thumbnail: bytea(),
     durationSeconds: doublePrecision(),
     finishTime: doublePrecision(),
     eventCounts: jsonb().$type<Record<string, number>>(),
@@ -50,7 +58,7 @@ export const renders = reels.table(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     startedAt: timestamp({ withTimezone: true }),
     completedAt: timestamp({ withTimezone: true }),
-    /** Deleted in the dashboard. The row goes too once its file is gone, unless a published post still needs it. */
+    /** Deleted in the dashboard. The row goes too once its video is gone, unless a published post still needs it. */
     deletedAt: timestamp({ withTimezone: true }),
   },
   (t) => [index().on(t.sim), index().on(t.createdAt)],
@@ -76,6 +84,10 @@ export const posts = reels.table(
     description: text(),
     /** Null for posts from before it was recorded. */
     privacy: privacy(),
+    /** The platform's reference to the upload, saved before the video is sent, to ask later what became of it. */
+    uploadRef: text(),
+    /** When the last upload began. */
+    startedAt: timestamp({ withTimezone: true }),
     remoteId: text(),
     url: text(),
     error: text(),
@@ -115,6 +127,13 @@ export const metricSnapshots = reels.table(
   },
   (t) => [index().on(t.postId, t.takenAt)],
 );
+
+/** What was asked of the video storage in a month, such as "2026-12" (UTC), to stay inside its free allowance. */
+export const storageUsage = reels.table("storage_usage", {
+  month: text().primaryKey(),
+  writes: integer().notNull().default(0),
+  reads: integer().notNull().default(0),
+});
 
 export type Render = typeof renders.$inferSelect;
 export type Post = typeof posts.$inferSelect;

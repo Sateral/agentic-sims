@@ -7,6 +7,7 @@ export function seconds(s: number | null | undefined): string {
 
 export function bytes(n: number | null | undefined): string {
   if (n == null) return "-";
+  if (n >= 1e9) return `${(n / 1e9).toFixed(1)} GB`;
   return n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`;
 }
 
