@@ -12,8 +12,11 @@ for (const { def } of sims.values()) {
   });
 
   test(`${def.id}: same seed gives the same run`, () => {
-    for (const seed of [1, 2, 3]) {
-      const a = new SimRun(def, { seed }).runToEnd();
+    // All of them once before any is played again, as a simulation may keep what it worked out for the last one.
+    const seeds = [1, 2, 3];
+    const first = seeds.map((seed) => new SimRun(def, { seed }).runToEnd());
+    for (const [i, seed] of seeds.entries()) {
+      const a = first[i];
       const b = new SimRun(def, { seed }).runToEnd();
       assert.deepEqual(a.events, b.events, `seed ${seed} diverged`);
       assert.equal(a.finishTime, b.finishTime);
