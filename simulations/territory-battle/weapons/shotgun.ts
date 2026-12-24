@@ -82,8 +82,8 @@ export const shotgun = defineWeapon<Plan>({
     pump: (ev) => ({ preset: "pump", gain: 0.5, pan: panOf(ev) }),
     shot: (ev) => [
       { hush: 0.5 },
-      { preset: "bang", gain: 0.8, pan: panOf(ev), reverb: 0.3 },
-      { preset: "kick", gain: 0.5 },
+      { preset: "bang", gain: 0.55, pan: panOf(ev), reverb: 0.3 },
+      { preset: "kick", gain: 0.35 },
     ],
   },
   view,

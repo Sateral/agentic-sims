@@ -77,9 +77,9 @@ export const orbital = defineWeapon<Plan>({
     charge: (ev) => ({ preset: "charge", note: 50, seconds: WARNING, gain: 0.24, pan: panOf(ev) }),
     beam: (ev) => [
       { hush: SETTLE + DRAG + 0.1 },
-      { preset: "laser", note: 45, seconds: SETTLE + DRAG, gain: 0.5, pan: panOf(ev), reverb: 0.2 },
-      { preset: "boom", note: 36, seconds: 0.9, gain: 0.6, pan: panOf(ev) },
-      { preset: "crackle", seconds: 1.4, gain: 0.25, pan: panOf(ev), delay: 1 },
+      { preset: "laser", note: 45, seconds: SETTLE + DRAG, gain: 0.38, pan: panOf(ev), reverb: 0.2 },
+      { preset: "boom", note: 36, seconds: 0.9, gain: 0.32, pan: panOf(ev) },
+      { preset: "crackle", seconds: 1.4, gain: 0.18, pan: panOf(ev), delay: 1 },
     ],
   },
   view,
