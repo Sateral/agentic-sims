@@ -12,6 +12,7 @@ const MAY_IMPORT: Record<string, string[]> = {
   "packages/audio": ["packages/core"],
   "packages/player": ["packages/core", "simulations"],
   "packages/renderer": ["packages/core", "packages/audio", "packages/player", "simulations"],
+  "packages/review": ["packages/core", "packages/renderer"],
   "packages/db": [],
   "packages/platforms": ["packages/db"], // step 2 removes this: adapters get no database
   "packages/worker": ["packages/core", "packages/db", "packages/platforms", "packages/renderer"], // step 3 leaves only renderer

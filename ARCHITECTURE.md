@@ -36,6 +36,7 @@ Imports only point down this list.
 | `packages/worker` | Runs on the render machine: take a job, render it, report back |
 | `packages/platforms` | YouTube today; Instagram and TikTok later |
 | `packages/db` | Schema, migrations and client |
+| `packages/review` | A command for judging videos: pictures and measurements from an MP4. Nothing in the app uses it |
 | `packages/renderer` | Recipe in, MP4 out: drives headless Chromium and ffmpeg |
 | `packages/player`, `packages/audio` | Drawing and sound; the player is the same page as the live preview |
 | `simulations/*` | One folder per simulation, found automatically |
