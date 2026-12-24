@@ -3,8 +3,6 @@
 Generates short, satisfying simulation videos (ring escapes, battle balls, algorithm races) as finished
 1080x1920 MP4s with synced sound, ready for YouTube Shorts, TikTok and Instagram Reels.
 
-The original Next.js prototype lives in [`legacy/`](legacy/) for reference. Everything at the top level is v2.
-
 ## How it works
 
 ```
@@ -123,6 +121,11 @@ day 7, then daily until day 30. This does not need your PC: the hosted dashboard
 measured twice. Views, likes and comments are live; shares and the share of each video watched come from
 YouTube Analytics, which lags by a day or two. **Analytics** charts them and filters by publish date,
 simulation, platform and whether a clip was on top; **Refresh now** measures everything at once.
+
+## Structure
+
+[ARCHITECTURE.md](ARCHITECTURE.md) says what each part owns, the rules the code follows and what is still to move.
+Every pull request is type-checked, tested and built (`.github/workflows/ci.yml`).
 
 ## Adding a simulation
 

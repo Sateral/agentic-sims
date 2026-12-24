@@ -1,0 +1,61 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { globSync, readFileSync } from "node:fs";
+import { dirname, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
+
+/** What each part may import from the others (tests are exempt). ARCHITECTURE.md explains the direction. */
+const MAY_IMPORT: Record<string, string[]> = {
+  "packages/core": [],
+  "packages/audio": ["packages/core"],
+  "packages/player": ["packages/core", "simulations"],
+  "packages/renderer": ["packages/core", "packages/audio", "packages/player", "simulations"],
+  "packages/db": [],
+  "packages/platforms": ["packages/db"], // step 2 removes this: adapters get no database
+  "packages/worker": ["packages/core", "packages/db", "packages/platforms", "packages/renderer"], // step 3 leaves only renderer
+  "apps/web": ["packages/core", "packages/db", "packages/platforms", "packages/worker", "simulations"], // step 2 replaces worker with services
+  simulations: ["packages/core"],
+};
+
+/** The part a file belongs to, such as "packages/core" or "simulations". */
+function partOf(file: string): string {
+  const [area, name] = relative(ROOT, file).split(/[\\/]/);
+  return area === "simulations" ? area : `${area}/${name}`;
+}
+
+/** Every path a source file imports, exports from, or globs. */
+function importsOf(file: string): string[] {
+  const code = readFileSync(file, "utf8");
+  return [...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\.glob(?:<[^(]*>)?\(\s*)["']([^"']+)["']/g)].map((m) => m[1]);
+}
+
+const files = globSync(["apps/*/**/*.{ts,tsx}", "packages/*/src/**/*.ts", "simulations/*/**/*.ts"], {
+  cwd: ROOT,
+  exclude: (path) => /(^|[\\/])(node_modules|\.next)$/.test(path),
+}).map((f) => resolve(ROOT, f));
+
+test("parts only import what ARCHITECTURE.md allows", () => {
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  for (const file of files) {
+    const from = partOf(file);
+    seen.add(from);
+    for (const path of importsOf(file)) {
+      const to = path.startsWith("@reels/")
+        ? `packages/${path.split("/")[1]}`
+        : path.startsWith(".")
+          ? partOf(resolve(dirname(file), path))
+          : null;
+      if (to && to !== from && !MAY_IMPORT[from]?.includes(to)) problems.push(`${relative(ROOT, file)} imports ${path}`);
+    }
+  }
+  assert.deepEqual(problems, []);
+  assert.deepEqual([...seen].sort(), Object.keys(MAY_IMPORT).sort(), "every part needs an entry in MAY_IMPORT");
+});
+
+test("simulation logic never imports pixi.js, so it runs without a browser", () => {
+  const problems = files.filter((f) => partOf(f) === "simulations" && /^import (?!type\b).*["']pixi\.js["']/m.test(readFileSync(f, "utf8")));
+  assert.deepEqual(problems.map((f) => relative(ROOT, f)), []);
+});

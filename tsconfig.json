@@ -14,5 +14,5 @@
     "noEmit": true
   },
   "include": ["packages/*/src/**/*", "packages/*/test/**/*", "packages/*/vite.config.ts", "simulations/*/**/*.ts"],
-  "exclude": ["node_modules", "legacy"]
+  "exclude": ["node_modules"]
 }
