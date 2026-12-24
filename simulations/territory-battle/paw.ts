@@ -13,6 +13,11 @@ const THEMES = {
 export const PEEK = 1.6;
 const LUNGE = 0.4;
 const LEAVE = 0.5;
+/** Seconds before the last blow at which the paw comes up, and the size it has then. */
+const RAISE = 0.75;
+const HUGE = 2.1;
+/** Seconds it stays down. It leaves an empty circle, like the one the video starts with. */
+const REST = 1.2;
 /** How far the arm is pulled back when out of sight, and how much of the paw peeks over the edge of the screen, in circle radii. */
 const AWAY = 2.6;
 const PEEKING = 0.12;
@@ -50,6 +55,24 @@ export function makePaw({ pixi, stage, width: screenWidth, height }: ViewContext
   stage.addChild(shadow, cat);
 
   return {
+    /** The last blow, in the middle of the circle, from below. `time` is in seconds since it landed, negative before. */
+    slam(time: number) {
+      cat.visible = shadow.visible = time > -RAISE;
+      if (!cat.visible) return;
+      const up = smooth((time + RAISE) / (RAISE - 0.2));
+      const down = clamp(1 + time / 0.12) ** 2;
+      const gone = smooth((time - REST) / 0.55);
+      const lifted = Math.max(1 - down, gone);
+      const angle = -Math.PI / 2 - 0.22;
+      // Held up high it is closer to the viewer, and a little lower down.
+      const away = (3.4 * (1 - up + gone) + 0.35 * lifted) * radius;
+      cat.position.set(x - away * Math.cos(angle), y - away * Math.sin(angle));
+      cat.rotation = shadow.rotation = angle;
+      const squash = 0.06 * Math.exp(-Math.max(0, time) * 9) * Math.cos(Math.max(0, time) * 30) * down;
+      cat.scale.set(HUGE * (1 + 0.22 * lifted - squash));
+      shadow.scale.set(HUGE);
+      shadow.position.set(cat.x + 16 + 60 * lifted, cat.y + 20 + 90 * lifted);
+    },
     /** `time` is in seconds since the paw first touched the board, negative before. */
     show(visit: Visit | null, time: number) {
       cat.visible = shadow.visible = visit !== null && time > -PEEK && time < VISIT_SECONDS + LEAVE;

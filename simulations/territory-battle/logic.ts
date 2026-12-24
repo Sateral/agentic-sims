@@ -31,6 +31,11 @@ export const params = z.object({
     title: "Cat attacks",
     description: "How often a giant cat paw swats tiles off the leader's land. The battle carries on from what is left.",
   }),
+  ending: z.enum(["cat", "plain"]).default("plain").meta({
+    title: "Ending",
+    description: "The cat can have the last word: once the winner owns the circle, a giant paw comes down on it.",
+    labels: { cat: "The cat wins", plain: "The winner celebrates" },
+  }),
   duel: z.enum(["surges", "even"]).default("surges").meta({
     title: "Final duel",
     description: "With surges, the last two take turns painting faster, so land swings back and forth.",
@@ -65,8 +70,11 @@ export type Params = z.infer<typeof params>;
 export const INTRO = 3 * track.BEAT;
 /** Everything stops for a moment when a fighter goes out. */
 export const HOLD = 0.6;
-/** Seconds the winner takes to fill the rest of the circle. */
-const VICTORY_LAP = 2.4;
+/** Seconds the winner takes to fill the rest of the circle. It is quick when there is more to come. */
+const VICTORY_LAP = { cat: 1.3, plain: 2.4 };
+/** Seconds the winner has the circle to itself before the cat comes down on it, and that the shock takes to the edge. */
+export const GLOAT = 0.6;
+const SHOCK = 0.3;
 /** One in so many tiles that the cat knocks off is heard. On a fine board it has more to knock off, so fewer. */
 const clatter = (tiles: number) => Math.max(14, Math.round(tiles / 78));
 /**
@@ -93,6 +101,11 @@ export interface State {
   /** All its visits, known from the start so that the paw can be seen coming. */
   planned: Visit[];
   cats: number;
+  ending: Params["ending"];
+  /** When the winner had every tile, or -1. */
+  filledAt: number;
+  /** The cat's last word: when it came down, and the tiles in the order the shock reaches them. */
+  slam: { at: number; tiles: number[]; gone: number } | null;
   moves: Move[];
   /** Moves already shown. */
   shown: number;
@@ -127,6 +140,7 @@ export function vary(rng: Rng): Partial<Params> {
     fourth: draw(),
     // These two were picked here once. The draws stay, so that every seed keeps its other values.
     ...(rng.next(), rng.next(), {}),
+    ending: "cat",
     battleSeconds: rng.range(33, 39),
     song: rng.int(0, 999),
     paint: rng.pick(PAINT_STYLES),
@@ -136,6 +150,8 @@ export function vary(rng: Rng): Partial<Params> {
 
 export function fit(params: Params, keep: ReadonlySet<string>): Params {
   const p = { ...params };
+  // Without a cat in the battle, one at the end would come from nowhere.
+  if (!p.cats && p.ending === "cat" && !keep.has("ending")) p.ending = "plain";
   if (p.winner !== "any" && SLOTS.indexOf(p.winner) >= p.fighters) {
     if (!keep.has("winner")) p.winner = "any";
     else if (!keep.has("fighters")) p.fighters = SLOTS.indexOf(p.winner) + 1;
@@ -221,11 +237,14 @@ export function init(p: Params, { rng }: InitContext): State {
     visits: [],
     planned: best.visits,
     cats: p.cats,
+    ending: p.ending,
+    filledAt: -1,
+    slam: null,
     moves: best.moves,
     shown: 0,
     turn: 0,
     rate: decided / p.battleSeconds,
-    lapRate: Math.max(1, best.turns - decided) / VICTORY_LAP,
+    lapRate: Math.max(1, best.turns - decided) / VICTORY_LAP[p.ending],
     hold: 0,
     leader: -1,
     pendingLead: -1,
@@ -299,10 +318,31 @@ function swat(s: State, emit: StepContext["emit"]): void {
   }
 }
 
+/** The cat comes down in the middle of the circle, and everything on it flies off. */
+function slam(s: State, emit: StepContext["emit"]): void {
+  const at = s.filledAt + GLOAT;
+  if (s.ending !== "cat" || s.time < at) return;
+  const { width, tiles } = s.board;
+  const center = (s.board.next.length - 1) / 2;
+  if (!s.slam) {
+    const away = Float64Array.from(s.board.next, (_, t) => distance(width, t, center));
+    s.slam = { at, tiles: [...tiles].sort((a, b) => away[a] - away[b]), gone: 0 };
+    emit("swat", { swat: 0, pan: 0, pulse: s.pulse, song: s.song });
+  }
+  // The shock spreads evenly, so the number of tiles it has reached grows with the square of the time.
+  const reached = Math.min(1, (s.time - at) / SHOCK) ** 2 * tiles.length;
+  const [winner] = standing(s);
+  for (const all = s.slam.tiles; s.slam.gone < reached; s.slam.gone++) {
+    if (s.slam.gone % Math.ceil(tiles.length / 3) === 0) emit("clatter", { pan: 0, pulse: s.pulse, song: s.song });
+    s.owner[all[s.slam.gone]] = FREE;
+    winner.land--;
+  }
+}
+
 export function step(s: State, { dt, time, emit }: StepContext): void {
   s.time = time + dt;
-  // The video runs on for a moment after the battle. Nothing more happens in it.
-  if (isFinished(s)) return;
+  // The video runs on for a moment after the battle.
+  if (isFinished(s)) return slam(s, emit);
   if (s.time < INTRO) {
     if (s.countdown < 3 && s.time >= s.countdown * track.BEAT) emit("count", { n: 3 - s.countdown++, song: s.song });
     return;
@@ -322,6 +362,7 @@ export function step(s: State, { dt, time, emit }: StepContext): void {
     if (leader !== s.leader && s.leader >= 0 && s.fighters[s.leader].outAt < 0) s.pendingLead = leader;
     s.leader = leader;
     if (isFinished(s)) {
+      s.filledAt = s.time;
       emit("resolve", { song: s.song });
       return;
     }
