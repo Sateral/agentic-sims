@@ -63,6 +63,20 @@ The dashboard builds its form from `params`, and plays the simulation through be
 
 `npm test` moves every parameter to its extremes and through random combinations, and fails if any of them break.
 
+## Picking exciting runs
+
+With `standings` (see Reviewing) and `casting`, automatic videos are the best of many runs instead of the first one of a
+good length:
+
+```ts
+casting: { runs: 60, keep: ["first", "second"] },
+```
+
+`packages/casting/src/drama.ts` judges three things: pace (no long wait without a lead change, knockout or step forward),
+swing (how far behind the winner once was) and finale (how late it is decided). `keep` lists parameters to draw by chance
+first; use it for anything that decides what kind of video it is, or the most dramatic kind takes over. All runs are played
+in the browser, so keep the total under 3 s. `npm run scan -- my-sim` lists the scores.
+
 ## Text
 
 "Bricolage Grotesque" (weights 600 and 800) is bundled and loaded before the view starts. The hook caption is drawn

@@ -22,6 +22,8 @@ export default defineSimulation({
   fit,
   // Smaller gaps make a run longer.
   pace: { param: "gapDeg", values: [14, 17, 20, 25, 45, 60, 80, 100, 120] },
+  // Two balls break rings faster, so without `keep` they would win nearly every time.
+  casting: { runs: 200, keep: ["balls"] },
   video: { maxSeconds: 60, tailSeconds: 2.5 },
   init,
   step,

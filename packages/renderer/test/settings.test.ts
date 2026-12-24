@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
-import { chooseParam, createRng, resolveParams, searchSeed, SimRun, type Overrides } from "@reels/core";
+import { chooseParam, createRng, resolveParams, SimRun, type Overrides } from "@reels/core";
+import { pickSeed } from "@reels/casting";
 import { discoverSimulations } from "../src/discover";
 
 interface Property {
@@ -61,18 +62,10 @@ for (const { def } of (await discoverSimulations()).values()) {
   });
 }
 
-function search(def: Parameters<typeof searchSeed>[0], overrides: Overrides) {
-  const steps = searchSeed(def, 1, overrides);
-  for (;;) {
-    const step = steps.next();
-    if (step.done) return step.value;
-  }
-}
-
 test("ring-escape: many balls and rings still give a video of a good length", async () => {
   const { def } = (await discoverSimulations()).get("ring-escape")!;
   for (const overrides of [{}, { balls: 5 }, { balls: 8 }, { rings: 40 }, { balls: 5, rings: 40 }, { balls: 8, rings: 40 }]) {
-    const { ending, tuned } = search(def, overrides);
+    const { ending, tuned } = pickSeed(def, 1, overrides);
     assert.ok(ending?.fits, `${JSON.stringify(overrides)} ends at ${ending?.finishTime}`);
     assert.equal(new SimRun(def, { seed: ending.seed, params: { ...overrides, ...tuned } }).runToEnd().finishTime, ending.finishTime);
   }

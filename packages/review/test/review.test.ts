@@ -6,7 +6,8 @@ import { pictureSeconds } from "../src/index";
 import { AUDIO_RATE, type Frames } from "../src/media";
 import { busiestArea, measurePicture } from "../src/picture";
 import { measureSound, PITCH, pitchMap, pitchRow } from "../src/sound";
-import { BodyPaths, matches, readContest, SAMPLES, tellStory } from "../src/story";
+import { readContest, SAMPLES } from "@reels/casting";
+import { BodyPaths, matches, tellStory } from "../src/story";
 
 /** Draws grey frames: `light` gives the brightness (0..255) of a pixel at a frame. */
 function film(seconds: number, light: (x: number, y: number, frame: number) => number): Frames {
