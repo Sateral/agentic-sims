@@ -69,6 +69,16 @@ export interface SimView<S> {
   destroy?(): void;
 }
 
+/** One contestant, as a viewer would rank them right now. */
+export interface Standing {
+  name: string;
+  /** 0..1, higher is better, on the same scale for everyone. */
+  score: number;
+  out?: boolean;
+  /** Colour it has in the video, so that charts match. */
+  color?: number;
+}
+
 /** A sound to play for one event. Presets are synthesized, so no audio files are needed. */
 export type SoundCue =
   | {
@@ -111,6 +121,11 @@ export interface SimulationDefinition<P extends Record<string, unknown> = any, S
   isFinished(state: S): boolean;
   view(ctx: ViewContext<P>): SimView<S>;
   sounds?: Record<string, SoundRule>;
+  /**
+   * Who is winning right now. Only `npm run review` uses it, to find lead changes, dull stretches and
+   * the moment the result is settled. With a single goal and no rivals, return one entry with the progress so far.
+   */
+  standings?(state: S): Standing[];
   /** Automatic seeds must finish between these times, in seconds. Default 25 to 55. */
   finishWindow?: [min: number, max: number];
   /** Set when the view draws `ctx.hook` itself; the shared caption is then left out. */

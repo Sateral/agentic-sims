@@ -16,6 +16,8 @@ export interface RenderOptions {
   seed: number;
   params?: Record<string, unknown>;
   video?: Partial<VideoSettings>;
+  /** Size of the picture relative to the video settings, default 1. Drafts use 0.5; the simulation is the same. */
+  scale?: number;
   outDir?: string;
   /** x264 quality, lower is better. 17 is visually lossless for this kind of content. */
   crf?: number;
@@ -56,6 +58,8 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
   const started = Date.now();
   const { def, dir: simDir } = await getSimulation(opts.sim);
   const video = resolveVideo(def, opts.video);
+  const scale = opts.scale ?? 1;
+  const size = { width: Math.round(video.width * scale), height: Math.round(video.height * scale) };
   const outDir = resolve(opts.outDir ?? join(REPO_ROOT, "out", def.id));
   mkdirSync(outDir, { recursive: true });
   const base = `${def.id}-seed${opts.seed}`;
@@ -84,7 +88,7 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
       "-y",
       "-f", "rawvideo",
       "-pix_fmt", "rgba",
-      "-s", `${video.width}x${video.height}`,
+      "-s", `${size.width}x${size.height}`,
       "-r", String(video.fps),
       "-i", "pipe:0",
       "-vf", "vflip", // readPixels returns rows bottom-up
@@ -146,11 +150,11 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
       const ext = gl?.getExtension("WEBGL_debug_renderer_info");
       return gl ? String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : "no WebGL";
     });
-    log(`Rendering ${def.id} seed ${opts.seed} at ${video.width}x${video.height}, ${video.fps} fps`);
+    log(`Rendering ${def.id} seed ${opts.seed} at ${size.width}x${size.height}, ${video.fps} fps`);
     log(`  graphics: ${gpu}${/swiftshader|llvmpipe|software/i.test(gpu) ? " (software rendering, slow)" : ""}`);
     result = await page.evaluate(
       (o) => window.__reels.render(o),
-      { sim: def.id, seed: opts.seed, params: opts.params, video: opts.video, socketUrl },
+      { sim: def.id, seed: opts.seed, params: opts.params, video: opts.video, scale: opts.scale, socketUrl },
     );
   } catch (err) {
     // ffmpeg is still waiting for frames (and ignores a polite stop while it does), and holds the unfinished file open.

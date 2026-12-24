@@ -1,9 +1,11 @@
 import { track, type SimView, type ViewContext } from "@reels/core";
-import { FREE, type AlgorithmId } from "./battle";
+import type { AlgorithmId } from "./battle";
+import { FREE } from "./board";
 import { bar, HOLD, INTRO, isFinished, standing, type Params, type State } from "./logic";
+import { makePaw, PEEK } from "./paw";
 
 /** Each algorithm keeps its colour and character across videos. */
-const LOOKS: Record<AlgorithmId, { color: number; style: string; darkText?: boolean }> = {
+export const LOOKS: Record<AlgorithmId, { color: number; style: string; darkText?: boolean }> = {
   bfs: { color: 0x1f9e8f, style: "Spreads evenly" },
   dfs: { color: 0xe4572e, style: "Snakes around" },
   random: { color: 0x7a4e9f, style: "Just guesses" },
@@ -24,6 +26,9 @@ const RADIUS = 504;
 const GAP = 2.5;
 /** How close to the bar, as a share of the circle, a fighter counts as in danger. */
 const DANGER = 0.03;
+/** Seconds a headline stays before a less important one may replace it, and before news from the final duel may. */
+const NEWS = 2.4;
+const DUEL_NEWS = 1.2;
 
 const clamp = (t: number) => Math.max(0, Math.min(1, t));
 const easeOut = (t: number) => 1 - (1 - clamp(t)) ** 3;
@@ -51,13 +56,17 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   const changing = new Graphics();
   const falling = new Graphics();
   const marks = new Container();
+  const flying = new Graphics();
   const confettiGfx = new Graphics();
   const digit = label("3", 150, INK);
   const countdown = new Container();
   countdown.position.set(width / 2, CENTER_Y);
   countdown.addChild(new Graphics().circle(0, 0, 120).fill({ color: WHITE }).stroke({ width: 12, color: INK }), digit);
-  arena.addChild(empty, land, changing, falling, marks);
-  stage.addChild(background, headline, rule, arena, confettiGfx, countdown);
+  arena.addChild(empty, land, changing, falling, marks, flying);
+  stage.addChild(background, arena);
+  const paw = makePaw(ctx, width / 2, CENTER_Y, RADIUS);
+  // On top, so that the numbers stay readable while tiles fly past.
+  stage.addChild(headline, rule, confettiGfx, countdown);
 
   interface Card {
     box: InstanceType<typeof Container>;
@@ -72,6 +81,8 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   let message = hook;
   let messageAt = -1;
   let celebrated = false;
+  /** Who led the final duel when the headline last mentioned it, -1 before. */
+  let duelLeader = -1;
 
   const say = (text: string, time: number) => {
     message = headline.text = text;
@@ -96,7 +107,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       style.position.set(0, 74);
       style.scale.set(Math.min(1, (column - 16) / style.width));
       box.addChild(name, strike, share, style);
-      stage.addChildAt(box, 1);
+      stage.addChildAt(box, stage.getChildIndex(headline));
 
       const x = ((f.start % s.board.width) + 0.5) * tile;
       const y = (Math.floor(f.start / s.board.width) + 0.5) * tile;
@@ -163,6 +174,35 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     }
   }
 
+  /** Tiles the paw has hit fly off the way it swats, spin, and drop out of the picture. */
+  function drawFlying(s: State, time: number) {
+    const w = s.board.width;
+    flying.clear();
+    for (const { visit, at, hits, gone } of s.visits) {
+      if (time > at + 3) continue;
+      for (const hit of hits.slice(0, gone)) {
+        const age = time - at - hit.at;
+        // Scatter that looks random and is the same every time.
+        const [a, b, c] = [12.9898, 78.233, 37.719].map((k) => Math.abs(Math.sin(hit.tile * k) * 43758.5453) % 1);
+        const x = ((hit.tile % w) + 0.5) * tile;
+        const y = (Math.floor(hit.tile / w) + 0.5) * tile;
+        const { from, to } = visit.swats[hit.swat];
+        const way = Math.sign(to - from);
+        const [dx, dy] = [x / RADIUS - 1 - visit.shoulder.x, y / RADIUS - 1 - visit.shoulder.y];
+        const reach = Math.hypot(dx, dy);
+        const speed = 500 + 900 * a;
+        const px = x + ((-dy / reach) * way * speed + 500 * (b - 0.5)) * age;
+        const py = y + ((dx / reach) * way * speed - 500 * c - 200) * age + 1300 * age * age;
+        if (py > height) continue;
+        const half = (tile - GAP) * 0.5 * (1 + 0.5 * Math.min(1, age * 3));
+        const turned = (b - 0.5) * 18 * age;
+        const [cos, sin] = [half * Math.cos(turned), half * Math.sin(turned)];
+        flying.poly([px + cos - sin, py + sin + cos, px - cos - sin, py - sin + cos, px - cos + sin, py - sin - cos, px + cos + sin, py + sin - cos]);
+        flying.fill({ color: LOOKS[s.fighters[hit.owner].id].color });
+      }
+    }
+  }
+
   function celebrate(color: number) {
     celebrated = true;
     for (let k = 0; k < 110; k++) {
@@ -185,11 +225,17 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       const left = standing(s);
       const needed = bar(s);
 
-      const progress = `${s.shown}`;
+      const visited = s.visits[s.visits.length - 1];
+      const progress = `${s.shown} ${visited?.gone}`;
       if (progress !== drawn) drawLand(s);
       drawn = progress;
       drawChanging(s, f.time);
       drawFalling(s, f.time);
+      drawFlying(s, f.time);
+      const coming = s.planned[s.visits.length];
+      const wait = coming && left.length > 1 ? (coming.turn - s.turn) / s.rate : Infinity;
+      if (wait < PEEK) paw.show(coming, -wait);
+      else paw.show(visited?.visit ?? null, visited ? f.time - visited.at : 0);
 
       s.fighters.forEach((fighter, i) => {
         const { box, share, tag, ring, strike } = cards[i];
@@ -211,6 +257,18 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         const text = `${left[0].name} wins!`;
         if (message !== text && f.time > latest.at + HOLD) say(text, f.time);
       } else if (latest && latest.at > messageAt) say(`${s.fighters[latest.fighter].name} is out!`, latest.at);
+      else if (visited && visited.at > messageAt) say(`The cat hates ${s.fighters[visited.visit.target].name}!`, visited.at);
+      else if (messageAt >= 0 && f.time > messageAt + (duelLeader < 0 ? NEWS : DUEL_NEWS)) {
+        if (left.length > 2) {
+          if (message !== "Who is next?") say("Who is next?", f.time);
+        } else if (duelLeader < 0) {
+          duelLeader = s.leader;
+          say(`${left[0].name} or ${left[1].name}?`, f.time);
+        } else if (duelLeader !== s.leader) {
+          duelLeader = s.leader;
+          say(`${s.fighters[duelLeader].name} strikes back!`, f.time);
+        }
+      }
       headline.scale.set(fitWidth() * (messageAt < 0 ? 1 : 1 + 0.12 * (1 - easeOut((f.time - messageAt) / 0.35))));
 
       const percent = Math.ceil(needed * 100);

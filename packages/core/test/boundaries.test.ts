@@ -13,6 +13,7 @@ const MAY_IMPORT: Record<string, string[]> = {
   "packages/tunes": ["packages/core"],
   "packages/player": ["packages/core", "simulations"],
   "packages/renderer": ["packages/core", "packages/audio", "packages/player", "simulations"],
+  "packages/review": ["packages/core", "packages/renderer"],
   "packages/db": [],
   "packages/platforms": [],
   "packages/storage": [],

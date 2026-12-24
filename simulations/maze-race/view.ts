@@ -3,7 +3,7 @@ import type { AlgorithmId } from "./algorithms";
 import { BEAT, INTRO, type Params, type Racer, type State } from "./logic";
 
 /** Each algorithm keeps its colour and one-line character across videos. */
-const LOOKS: Record<AlgorithmId, { color: number; style: string }> = {
+export const LOOKS: Record<AlgorithmId, { color: number; style: string }> = {
   bfs: { color: 0x8fc1ff, style: "Spreads out evenly" },
   dfs: { color: 0xff8468, style: "Commits to one path" },
   astar: { color: 0xffd54a, style: "Plans the shortest way" },

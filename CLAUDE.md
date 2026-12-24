@@ -7,6 +7,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before adding a module, a table, a job o
   say so and change them in the same pull request.
 - Close gaps listed under "Not there yet"; never widen one. In particular, give the worker no new duties.
 - The dashboard must stay fully usable while the worker is off.
+- After changing how a simulation looks, moves or sounds, judge it with the `review-video` skill before showing it.
 - Look up current docs for a library before using its API.
 - Pull requests target `main`, one step each. Do not stack them.
 

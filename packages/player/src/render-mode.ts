@@ -25,15 +25,16 @@ export async function renderToSocket(opts: {
   seed: number;
   params?: Record<string, unknown>;
   video?: Partial<VideoSettings>;
+  scale?: number;
   socketUrl: string;
 }): Promise<RenderResult> {
   const def = simulations[opts.sim];
   if (!def) throw new Error(`Unknown simulation "${opts.sim}". Known: ${Object.keys(simulations).join(", ")}`);
-  const player = await createPlayer(def, { seed: opts.seed, params: opts.params, video: opts.video });
-  const { width, height } = player.run.video;
+  const player = await createPlayer(def, { seed: opts.seed, params: opts.params, video: opts.video }, opts.scale);
   document.getElementById("stage")!.appendChild(player.app.canvas);
 
   const gl = (player.app.renderer as WebGLRenderer).gl;
+  const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
   const socket = new WebSocket(opts.socketUrl);
   socket.binaryType = "arraybuffer";
   await new Promise<void>((resolve, reject) => {

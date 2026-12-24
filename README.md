@@ -11,6 +11,7 @@ packages/core           plugin contract, seeded RNG, fixed-timestep runner
 packages/player         Vite page: live preview, and the page the renderer drives
 packages/audio          procedural synth + mixer: simulation events -> WAV
 packages/renderer       CLI: headless Chromium -> raw frames -> ffmpeg H.264 + AAC
+packages/review         CLI: turns a video into pictures and measurements that Claude can judge
 packages/db             Drizzle schema (Postgres schema "reels"): renders, posts, metric snapshots
 packages/platforms      YouTube uploads and view counts
 packages/storage        the Cloudflare R2 bucket where videos wait until they are posted
@@ -49,6 +50,8 @@ npm run render -- maze-race --seed auto --param first=bfs --param second=dfs --p
 npm run render -- marble-round --seed auto --param tune=frere
 npm run render -- marble-knockout --seed auto --param tune=canon
 npm run render -- territory-battle --seed auto --param fighters=3
+npm run review -- maze-race --seed auto         # quick draft, laid out so Claude can judge it
+npm run review -- a.mp4 b.mp4                  # the same for finished videos, side by side
 npm test                                       # determinism checks for every simulation
 ```
 
