@@ -121,6 +121,11 @@ measured twice. Views, likes and comments are live; shares and the share of each
 YouTube Analytics, which lags by a day or two. **Analytics** charts them and filters by publish date,
 simulation, platform and whether a clip was on top; **Refresh now** measures everything at once.
 
+## Structure
+
+[ARCHITECTURE.md](ARCHITECTURE.md) says what each part owns, the rules the code follows and what is still to move.
+Every pull request is type-checked, tested and built (`.github/workflows/ci.yml`).
+
 ## Adding a simulation
 
 Create `simulations/<your-id>/index.ts` that default-exports `defineSimulation({...})`. It appears in the
