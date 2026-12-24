@@ -1,7 +1,8 @@
 import type { Standing } from "@reels/core";
 import { longestWait, readContest, SAMPLES, type Contest } from "./contest";
 
-/** How much a run would make a viewer want to see the end. Everything is from 0 to 1; compare only within one simulation. */
+/** How much a run would make a viewer want to see the end. Only used to skip dull runs, never to
+ * look for the best. Everything is from 0 to 1; compare only within one simulation. */
 export interface Drama {
   score: number;
   /** Something that matters keeps happening. */

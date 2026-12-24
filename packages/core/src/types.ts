@@ -122,19 +122,19 @@ export interface SimulationDefinition<P extends Record<string, unknown> = any, S
   view(ctx: ViewContext<P>): SimView<S>;
   sounds?: Record<string, SoundRule>;
   /**
-   * Who is winning right now. Used to pick dramatic seeds (see `casting`), and by `npm run review` to find lead
+   * Who is winning right now. Used to skip dull seeds (see `casting`), and by `npm run review` to find lead
    * changes, dull stretches and the moment the result is settled. With a single goal and no rivals, return one entry with the progress so far.
    */
   standings?(state: S): Standing[];
   /** Automatic seeds must finish between these times, in seconds. Default 25 to 55. */
   finishWindow?: [min: number, max: number];
   /**
-   * Automatic seeds are the most dramatic of `runs` runs, judged by `standings`. Without it the first run that
-   * fits the finish window is taken. All are played in the browser, so keep the total under 3 s. `keep` names
-   * parameters that are drawn by chance before the comparing starts. Without that, the kind of video that
-   * tends to be most dramatic would be nearly every video.
+   * Automatic seeds are left to chance, but a run whose drama (0 to 1, judged by `standings`) is below `dull`
+   * is skipped for the next one. Set it at about the worst tenth of runs, so that everything else stays luck.
+   * `keep` names parameters that a skip must not change. Without that, a kind of video that is dull more
+   * often would become rarer.
    */
-  casting?: { runs: number; keep?: string[] };
+  casting?: { dull: number; keep?: string[] };
   /** Set when the view draws `ctx.hook` itself; the shared caption is then left out. */
   ownsHook?: boolean;
   /** Caption pool; `{name}` placeholders are filled from params. */

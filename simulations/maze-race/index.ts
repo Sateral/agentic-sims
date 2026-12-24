@@ -18,7 +18,8 @@ export default defineSimulation({
   standings: (s) => s.racers.map((r) => ({ name: r.name, color: LOOKS[r.id].color, score: r.place ? 1 : 1 - r.best / s.stepsLeft[s.start] })),
   view,
   finishWindow: [15, 24],
-  casting: { runs: 50, keep: ["first", "second"] },
+  // At 0 one racer leads from start to end, which is about one race in eight.
+  casting: { dull: 0.01, keep: ["first", "second"] },
   ownsHook: true,
   hooks: ({ first, second }) => {
     const [a, b] = [ALGORITHM_NAMES[first], ALGORITHM_NAMES[second]];

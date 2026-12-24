@@ -8,7 +8,7 @@ Generates short, satisfying simulation videos (ring escapes, battle balls, algor
 ```
 simulations/<id>/       one folder per simulation (logic + drawing + sound rules)
 packages/core           plugin contract, seeded RNG, fixed-timestep runner
-packages/casting        plays many seeds unseen and picks a dramatic one
+packages/casting        picks a random seed, skipping bad lengths and really dull runs
 packages/player         draws a simulation: live with sound, or frame by frame for the renderer
 packages/audio          procedural synth + mixer: simulation events -> WAV
 packages/renderer       CLI: headless Chromium -> raw frames -> ffmpeg H.264 + AAC
@@ -44,7 +44,7 @@ ffmpeg comes from the `ffmpeg-static` package. To use your own build, set `FFMPE
 ```bash
 npm run preview                                # live preview at http://localhost:5173
 npm run sims                                   # list simulations
-npm run scan -- ring-escape                    # which seeds are dramatic and end in time
+npm run scan -- ring-escape                    # which seeds end in time, most dramatic first
 npm run render -- ring-escape --seed auto      # pick a good seed and render it
 npm run render -- ring-escape --seed 49 --param rings=20 --param balls=2
 npm run render -- maze-race --seed auto --param first=bfs --param second=dfs --param shape=heart
