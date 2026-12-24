@@ -1,4 +1,6 @@
 import type { Rng } from "@reels/core";
+import { distance, FREE, type Board } from "./board";
+import { aim, barTurn, swatted, visitTurns, type Visit } from "./cat";
 
 export const ALGORITHMS = ["bfs", "dfs", "random", "hunter", "spiral", "rim"] as const;
 export type AlgorithmId = (typeof ALGORITHMS)[number];
@@ -12,35 +14,11 @@ export const ALGORITHM_NAMES: Record<AlgorithmId, string> = {
   rim: "Rim",
 };
 
-export const FREE = -1;
+/** Instead of a tile: the fighter went out, or the cat came for it. */
+export const OUT = -1;
+export const CAT = -2;
 
-/** A round board of square tiles; index = y * width + x. */
-export interface Board {
-  width: number;
-  /** Every tile inside the circle. */
-  tiles: number[];
-  /** Tiles right, below, left and above each tile, in that order; -1 where the circle ends. */
-  next: number[][];
-}
-
-export function makeBoard(width: number): Board {
-  const c = (width - 1) / 2;
-  const inside = (x: number, y: number) => (x - c) ** 2 + (y - c) ** 2 <= (width / 2) ** 2;
-  const tiles: number[] = [];
-  const next: number[][] = [];
-  for (let y = 0; y < width; y++) {
-    for (let x = 0; x < width; x++) {
-      if (inside(x, y)) tiles.push(y * width + x);
-      next.push([[1, 0], [0, 1], [-1, 0], [0, -1]].map(([dx, dy]) => (inside(x + dx, y + dy) ? (y + dy) * width + x + dx : -1)));
-    }
-  }
-  return { width, tiles, next };
-}
-
-export const distance = (width: number, a: number, b: number) =>
-  Math.hypot((a % width) - (b % width), Math.floor(a / width) - Math.floor(b / width));
-
-/** Something that happened in a battle: a fighter painted a tile, or went out (tile -1). */
+/** Something that happened in a battle: a fighter painted a tile, or one of the above. */
 export interface Move {
   turn: number;
   fighter: number;
@@ -50,6 +28,7 @@ export interface Move {
 export interface Battle {
   starts: number[];
   moves: Move[];
+  visits: Visit[];
   winner: number;
   /** Turn of each knockout. */
   knockouts: number[];
@@ -74,10 +53,10 @@ interface Fighter {
 
 /**
  * Share of the board a fighter needs to stay in. It starts rising after a while and reaches a half,
- * which two fighters cannot both hold more than, so every battle ends.
+ * which two fighters cannot both hold more than, so every battle ends. It waits a while after each visit of the cat.
  */
-export function barAt(turn: number, tiles: number): number {
-  const progress = turn / (1.2 * tiles);
+export function barAt(turn: number, tiles: number, cats: number): number {
+  const progress = barTurn(turn, cats, tiles) / (1.2 * tiles);
   return Math.min(0.5, Math.max(0, (0.5 * (progress - 0.15)) / 0.85));
 }
 
@@ -94,9 +73,9 @@ export function leaderOf(land: number[], current: number, tiles: number): number
 /**
  * Plays a whole battle. Every turn each fighter paints exactly one tile next to its own land, free or
  * taken from a rival. Whoever does not hold more than the bar is out, and its land is free again.
- * With a `wanted` winner (not -1) it gives up as soon as that fighter is out.
+ * With a `wanted` winner (not -1) it gives up as soon as that fighter is out. The cat comes by `cats` times.
  */
-export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: Rng, wanted = -1): Battle | null {
+export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: Rng, wanted = -1, cats = 0): Battle | null {
   const { width, next, tiles } = board;
   const owner = new Int8Array(next.length).fill(FREE);
   const center = (next.length - 1) / 2;
@@ -109,6 +88,8 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
   };
   const moves: Move[] = [];
   const knockouts: number[] = [];
+  const visits: Visit[] = [];
+  const visitsAt = visitTurns(cats, tiles.length);
   let turn = 0;
 
   const fighters: Fighter[] = ids.map((id, i) => ({
@@ -199,23 +180,38 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
     if (alive.length === 1) {
       if (alive[0].land < tiles.length) continue;
       const winner = fighters.indexOf(alive[0]);
-      return { starts, moves, winner, knockouts, turns: turn, leadChanges, deficit: Math.max(...landAtFirstOut) - landAtFirstOut[winner] };
+      return { starts, moves, visits, winner, knockouts, turns: turn, leadChanges, deficit: Math.max(...landAtFirstOut) - landAtFirstOut[winner] };
     }
     // In this turn's shuffled order, so chance decides between equals.
     const least = order.map((i) => fighters[i]).filter((f) => f.alive).reduce((a, b) => (b.land < a.land ? b : a));
     // Two fighters can each hold exactly half and keep trading tiles, so being level with the bar is not enough.
-    if (least.land <= barAt(turn, tiles.length) * tiles.length) {
+    if (least.land <= barAt(turn, tiles.length, cats) * tiles.length) {
       if (!knockouts.length) landAtFirstOut = fighters.map((f) => f.land);
       const i = fighters.indexOf(least);
       if (i === wanted) return null;
       least.alive = false;
       least.land = 0;
       for (const t of tiles) if (owner[t] === i) owner[t] = FREE;
-      moves.push({ turn, fighter: i, tile: -1 });
+      moves.push({ turn, fighter: i, tile: OUT });
       knockouts.push(turn);
     }
     const now = leaderOf(fighters.map((f) => f.land), leader, tiles.length);
     if (now !== leader && leader >= 0 && fighters[leader].alive) leadChanges++;
     leader = now;
+
+    if (visitsAt.includes(turn) && fighters.filter((f) => f.alive).length > 1) {
+      const land = fighters.map((f) => f.land);
+      const target = land.indexOf(Math.max(...land));
+      const visit = aim(board, owner, land, target, barAt(turn, tiles.length, cats) * tiles.length, turn, rng.fork("cat"));
+      moves.push({ turn, fighter: target, tile: CAT });
+      visits.push(visit);
+      for (const { tile } of swatted(board, visit)) {
+        if (owner[tile] === FREE) continue;
+        fighters[owner[tile]].land--;
+        owner[tile] = FREE;
+      }
+      // The gap is open to everyone around it.
+      for (const t of tiles) if (owner[t] !== FREE && next[t].some((n) => n >= 0 && owner[n] === FREE)) list(fighters[owner[t]], t);
+    }
   }
 }

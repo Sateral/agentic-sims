@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { track, type InitContext, type Rng, type StepContext } from "@reels/core";
-import { ALGORITHM_NAMES, ALGORITHMS, barAt, distance, fight, FREE, leaderOf, makeBoard, type AlgorithmId, type Battle, type Board, type Move } from "./battle";
+import { ALGORITHM_NAMES, ALGORITHMS, barAt, CAT, fight, leaderOf, type AlgorithmId, type Battle, type Move } from "./battle";
+import { distance, FREE, makeBoard, type Board } from "./board";
+import { swatted, VISIT_SECONDS, type Hit, type Visit } from "./cat";
 
 const SLOTS = ["first", "second", "third", "fourth"] as const;
 const PAINT_STYLES = ["grow", "fade", "instant"] as const;
@@ -21,6 +23,10 @@ export const params = z.object({
   size: z.number().int().min(17).max(49).default(37).meta({ title: "Board size", description: "Squares across the circle." }),
   /** Seconds from GO until only one fighter is left, without the pauses at knockouts. */
   battleSeconds: z.number().min(10).max(48).default(36).meta({ title: "Battle length", unit: "s" }),
+  cats: z.number().int().min(0).max(2).default(0).meta({
+    title: "Cat attacks",
+    description: "How often a giant cat paw swats tiles off the leader's land. The battle carries on from what is left.",
+  }),
   paint: z.enum(PAINT_STYLES).default("grow").meta({
     title: "Square style",
     description: "How a square takes on a new colour.",
@@ -42,6 +48,8 @@ export const INTRO = 3 * track.BEAT;
 export const HOLD = 0.6;
 /** Seconds the winner takes to fill the rest of the circle. */
 const VICTORY_LAP = 2.4;
+/** One in so many tiles that the cat knocks off is heard. */
+const CLATTER = 14;
 /** Starting spots to try when looking for a good battle. */
 const ATTEMPTS = 60;
 /** Tries after which any winner is fine, so that every choice of settings still gives a video. */
@@ -57,6 +65,11 @@ export interface State {
   before: Int8Array;
   /** Land lost at each knockout, for the view to clear away. */
   fallen: { fighter: number; tiles: number[]; at: number }[];
+  /** The cat's visits so far, with when each began; the board clears as the paw reaches each tile. */
+  visits: { visit: Visit; at: number; hits: (Hit & { owner: number })[]; gone: number }[];
+  /** All its visits, known from the start so that the paw can be seen coming. */
+  planned: Visit[];
+  cats: number;
   moves: Move[];
   /** Moves already shown. */
   shown: number;
@@ -64,7 +77,7 @@ export interface State {
   /** Turns per second while fighting and on the victory lap. */
   rate: number;
   lapRate: number;
-  /** Seconds left of the pause after a knockout. */
+  /** Seconds left of the pause after a knockout or for the cat. */
   hold: number;
   leader: number;
   /** A lead change waiting for the next sixteenth note, or -1. */
@@ -118,7 +131,7 @@ export function fit(params: Params, keep: ReadonlySet<string>): Params {
 }
 
 /** Lower is better, 0 is a battle with everything. Every number comes from the battle itself. */
-function score(b: Battle, tiles: number): number {
+function score(b: Battle, tiles: number, cats: number): number {
   const end = b.knockouts[b.knockouts.length - 1];
   const gaps = b.knockouts.map((t, i) => (t - (b.knockouts[i - 1] ?? 0)) / end);
   // The knockouts should come one at a time, with a real duel before the last one.
@@ -126,6 +139,12 @@ function score(b: Battle, tiles: number): number {
   s += 0.3 * Math.max(0, 2 - b.leadChanges);
   // The winner should have been behind.
   s += 8 * Math.max(0, 0.04 - b.deficit / tiles);
+  // The cat should find a real battle every time, and not come right on top of a knockout.
+  s += 2 * (cats - b.visits.length);
+  for (const { turn, lost } of b.visits) {
+    s += 6 * Math.max(0, 0.06 - Math.min(...b.knockouts.map((t) => Math.abs(t - turn))) / end);
+    s += 5 * Math.max(0, 0.1 - lost / tiles);
+  }
   return s;
 }
 
@@ -148,9 +167,9 @@ export function init(p: Params, { rng }: InitContext): State {
       const angle = turned + (k * Math.PI * 2) / ids.length;
       return Math.round(middle + out * Math.sin(angle)) * p.size + Math.round(middle + out * Math.cos(angle));
     });
-    const battle = fight(board, ids, starts, rng.fork(`battle${i}`), i < GIVE_UP ? wanted : -1);
+    const battle = fight(board, ids, starts, rng.fork(`battle${i}`), i < GIVE_UP ? wanted : -1, p.cats);
     if (!battle) continue;
-    const s = score(battle, board.tiles.length);
+    const s = score(battle, board.tiles.length, p.cats);
     if (s < least) [least, best] = [s, battle];
   }
 
@@ -162,6 +181,9 @@ export function init(p: Params, { rng }: InitContext): State {
     since: new Float32Array(board.next.length),
     before: new Int8Array(board.next.length).fill(FREE),
     fallen: [],
+    visits: [],
+    planned: best.visits,
+    cats: p.cats,
     moves: best.moves,
     shown: 0,
     turn: 0,
@@ -181,7 +203,7 @@ export function init(p: Params, { rng }: InitContext): State {
 }
 
 /** Share of the circle a fighter needs right now to stay in. */
-export const bar = (s: State) => barAt(s.turn, s.board.tiles.length);
+export const bar = (s: State) => barAt(s.turn, s.board.tiles.length, s.cats);
 
 export const standing = (s: State) => s.fighters.filter((f) => f.outAt < 0);
 
@@ -189,7 +211,7 @@ export function isFinished(s: State): boolean {
   return s.shown === s.moves.length;
 }
 
-/** Plays the moves that are due. Stops at a knockout, to hold the picture. */
+/** Plays the moves that are due. Stops at a knockout, to hold the picture, and for the cat. */
 function showMoves(s: State, emit: StepContext["emit"]): void {
   while (!isFinished(s) && s.moves[s.shown].turn <= s.turn) {
     const { turn, fighter: i, tile } = s.moves[s.shown++];
@@ -202,6 +224,14 @@ function showMoves(s: State, emit: StepContext["emit"]): void {
       f.land++;
       continue;
     }
+    if (tile === CAT) {
+      const visit = s.planned[s.visits.length];
+      const hits = swatted(s.board, visit).flatMap((hit) => (s.owner[hit.tile] === FREE ? [] : [{ ...hit, owner: s.owner[hit.tile] }]));
+      s.visits.push({ visit, at: s.time, hits, gone: 0 });
+      s.turn = turn;
+      s.hold = VISIT_SECONDS;
+      return;
+    }
     const tiles = s.board.tiles.filter((t) => s.owner[t] === i);
     tiles.sort((a, b) => distance(s.board.width, a, f.start) - distance(s.board.width, b, f.start));
     for (const t of tiles) s.owner[t] = FREE;
@@ -212,6 +242,23 @@ function showMoves(s: State, emit: StepContext["emit"]): void {
     s.hold = HOLD;
     emit("out", { left: standing(s).length, pulse: s.pulse, song: s.song });
     return;
+  }
+}
+
+/** Takes the tiles off the board that the paw has reached. */
+function swat(s: State, emit: StepContext["emit"]): void {
+  const now = s.visits[s.visits.length - 1];
+  if (!now) return;
+  while (now.gone < now.hits.length && now.hits[now.gone].at <= s.time - now.at) {
+    const { tile, swat, owner } = now.hits[now.gone];
+    if (now.hits[now.gone - 1]?.swat !== swat) {
+      const { shoulder, swats } = now.visit;
+      emit("swat", { swat, pan: Math.max(-0.6, Math.min(0.6, shoulder.x + swats[swat].reach * Math.cos(swats[swat].from))), pulse: s.pulse, song: s.song });
+    }
+    if (now.gone % CLATTER === 0) emit("clatter", { pan: ((tile % s.board.width) / s.board.width - 0.5) * 0.8, pulse: s.pulse, song: s.song });
+    s.owner[tile] = FREE;
+    s.fighters[owner].land--;
+    now.gone++;
   }
 }
 
@@ -229,6 +276,7 @@ export function step(s: State, { dt, time, emit }: StepContext): void {
   }
 
   const left = standing(s).length;
+  swat(s, emit);
   if (s.hold > 0) s.hold -= dt;
   else {
     s.turn += dt * (left > 1 ? s.rate : s.lapRate);

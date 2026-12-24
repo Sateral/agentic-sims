@@ -49,3 +49,34 @@ test("territory-battle: a tie at exactly half the circle still ends", () => {
     assert.equal(state.moves.filter((m: { tile: number }) => m.tile < 0).length, 1);
   }
 });
+
+test("territory-battle: the cat takes land from the leader, and nobody goes out by it alone", () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const run = new SimRun(def, { seed, params: { cats: 2 } });
+    const { state } = run;
+    const lead: number[] = [];
+    let land: number[] = [];
+    while (!run.done) {
+      const before = state.visits.length;
+      land = state.fighters.map((f: { land: number }) => f.land);
+      run.advanceFrame();
+      if (state.visits.length > before) lead.push(Math.max(...land));
+      const now = state.visits.at(-1);
+      if (now && now.gone === now.hits.length) {
+        // The land counted while playing is the land the battle was decided on.
+        const counted = state.fighters.map((_: unknown, i: number) => state.board.tiles.filter((t: number) => state.owner[t] === i).length);
+        assert.deepEqual(state.fighters.map((f: { land: number }) => f.land), counted, `seed ${seed}`);
+      }
+    }
+    assert.equal(state.visits.length, 2, `seed ${seed}: the cat did not come twice`);
+    state.visits.forEach(({ visit, hits, at }: { visit: { target: number; lost: number }; hits: { owner: number }[]; at: number }, k: number) => {
+      const lost = hits.filter((h) => h.owner === visit.target).length;
+      assert.equal(lost, visit.lost);
+      assert.ok(lost > 0.15 * lead[k], `seed ${seed}: the leader lost only ${lost} of ${lead[k]}`);
+      assert.ok(state.fighters.every((f: { outAt: number }) => f.outAt < at || f.outAt > at + 1), `seed ${seed}: someone went out during a visit`);
+    });
+    const [min, max] = def.finishWindow!;
+    assert.ok(run.finishTime! >= min && run.finishTime! <= max, `seed ${seed} ends at ${run.finishTime}`);
+    assert.equal(Math.max(...state.fighters.map((f: { land: number }) => f.land)), state.board.tiles.length);
+  }
+});
