@@ -50,6 +50,12 @@ test("an object that moves past does not count as blinking", () => {
   assert.ok(Math.max(...p.flash) < 0.02, `flash ${p.flash}`);
 });
 
+test("finds a square that two rivals keep swapping, and no spot where everything moves", () => {
+  const swap = measurePicture(film(8, (x, y, f) => (x < 3 && y < 3 && f > 60 && f % 6 < 3 ? 200 : 60))).stuck;
+  assert.ok(swap && swap.seconds >= 5 && swap.x < 0.1 && swap.y < 0.1);
+  assert.equal(measurePicture(film(8, (x, y, f) => ((y + f) % 12 < 6 ? 200 : 60))).stuck, null);
+});
+
 test("the busiest area is where things change", () => {
   const area = busiestArea(film(1, (x, y, f) => (x >= 24 && y >= 40 && y < 52 && f % 2 ? 200 : 50)), 0, 1);
   assert.ok(area.x >= 0.6 && area.y > 0.55 && area.y < 0.7, JSON.stringify(area));

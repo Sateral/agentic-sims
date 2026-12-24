@@ -85,6 +85,7 @@ Verdicts from people on earlier versions, to check your judgement against:
 | territory-battle, first version (dark circle) | Too quick, hard on the eyes | Three times the change per second of the current one, and 1.2 to 1.8% of the screen blinking all the time |
 | territory-battle, `paint=fade` | White tint on new squares still bothered the owner | Barely measurable. Visible only in the zoomed rows |
 
+| territory-battle, `taken=open` | Fighters got stuck swapping two squares | The report names a spot that keeps switching colours for 5 to 9 s |
 | Someone else's territory battle, a hit by its likes (64 s) | Popular; how long people watched is unknown | As calm as ours for 17 s and only one lead change. But it starts at once, each rival moves in its own way, an eraser wipes out land at 18 s and 32 s, the leader falls from 57% to 15% in four seconds, and beaten rivals grow back |
 
 ## A simulation that is missing its contest

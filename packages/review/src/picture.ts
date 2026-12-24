@@ -9,8 +9,25 @@ const FLASH_SECONDS = 0.6;
 /** Brightness changes below this are noise. */
 const STILL = 0.004;
 
+/** A spot is stuck when a colour goes at least this far (0..255) one way and back, this often a second, for so many seconds on end. */
+const SWAP_STEP = 30;
+const SWAPS = 5;
+const STUCK_SECONDS = 5;
+/** Around a stuck spot, at most this share may move. Where everything moves, the same colours simply come by again. */
+const CALM = 0.3;
+const AROUND = 8;
+
 /** How far back `fresh` compares, in seconds. */
 export const LOOKBACK = 5;
+
+export interface Stuck {
+  /** In seconds. */
+  from: number;
+  seconds: number;
+  /** Where, in shares of the screen. */
+  x: number;
+  y: number;
+}
 
 export interface PictureStats {
   /** For every second, the average share of the screen that changes from one frame to the next. */
@@ -22,6 +39,8 @@ export interface PictureStats {
   /** For every second, the share of the screen that flashes at least once, and more than three times. */
   flash: number[];
   strobe: number[];
+  /** The spot that keeps switching colours for the longest, while little moves around it. */
+  stuck: Stuck | null;
   /** Share of the screen where anything ever moves. */
   stage: number;
   /** Average brightness, 0..1. */
@@ -52,8 +71,8 @@ export function measurePicture(frames: Frames): PictureStats {
 
   const motion = new Array<number>(seconds).fill(0);
   const steps = new Array<number>(seconds).fill(0);
-  /** Second in which each pixel last changed, plus one. */
-  const changedIn = new Uint16Array(pixels);
+  /** For each second, which pixels change in it. */
+  const changed = new Uint8Array(pixels * seconds);
   const touched = new Array<number>(seconds).fill(0);
   for (let f = 1; f < count; f++) {
     let n = 0;
@@ -61,8 +80,8 @@ export function measurePicture(frames: Frames): PictureStats {
     for (let i = 0; i < size; i += 3) {
       if (!differs(data, f * size + i, data, (f - 1) * size + i)) continue;
       n++;
-      if (changedIn[i / 3] === second + 1) continue;
-      changedIn[i / 3] = second + 1;
+      if (changed[second * pixels + i / 3]) continue;
+      changed[second * pixels + i / 3] = 1;
       touched[second] += 1 / pixels;
     }
     motion[second] += n / pixels;
@@ -74,6 +93,11 @@ export function measurePicture(frames: Frames): PictureStats {
   const fresh = settled.map((now, s) => (s < LOOKBACK ? NaN : share(now, 0, settled[s - LOOKBACK], 0)));
 
   const { flash, strobe } = countFlashes(frames, seconds);
+  let stage = 0;
+  for (let p = 0; p < pixels; p++) for (let s = 0; s < seconds; s++) if (changed[s * pixels + p]) {
+    stage++;
+    break;
+  }
   let light = 0;
   for (let i = 0; i < count * size; i += 97) light += data[i];
 
@@ -83,10 +107,55 @@ export function measurePicture(frames: Frames): PictureStats {
     fresh,
     flash,
     strobe,
-    stage: changedIn.reduce((n, second) => n + (second ? 1 : 0), 0) / pixels,
+    stuck: findStuck(frames, seconds, changed),
+    stage: stage / pixels,
     brightness: light / Math.ceil((count * size) / 97) / 255,
     loopGap: count > 1 ? share(data, 0, data, (count - 1) * size) : 0,
   };
+}
+
+/** Finds spots that switch back and forth for seconds, such as two rivals trading one square. Things that pass by do not stay that long. */
+function findStuck({ data, count, width, height, fps }: Frames, seconds: number, changed: Uint8Array): Stuck | null {
+  const pixels = width * height;
+  const calm = (p: number, second: number) => {
+    const [x, y] = [p % width, Math.floor(p / width)];
+    let moving = 0;
+    let all = 0;
+    for (let ny = Math.max(0, y - AROUND); ny <= Math.min(height - 1, y + AROUND); ny++) {
+      for (let nx = Math.max(0, x - AROUND); nx <= Math.min(width - 1, x + AROUND); nx++, all++) moving += changed[second * pixels + ny * width + nx];
+    }
+    return moving <= CALM * all;
+  };
+  const size = pixels * 3;
+  let longest: Stuck | null = null;
+  const turns = new Uint16Array(seconds);
+  for (let p = 0; p < pixels; p++) {
+    turns.fill(0);
+    for (let channel = 0; channel < 3; channel++) {
+      const at = p * 3 + channel;
+      const own = new Uint16Array(seconds);
+      let direction = 0;
+      let extreme = data[at];
+      for (let f = 1; f < count; f++) {
+        const change = data[f * size + at] - extreme;
+        if (change * direction > 0) extreme += change;
+        else if (Math.abs(change) >= SWAP_STEP) {
+          if (direction) own[Math.min(seconds - 1, Math.floor(f / fps))]++;
+          direction = Math.sign(change);
+          extreme += change;
+        }
+      }
+      for (let s = 0; s < seconds; s++) turns[s] = Math.max(turns[s], own[s]);
+    }
+    for (let s = 0, since = 0; s <= seconds; s++) {
+      if (s < seconds && turns[s] >= SWAPS && calm(p, s)) continue;
+      if (s - since >= Math.max(STUCK_SECONDS, (longest?.seconds ?? 0) + 1)) {
+        longest = { from: since, seconds: s - since, x: ((p % width) + 0.5) / width, y: (Math.floor(p / width) + 0.5) / height };
+      }
+      since = s + 1;
+    }
+  }
+  return longest;
 }
 
 /** The square, a third of the screen wide, in which the most changes between two times. */

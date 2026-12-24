@@ -127,5 +127,14 @@ async function momentsPage({ name, file, info, manifest, picture, story }: Revie
       ];
     }),
   );
+  if (picture.stuck) {
+    const { from, seconds, x, y } = picture.stuck;
+    const [across, down] = [0.16, 0.09];
+    const place = (at: number, size: number) => Math.max(0, Math.min(1 - size, at - size / 2));
+    const times = Array.from({ length: FRAMES }, (_, i) => from + seconds / 2 + i * APART);
+    const area = { x: place(x, across), y: place(y, down), width: across, height: down };
+    const images = await grabStills(file, times, 150, area);
+    rows.push([{ name: `Same spot switching colours for ${seconds} s`, width: 150, stills: images.map((image, i) => ({ image, time: times[i] })) }]);
+  }
   return stillsPage(`${name}: movement up close`, "Pictures a tenth of a second apart.", rows.flat());
 }
