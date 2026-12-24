@@ -1,0 +1,86 @@
+import type { ViewContext } from "@reels/core";
+import { PAUSE, PAW, SWAT_SECONDS, swatProgress, VISIT_SECONDS, type Visit } from "./cat";
+
+const FUR = 0x9a918b;
+const STRIPE = 0x7d746e;
+const SOCK = 0xfffaf0;
+const INK = 0x2a2522;
+
+/** Seconds before a visit at which the paw first shows, and at which it stops peeking and goes for it. */
+export const PEEK = 1.6;
+const LUNGE = 0.4;
+const LEAVE = 0.5;
+/** How far the arm is pulled back when out of sight, and how much of the paw peeks over the edge of the screen, in circle radii. */
+const AWAY = 2.6;
+const PEEKING = 0.12;
+
+const clamp = (t: number) => Math.max(0, Math.min(1, t));
+const smooth = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t));
+
+/** The cat's arm, with the shoulder at its origin. `radius` is that of the circle, around `x`, `y`. */
+export function makePaw({ pixi, stage, width: screenWidth, height }: ViewContext<unknown>, x: number, y: number, radius: number) {
+  const { Container, Graphics } = pixi;
+  const width = PAW * radius;
+  const arm = 3 * radius;
+  type Shape = InstanceType<typeof Graphics>;
+
+  // Drawn with the middle of the paw at 0, 0 and the arm to the left.
+  const toes = [-0.36, -0.13, 0.13, 0.36].map((at) => ({ x: width * (Math.abs(at) > 0.2 ? 0.3 : 0.42), y: at * width, r: width * 0.17 }));
+  const outline = (g: Shape, grow: number) => {
+    g.roundRect(-arm, -width * 0.36 - grow, arm, width * 0.72 + 2 * grow, 20).roundRect(-width * 0.75 - grow, -width * 0.47 - grow, width * 1.1 + 2 * grow, width * 0.94 + 2 * grow, width * 0.4);
+    for (const t of toes) g.circle(t.x, t.y, t.r + grow);
+    return g;
+  };
+  const shadow = outline(new Graphics(), 7).fill({ color: INK });
+  shadow.alpha = 0.16;
+  const cat = new Container();
+  const fur = new Graphics().roundRect(-arm, -width * 0.36, arm, width * 0.72, 20).fill({ color: FUR });
+  for (let at = -width * 1.3; at > -arm; at -= width * 0.62) fur.roundRect(at, -width * 0.36, width * 0.2, width * 0.72, 8);
+  fur.fill({ color: STRIPE });
+  const sock = new Graphics().roundRect(-width * 0.75, -width * 0.47, width * 1.1, width * 0.94, width * 0.4);
+  for (const t of toes) sock.circle(t.x, t.y, t.r);
+  sock.fill({ color: SOCK });
+  // The gaps between the toes.
+  for (const at of [-0.25, 0, 0.25]) sock.moveTo(width * 0.24, at * width).lineTo(width * (at ? 0.44 : 0.5), at * width);
+  sock.stroke({ width: 7, color: INK, cap: "round" });
+  cat.addChild(outline(new Graphics(), 7).fill({ color: INK }), fur, sock);
+  stage.addChild(shadow, cat);
+
+  return {
+    /** `time` is in seconds since the paw first touched the board, negative before. */
+    show(visit: Visit | null, time: number) {
+      cat.visible = shadow.visible = visit !== null && time > -PEEK && time < VISIT_SECONDS + LEAVE;
+      if (!visit || !cat.visible) return;
+      const [one, two] = visit.swats;
+      let { reach, from: angle } = one;
+      // Where the arm crosses the edge of the screen, seen from the middle of the circle.
+      const side = Math.hypot(visit.shoulder.x, visit.shoulder.y);
+      const edge = Math.min((screenWidth / 2 / radius) * (side / Math.abs(visit.shoulder.x)), ((height - y) / radius) * (side / Math.abs(visit.shoulder.y)));
+      const peeking = reach - (side - edge) - PEEKING;
+      let back = 0;
+      let lifted = 0;
+      if (time < 0) {
+        const peek = smooth((time + PEEK) / 0.5);
+        const lunge = smooth((time + LUNGE) / LUNGE);
+        back = AWAY + (peeking - AWAY) * peek - peeking * lunge;
+        // Wiggles before it strikes, as cats do.
+        angle += 0.035 * Math.sin((time + PEEK) * 16) * peek * (1 - lunge);
+        lifted = 1 - lunge ** 4;
+      } else if (time < SWAT_SECONDS) angle += (one.to - one.from) * swatProgress(time / SWAT_SECONDS);
+      else {
+        const between = smooth((time - SWAT_SECONDS) / PAUSE);
+        reach += (two.reach - one.reach) * between;
+        const swat = swatProgress(clamp((time - SWAT_SECONDS - PAUSE) / SWAT_SECONDS));
+        angle = one.to + (two.from - one.to) * between + (two.to - two.from) * swat;
+        const leave = smooth((time - 2 * SWAT_SECONDS - PAUSE) / LEAVE);
+        back = AWAY * leave;
+        lifted = Math.max(leave, Math.sin(Math.PI * between));
+      }
+      const along = (reach - back) * radius;
+      cat.position.set(x + visit.shoulder.x * radius + along * Math.cos(angle), y + visit.shoulder.y * radius + along * Math.sin(angle));
+      cat.rotation = shadow.rotation = angle;
+      cat.scale.set(1 + 0.08 * lifted);
+      shadow.position.set(cat.x + 10 + 22 * lifted, cat.y + 14 + 34 * lifted);
+    },
+  };
+}

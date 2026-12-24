@@ -21,6 +21,7 @@ export default defineSimulation({
   ownsHook: true,
   hooks: (p) => {
     const names = [p.first, p.second, p.third, p.fourth].slice(0, p.fighters).map((id) => ALGORITHM_NAMES[id]);
+    if (p.cats) return ["Wait for the cat", "The cat picks on the leader", "Who survives the cat?", ...names.map((n) => `Can ${n} survive the cat?`)];
     return ["Who takes the circle?", "Last one standing wins", "Pick one before it starts", `${p.fighters} algorithms, 1 circle`, ...names.map((n) => `Can ${n} survive this?`)];
   },
   sounds: {
@@ -29,6 +30,8 @@ export default defineSimulation({
     beat: track.beat,
     lead: sounds.lead,
     out: sounds.out,
+    swat: sounds.swat,
+    clatter: sounds.clatter,
     resolve: track.resolve,
   },
 });
