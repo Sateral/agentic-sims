@@ -94,7 +94,7 @@ const SURGE_TILES = 4;
 /** How likely the next surge goes to the one who is behind. */
 const COMEBACK = 0.7;
 /** How long a tile holds out with one rival on three sides, in turns per tile. Ten times as long in the beginning. */
-const HOLDS_OUT = 0.025;
+const HOLDS_OUT = 0.01;
 /** With only two fighters the surges wait until there is land to win back. */
 const FIRST_SURGE = 0.3;
 

@@ -120,3 +120,23 @@ test("territory-battle: no two fighters wear the same colour", () => {
     }
   }
 });
+
+test("territory-battle: land stays in pieces that a viewer can follow", () => {
+  // The four that cut through each other the most, halfway through battles on the full board.
+  const params = { fighters: 4, first: "lightning", second: "rays", third: "snake", fourth: "swirl", cats: 0 };
+  const shares = [1, 2, 3, 4].map((seed) => {
+    const { state } = new SimRun(def, { seed, params });
+    const { next, tiles } = state.board;
+    const end = state.moves.findLast((m: { tile: number }) => m.tile < 0).turn;
+    const owner = new Map<number, number>();
+    for (const { turn, fighter, tile } of state.moves) {
+      if (turn > end / 2) break;
+      if (tile >= 0) owner.set(tile, fighter);
+      else for (const [t, i] of owner) if (i === fighter) owner.delete(t);
+    }
+    const borders = tiles.filter((t: number) => owner.has(t) && next[t].some((n: number) => n >= 0 && owner.get(n) !== owner.get(t)));
+    return borders.length / owner.size;
+  });
+  const average = shares.reduce((a, b) => a + b) / shares.length;
+  assert.ok(average < 0.35, `${Math.round(average * 100)}% of the land is a border`);
+});
