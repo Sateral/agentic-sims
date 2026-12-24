@@ -93,8 +93,8 @@ const SHOCK = 0.3;
 /** One in so many tiles that a weapon knocks off is heard. On a fine board it has more to knock off, so fewer. */
 const clatter = (tiles: number) => Math.max(14, Math.round(tiles / 78));
 /**
- * Starting spots to try when looking for a good battle on a coarse board. On a fine one a battle takes far longer,
- * so there is one for each seed, and `casting` skips the dull ones.
+ * Starting spots to try when looking for a good battle on a coarse board without weapons, as in the oldest videos.
+ * Everywhere else there is one battle for each seed, and `casting` skips the dull ones.
  */
 const ATTEMPTS = 60;
 const FINE = 4000;
@@ -233,7 +233,7 @@ function findBattle(p: Params, ids: AlgorithmId[], board: Board, rng: Rng): Batt
   const middle = (p.size - 1) / 2;
   let best: Battle | null = null;
   let least = Infinity;
-  const attempts = board.tiles.length < FINE ? ATTEMPTS : 1;
+  const attempts = board.tiles.length < FINE && !attacksOf(p).length ? ATTEMPTS : 1;
   for (let i = 0; !best || (i < attempts && least > 0.25); i++) {
     if (i > 0) turned = rng.range(0, Math.PI * 2);
     const places = ids.map((_, k) => k);
