@@ -1,9 +1,9 @@
 import { parseArgs } from "node:util";
+import { endingOf, pickSeed } from "@reels/casting";
 import { DEFAULT_FINISH_WINDOW, type SimulationDefinition } from "@reels/core";
 import { discoverSimulations, getSimulation } from "./discover";
 import { parseParam } from "./params";
 import { renderVideo } from "./render";
-import { findSeed, scanSeeds } from "./scan";
 
 const HELP = `Simulation Reels
 
@@ -13,8 +13,10 @@ const HELP = `Simulation Reels
                          [--fps 60] [--max-seconds 60] [--out dir] [--min s] [--max s]
                          [--preset medium]   (x264 preset; ultrafast..veryslow)
                          [--encoder x264|amf|nvenc]   (amf = AMD GPU, nvenc = NVIDIA GPU)
+                         [--count 60]        (runs to compare for --seed auto)
 
---seed auto scans seeds and renders the first one that finishes between --min and --max seconds.
+--seed auto plays many seeds without drawing them and renders the most dramatic one that finishes between
+--min and --max seconds. The dashboard chooses the same way.
 `;
 
 async function main() {
@@ -38,7 +40,7 @@ async function main() {
   });
   const windowFor = (def: SimulationDefinition) => {
     const [min, max] = def.finishWindow ?? DEFAULT_FINISH_WINDOW;
-    return [Number(values.min ?? min), Number(values.max ?? max)] as const;
+    return [Number(values.min ?? min), Number(values.max ?? max)] as [number, number];
   };
   const params = parseParam(values.param);
 
@@ -52,33 +54,41 @@ async function main() {
     case "scan": {
       const { def } = await getSimulation(positionals[0] ?? "");
       const [min, max] = windowFor(def);
-      const hits = scanSeeds(def, Number(values.from ?? 1), Number(values.count ?? 200), params);
-      const good = hits.filter((h) => h.finishTime !== null && h.finishTime >= min && h.finishTime <= max);
-      const unfinished = hits.filter((h) => h.finishTime === null).length;
-      for (const h of good.slice(0, 30)) console.log(`seed ${String(h.seed).padStart(6)}  finishes at ${h.finishTime!.toFixed(1)} s`);
-      const times = hits.flatMap((h) => (h.finishTime === null ? [] : [h.finishTime])).sort((a, b) => a - b);
+      const [from, count] = [Number(values.from ?? 1), Number(values.count ?? 200)];
+      const endings = Array.from({ length: count }, (_, i) => endingOf({ ...def, finishWindow: [min, max] }, from + i, params)).filter((e) => e !== null);
+      const good = endings.filter((e) => e.fits).sort((a, b) => b.drama.score - a.drama.score);
+      const percent = (n: number) => `${Math.round(n * 100)}%`.padStart(4);
+      for (const { seed, finishTime, drama } of good.slice(0, 30)) {
+        console.log(
+          `seed ${String(seed).padStart(6)}  finishes at ${finishTime.toFixed(1)} s  drama ${percent(drama.score)}` +
+            `  (pace ${percent(drama.pace)}, swing ${percent(drama.swing)}, finale ${percent(drama.finale)})`,
+        );
+      }
+      const times = endings.map((e) => e.finishTime).sort((a, b) => a - b);
       const median = times.length ? times[Math.floor(times.length / 2)].toFixed(1) : "-";
-      console.log(`\n${good.length}/${hits.length} seeds finish within ${min}-${max} s; ${unfinished} never finish; median ${median} s`);
+      console.log(`\n${good.length}/${count} seeds finish within ${min}-${max} s; ${count - endings.length} never finish; median ${median} s`);
       return;
     }
     case "render": {
       const sim = positionals[0] ?? "";
       const { def } = await getSimulation(sim);
       let seed: number;
+      let tuned = {};
       if (!values.seed || values.seed === "auto") {
         const [min, max] = windowFor(def);
-        const from = Math.floor(Math.random() * 1e6);
-        const hit = findSeed(def, from, 500, [min, max], params);
-        if (!hit) throw new Error(`No seed in ${from}..${from + 500} finishes within ${min}-${max} s; widen --min/--max`);
-        seed = hit.seed;
-        console.log(`Picked seed ${seed} (finishes at ${hit.finishTime!.toFixed(1)} s)`);
+        const casting = values.count ? { ...def.casting, runs: Number(values.count) } : def.casting;
+        const result = pickSeed({ ...def, finishWindow: [min, max], casting }, Math.floor(Math.random() * 1e6), params);
+        if (!result.ending?.fits) throw new Error(`No run finishes within ${min}-${max} s; widen --min/--max or compare more with --count`);
+        ({ tuned } = result);
+        seed = result.ending.seed;
+        console.log(`Picked seed ${seed} (finishes at ${result.ending.finishTime.toFixed(1)} s, drama ${Math.round(result.ending.drama.score * 100)}%)`);
       } else {
         seed = Number(values.seed);
       }
       const out = await renderVideo({
         sim,
         seed,
-        params,
+        params: { ...params, ...tuned },
         outDir: values.out,
         preset: values.preset,
         encoder: values.encoder as "x264" | "amf" | "nvenc" | undefined,

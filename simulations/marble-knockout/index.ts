@@ -14,6 +14,7 @@ export default defineSimulation({
   fit,
   video: { maxSeconds: 59, tailSeconds: 1.4 },
   finishWindow: [17, 38],
+  casting: { runs: 60 },
   init,
   step,
   isFinished,

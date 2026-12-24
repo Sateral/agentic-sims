@@ -40,6 +40,7 @@ Imports only point down this list.
 | `packages/db` | Schema, migrations and client |
 | `packages/review` | A command for judging videos: pictures and measurements from an MP4. Nothing in the app uses it |
 | `packages/renderer` | Recipe in, MP4 out: drives headless Chromium and ffmpeg |
+| `packages/casting` | Chooses the seed of an automatic video: plays many runs without drawing them and keeps a dramatic one. Not part of a video's code version, as it never changes how a chosen seed plays out |
 | `packages/player` | Draws a simulation: frame by frame for the renderer, live with sound for the dashboard and `npm run preview` |
 | `packages/audio` | Turns events into sound. Runs in the browser too; only `@reels/audio/wav` needs Node |
 | `simulations/*` | One folder per simulation, found automatically |

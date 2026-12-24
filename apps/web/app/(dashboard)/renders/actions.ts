@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
-import { endingOf, makeRecipe, type Recipe } from "@reels/core";
+import { endingOf } from "@reels/casting";
+import { makeRecipe, type Recipe } from "@reels/core";
 import * as services from "@reels/services";
 import { engineVersion } from "@/lib/engine";
 import { simulationDefs } from "@/lib/simulations";
