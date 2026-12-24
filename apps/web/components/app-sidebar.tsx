@@ -24,7 +24,7 @@ export interface SidebarData {
   sims: { id: string; name: string }[];
   activeRenders: number;
   youtube: { name: string } | null;
-  workerOnline: boolean;
+  worker: { label: string; tone: string };
 }
 
 const nav = [
@@ -34,7 +34,7 @@ const nav = [
   { href: "/simulations", label: "Simulations", icon: Shapes },
 ];
 
-export function AppSidebar({ sims, activeRenders, youtube, workerOnline }: SidebarData) {
+export function AppSidebar({ sims, activeRenders, youtube, worker }: SidebarData) {
   const pathname = usePathname();
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
@@ -113,11 +113,11 @@ export function AppSidebar({ sims, activeRenders, youtube, workerOnline }: Sideb
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild tooltip={workerOnline ? "Worker is on" : "Worker is off"}>
+            <SidebarMenuButton asChild tooltip={worker.label}>
               <Link href="/settings">
                 <Cpu />
-                <span>{workerOnline ? "Worker is on" : "Worker is off"}</span>
-                <span className={`ml-auto size-2 shrink-0 rounded-full ${workerOnline ? "bg-success" : "bg-muted-foreground/40"}`} />
+                <span>{worker.label}</span>
+                <span className={`ml-auto size-2 shrink-0 rounded-full ${worker.tone}`} />
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>

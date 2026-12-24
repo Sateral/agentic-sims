@@ -33,8 +33,8 @@ Imports only point down this list.
 | Module | Job |
 | --- | --- |
 | `apps/web` | Pages, Server Actions, routes, schedules |
-| `packages/worker` | Runs on the render machine: take a job, render it, report back |
-| `packages/services` | Every rule and every query: renders, posts, accounts, metrics, analytics, the job queue |
+| `packages/worker` | Runs on the render machine: take a job, render it, report back. Imports only `core` and `renderer` |
+| `packages/services` | Every rule and every query: renders, posts, accounts, metrics, analytics, handing out jobs |
 | `packages/platforms` | YouTube today; Instagram and TikTok later. Gets logins as arguments |
 | `packages/storage` | Links to a private R2 bucket, and deleting from it. Knows no limits: `services` counts first |
 | `packages/db` | Schema, migrations and client |
@@ -42,20 +42,40 @@ Imports only point down this list.
 | `packages/player`, `packages/audio` | Drawing and sound; the player is the same page as the live preview |
 | `simulations/*` | One folder per simulation, found automatically |
 | `packages/tunes` | Melodies and backing music that simulations share |
-| `packages/core` | The simulation contract, the fixed-step runner, seeded randomness. Imports nothing of ours |
+| `packages/core` | The simulation contract, the fixed-step runner, seeded randomness, the worker API's messages. Imports nothing of ours |
 
 The dashboard also runs the simulations' logic, to check settings and predict how long a video will be.
 
 ## Code versions
 
 `engineVersions` (`packages/core/src/version.ts`) hashes a simulation's folder together with the code all simulations
-share. The dashboard fixes these hashes when it is built and stores one with every recipe. A worker whose hash differs
-refuses the render, so changing one simulation never affects renders of another. Retrying makes the recipe again with
-the dashboard's current code.
+share. The dashboard fixes these hashes when it is built and stores one with every recipe. A worker sends its own hashes
+when it asks for work and is only handed renders that match, so changing one simulation never affects renders of another.
+A render that matches nothing stays queued and its page says why. Retrying makes the recipe again with the dashboard's
+current code.
+
+## Worker API
+
+The worker knows two things: the dashboard's address and `WORKER_KEY`. It has no database or storage keys, and it always
+calls out, so the PC needs no open port. The messages are defined once, in `packages/core/src/worker-api.ts`, and checked
+on arrival. Every call is a `POST` to `/api/worker/<call>`:
+
+| Call | What happens |
+| --- | --- |
+| `claim` | Hands out the oldest queued render whose code version matches, or nothing. Also how the dashboard knows the worker is on |
+| `progress` | Every 5 seconds while rendering. Extends the lease; the answer says whether to keep going |
+| `upload` | Checks the storage limits and answers with a link for a file of exactly that size |
+| `done` | Records the finished video and its picture |
+| `fail` | Records the error, or puts the render back in the queue when the worker was stopped with Ctrl+C |
+
+A claim is a **lease** of 2 minutes with a new random id. If the worker crashes or the PC goes to sleep, the lease runs out
+and the render can be claimed again, 3 times at most. Every later call must carry the current id, so a worker that comes
+back late cannot overwrite the work of the next one. Two workers can never claim the same render
+(`for update skip locked`).
 
 ## Life of a video
 
-1. The worker renders it, asks `services` for a link, uploads the file there and deletes its own copy.
+1. The worker claims it, renders it, asks for a link, uploads the file there and deletes its own copy.
 2. It waits in Cloudflare R2. The dashboard plays it through a link that lasts an hour; lists show a small picture kept
    in the database, so opening a page never touches the bucket.
 3. Posting runs on Vercel after the page has answered: start an upload with the platform, save its reference
@@ -83,7 +103,6 @@ Each step is one pull request into `main`.
 
 | Step | Closes this gap |
 | --- | --- |
-| 4. Worker API | The worker connects to the database through `services`, so its PC holds the database and storage keys, and job state is also kept in pg-boss. `renders.file_path` is unused and goes with it |
 | 5. Live preview in the dashboard | |
 | 6. Several accounts, scheduling, approval, Instagram | One account per platform |
 | 7. Retention against the event timeline | |

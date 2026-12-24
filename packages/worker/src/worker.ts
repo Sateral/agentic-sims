@@ -1,59 +1,49 @@
-import { rmSync } from "node:fs";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { engineVersions } from "@reels/core/version";
-import { discoverSimulations, renderVideo, REPO_ROOT } from "@reels/renderer";
-import { failRender, finishRender, reportProgress, runWorker, startRender, uploadLink } from "@reels/services";
-import { upload } from "./upload";
+import { REPO_ROOT } from "@reels/renderer";
+import { connect } from "./dashboard";
+import { work } from "./job";
 
+const env = join(REPO_ROOT, ".env");
+if (existsSync(env)) process.loadEnvFile(env);
+const { DASHBOARD_URL, WORKER_KEY } = process.env;
+if (!DASHBOARD_URL || !WORKER_KEY) {
+  console.error("Set DASHBOARD_URL and WORKER_KEY in .env (see README).");
+  process.exit(1);
+}
+const dashboard = connect(DASHBOARD_URL, WORKER_KEY);
 // Taken once, at the start, like the simulation code this process has loaded.
 const versions = engineVersions(REPO_ROOT);
 
-/** Renders one queued video and stores it, keeping its record current for the dashboard. Nothing stays on this machine. */
-async function render(renderId: string): Promise<void> {
-  const recipe = await startRender(renderId, (sim) => versions[sim]);
-  if (!recipe) return;
-  const label = `[${recipe.id.slice(0, 8)}]`;
-  const stop = new AbortController();
-  try {
-    const out = await renderVideo({
-      sim: recipe.sim,
-      seed: recipe.seed,
-      params: recipe.params,
-      fileName: `${recipe.sim}-seed${recipe.seed}-${recipe.id.slice(0, 8)}.mp4`,
-      log: (m) => console.log(`${label} ${m}`),
-      signal: stop.signal,
-      onProgress: ({ frames, totalFrames }) => {
-        // Fire and forget: a slow write must never stall frame capture.
-        reportProgress(recipe.id, frames, totalFrames)
-          .then((deleted) => deleted && stop.abort())
-          .catch((err) => console.error("[progress]", err));
-      },
-    });
-    try {
-      await upload(out.file, await uploadLink(recipe.id, out.fileBytes));
-    } finally {
-      for (const file of [out.file, out.manifest]) rmSync(file, { force: true });
-    }
-    await finishRender(recipe.id, out);
-    console.log(`${label} Done and stored.`);
-  } catch (err) {
-    if (stop.signal.aborted) {
-      await failRender(recipe.id, "Deleted");
-      console.log(`${label} Deleted while rendering, stopped.`);
-      return;
-    }
-    await failRender(recipe.id, err instanceof Error ? err.message : String(err));
-    throw err;
-  }
-}
-
-console.log(`Simulations available: ${[...(await discoverSimulations()).keys()].join(", ") || "none"}`);
-const stopWorker = await runWorker(render);
-console.log("Worker ready. Waiting for renders (Ctrl+C to stop).");
-
+const stopping = new AbortController();
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.on(signal, async () => {
-    console.log("Stopping worker...");
-    await stopWorker();
-    process.exit(0);
+  process.on(signal, () => {
+    if (stopping.signal.aborted) process.exit(1); // asked twice
+    console.log("Stopping...");
+    stopping.abort();
   });
 }
+
+/** Asks often while there is work around, and less once it has been quiet, as every call wakes the database. */
+const pause = (idleSince: number) => (Date.now() - idleSince < 10 * 60_000 ? 10_000 : 30_000);
+
+let idleSince = Date.now();
+let state = "";
+const say = (now: string) => now !== state && console.log((state = now));
+while (!stopping.signal.aborted) {
+  try {
+    const job = await dashboard("claim", { versions });
+    say(`Connected to ${DASHBOARD_URL}. Waiting for renders (Ctrl+C to stop).`);
+    if (job) {
+      await work(job, dashboard, stopping.signal);
+      idleSince = Date.now();
+      continue;
+    }
+  } catch (err) {
+    say(`Problem with ${DASHBOARD_URL}: ${err instanceof Error ? err.message : err} (trying again until it works)`);
+  }
+  await sleep(pause(idleSince), undefined, { signal: stopping.signal }).catch(() => {});
+}
+process.exit(0);

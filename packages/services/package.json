@@ -11,8 +11,7 @@
     "@reels/db": "*",
     "@reels/platforms": "*",
     "@reels/storage": "*",
-    "drizzle-orm": "^0.45.4",
-    "pg-boss": "^12.42.0"
+    "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",

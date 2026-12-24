@@ -1,19 +1,19 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { ExternalLink, RotateCcw } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { DeleteRender } from "@/components/delete-renders";
 import { PageHeader } from "@/components/page-header";
 import { PostForm } from "@/components/post-form";
-import { RenderAgain } from "@/components/render-again";
+import { RetryButton } from "@/components/retry-button";
 import { ProgressBar } from "@/components/progress-bar";
 import { StatusBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { getRender, workerStatus } from "@reels/services";
 import { ago, bytes, platformName, seconds } from "@/lib/format";
-import { retry } from "../actions";
+import { whyWaiting } from "@/lib/worker";
+import { renderAgain, retry } from "../actions";
 
 /** Posting goes on after the page has its answer, for as long as Vercel allows. */
 export const maxDuration = 300;
@@ -30,6 +30,8 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
     r.status === "queued" || r.status === "rendering" || posts.some((p) => p.status === "queued" || p.status === "uploading");
   const youtubePost = posts.find((p) => p.platform === "youtube");
   const canPost = r.videoKey !== null && r.status === "done" && (!youtubePost || youtubePost.status === "failed");
+
+  const waiting = r.status === "queued" ? await whyWaiting(r, worker) : null;
 
   const facts: [string, React.ReactNode][] = [
     ["Seed", r.seed ?? "None"],
@@ -88,17 +90,20 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
                       ? "It was deleted once it was posted. Watch the post, or render it again."
                       : "Videos that are not posted are deleted after two weeks. You can render it again."}
                   </span>
-                  <RenderAgain id={r.id} />
+                  <RetryButton action={renderAgain.bind(null, r.id)}>Render again</RetryButton>
                 </>
               )}
-              {r.status === "queued" && (worker.online ? "Waiting for the worker to pick it up." : "The worker on your PC is off. This renders once you run npm run worker.")}
+              {waiting && (
+                <>
+                  <span>{waiting.reason}</span>
+                  {waiting.retry && <RetryButton action={retry.bind(null, r.id)}>Use the current version</RetryButton>}
+                </>
+              )}
               {r.status === "failed" && (
-                <form action={retry.bind(null, r.id)} className="space-y-4">
+                <>
                   <p className="text-destructive">{r.error}</p>
-                  <Button variant="outline" size="sm">
-                    <RotateCcw /> Retry render
-                  </Button>
-                </form>
+                  <RetryButton action={retry.bind(null, r.id)}>Retry render</RetryButton>
+                </>
               )}
             </div>
           )}
