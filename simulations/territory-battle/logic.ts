@@ -2,19 +2,22 @@ import { z } from "zod";
 import { track, type InitContext, type Rng, type StepContext } from "@reels/core";
 import { ALGORITHM_NAMES, ALGORITHMS, barAt, CAT, fight, leaderOf, type AlgorithmId, type Battle, type Move } from "./battle";
 import { distance, FREE, makeBoard, type Board } from "./board";
+import { DRAWERS } from "./strokes";
 import { swatted, VISIT_SECONDS, type Hit, type Visit } from "./cat";
 
 const SLOTS = ["first", "second", "third", "fourth"] as const;
 const PAINT_STYLES = ["grow", "fade", "instant"] as const;
+/** Who fights in automatic videos: those that anyone can tell apart by how they move. */
+const CAST: AlgorithmId[] = [...DRAWERS, "bfs", "random"];
 export const THEMES = ["embers", "graphite", "bright", "dark"] as const;
 const fighter = (value: AlgorithmId, title: string) => z.enum(ALGORITHMS).default(value).meta({ title, labels: ALGORITHM_NAMES });
 
 export const params = z.object({
   fighters: z.number().int().min(2).max(4).default(4).meta({ title: "Fighters" }),
-  first: fighter("bfs", "Fighter 1"),
-  second: fighter("dfs", "Fighter 2"),
-  third: fighter("random", "Fighter 3"),
-  fourth: fighter("hunter", "Fighter 4"),
+  first: fighter("lightning", "Fighter 1"),
+  second: fighter("bubbles", "Fighter 2"),
+  third: fighter("rays", "Fighter 3"),
+  fourth: fighter("rocket", "Fighter 4"),
   /** Only the starting spots are chosen; the battle always runs for real. */
   winner: z.enum(["any", ...SLOTS]).default("any").meta({
     title: "Winner",
@@ -110,7 +113,7 @@ export interface State {
 const activeSlots = (p: Params) => SLOTS.slice(0, p.fighters);
 
 export function vary(rng: Rng): Partial<Params> {
-  const pool = [...ALGORITHMS];
+  const pool = [...CAST];
   const draw = () => pool.splice(rng.int(0, pool.length - 1), 1)[0];
   const fighters = rng.pick([4, 4, 4, 3]);
   return {

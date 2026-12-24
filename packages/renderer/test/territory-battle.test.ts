@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { z } from "zod";
 import { SimRun } from "@reels/core";
 import { discoverSimulations } from "../src/discover";
 
@@ -91,5 +92,17 @@ test("territory-battle: nobody gets stuck swapping the same square", () => {
     for (const { tile } of state.moves) if (tile >= 0) paints.set(tile, (paints.get(tile) ?? 0) + 1);
     const most = Math.max(...paints.values());
     assert.ok(most <= 25, `seed ${seed}: one square was painted ${most} times`);
+  }
+});
+
+test("territory-battle: no two fighters wear the same colour", () => {
+  const ids = (z.toJSONSchema(def.params, { io: "input" }) as unknown as { properties: { first: { enum: string[] } } }).properties.first.enum;
+  for (const first of ids) {
+    for (const second of ids.filter((id) => id !== first)) {
+      const params = { size: 17, fighters: 3, first, second, cats: 0 };
+      const { state } = new SimRun(def, { seed: 1, params });
+      const colors = def.standings!(state).map((s) => s.color);
+      assert.equal(new Set(colors).size, 3, `${state.fighters.map((f: { id: string }) => f.id)}: ${colors}`);
+    }
   }
 });

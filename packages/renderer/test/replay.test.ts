@@ -21,7 +21,7 @@ const RENDERS: { sim: string; seed: number; params?: Record<string, unknown>; fi
     finishTime: 19.495833333333334,
     events: { go: 1, beat: 144, lead: 5, count: 3, found: 2, finish: 1, resolve: 1 },
   },
-  { sim: "territory-battle", seed: 966782, params: { size: 40, winner: "second", cats: 0, duel: "even", taken: "open" }, finishTime: 43.5, events: { go: 1, out: 3, beat: 336, lead: 2, count: 3, finish: 1, resolve: 1 } },
+  { sim: "territory-battle", seed: 966782, params: { size: 40, first: "bfs", second: "hunter", third: "rim", fourth: "random", winner: "second", cats: 0, duel: "even", taken: "open" }, finishTime: 43.5, events: { go: 1, out: 3, beat: 336, lead: 2, count: 3, finish: 1, resolve: 1 } },
   {
     sim: "territory-battle",
     seed: 821366,
