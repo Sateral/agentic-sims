@@ -93,8 +93,8 @@ const SURGE = 0.05;
 const SURGE_TILES = 4;
 /** How likely the next surge goes to the one who is behind. */
 const COMEBACK = 0.7;
-/** How many tiles a turn are looked at to see if the land around swallows them. It starts at none, and rises to this. */
-const SWALLOW = 40;
+/** How long a tile holds out with one rival on three sides, in turns per tile. Ten times as long in the beginning. */
+const HOLDS_OUT = 0.025;
 /** With only two fighters the surges wait until there is land to win back. */
 const FIRST_SURGE = 0.3;
 
@@ -131,11 +131,40 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
   const moves: Move[] = [];
   /** For each painted tile, how many tiles next to it its owner could still paint, now or later. */
   const edges = new Int8Array(next.length);
+  // Only strokes leave tiles all over the place that others then swallow.
+  const strokes = ids.some(isDrawer);
+  /** Tiles that may fall to a rival around them, by the turn on which that happens. */
+  const falling = new Map<number, number[]>();
+  const besieged = new Uint8Array(next.length);
+  /** Who has at least three sides of a tile that is not theirs, or FREE. */
+  const besieger = (tile: number) => {
+    const sides = next[tile];
+    // Of three sides alike, one is among the first two.
+    for (let k = 0; k < 2; k++) {
+      const by = sides[k] < 0 ? FREE : owner[sides[k]];
+      if (by === FREE || by === owner[tile]) continue;
+      let count = 0;
+      for (const n of sides) if (n >= 0 && owner[n] === by) count++;
+      if (count > 2) return by;
+    }
+    return FREE;
+  };
+  const besiege = (tile: number, until: number) => {
+    besieged[tile] = 1;
+    const then = falling.get(until);
+    if (then) then.push(tile);
+    else falling.set(until, [tile]);
+  };
   /** Call after a tile changed hands. */
   const recount = (tile: number) => {
     for (let k = -1; k < 4; k++) {
       const t = k < 0 ? tile : next[tile][k];
-      if (t < 0 || owner[t] === FREE) continue;
+      if (t < 0) continue;
+      if (strokes && !besieged[t] && besieger(t) !== FREE) {
+        const holds = (HOLDS_OUT * tiles.length) / Math.min(1, Math.max(0.1, turn / tiles.length));
+        besiege(t, turn + Math.ceil(holds * rng.range(0.5, 1.5)));
+      }
+      if (owner[t] === FREE) continue;
       let count = 0;
       for (const n of next[t]) if (n >= 0 && owner[n] !== owner[t]) count++;
       edges[t] = count;
@@ -296,23 +325,21 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
   };
 
   /**
-   * A tile with one fighter on three sides falls to that fighter before long. So thin strokes through a rival's land
+   * A tile with one rival on three sides falls to that rival before long. So thin strokes through someone's land
    * wither, and what looks like noise turns back into land that anyone can follow.
    */
   const swallow = () => {
-    const tile = rng.pick(tiles);
-    if (safeUntil[tile] > turn) return;
-    const sides = next[tile];
-    // Of three sides alike, one is among the first two.
-    for (let k = 0; k < 2; k++) {
-      const by = sides[k] < 0 ? FREE : owner[sides[k]];
-      if (by === FREE || by === owner[tile]) continue;
-      let count = 0;
-      for (const n of sides) if (n >= 0 && owner[n] === by) count++;
-      if (count > 2) return paint(by, tile);
+    const due = falling.get(turn);
+    if (!due) return;
+    falling.delete(turn);
+    for (const tile of due) {
+      besieged[tile] = 0;
+      const by = besieger(tile);
+      if (by === FREE) continue;
+      if (safeUntil[tile] > turn) besiege(tile, safeUntil[tile]);
+      else paint(by, tile);
     }
   };
-  const strokes = ids.some(isDrawer);
 
   starts.forEach((tile, i) => paint(i, tile));
   let leader = -1;
@@ -339,8 +366,7 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
         paint(i, tile);
       }
     }
-    // Only strokes leave such tiles all over the place.
-    if (strokes) for (let k = Math.min(1, turn / tiles.length) * SWALLOW; k >= 1; k--) swallow();
+    swallow();
 
     const alive = fighters.filter((f) => f.alive);
     if (alive.length === 1) {

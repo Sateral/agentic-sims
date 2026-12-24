@@ -69,9 +69,12 @@ export const HOLD = 0.6;
 const VICTORY_LAP = 2.4;
 /** One in so many tiles that the cat knocks off is heard. On a fine board it has more to knock off, so fewer. */
 const clatter = (tiles: number) => Math.max(14, Math.round(tiles / 78));
-/** Starting spots to try when looking for a good battle, and how many tiles those boards may have in all: a fine board takes long. */
+/**
+ * Starting spots to try when looking for a good battle on a coarse board. On a fine one a battle takes far longer,
+ * so there is one for each seed, and `casting` picks the seed.
+ */
 const ATTEMPTS = 60;
-const TILES = 400_000;
+const FINE = 4000;
 /** Tries after which any winner is fine, so that every choice of settings still gives a video. */
 const GIVE_UP = 300;
 
@@ -181,7 +184,7 @@ function findBattle(p: Params, ids: AlgorithmId[], board: Board, rng: Rng): Batt
   const middle = (p.size - 1) / 2;
   let best: Battle | null = null;
   let least = Infinity;
-  const attempts = Math.min(ATTEMPTS, Math.ceil(TILES / board.tiles.length));
+  const attempts = board.tiles.length < FINE ? ATTEMPTS : 1;
   for (let i = 0; !best || (i < attempts && least > 0.25); i++) {
     if (i > 0) turned = rng.range(0, Math.PI * 2);
     const places = ids.map((_, k) => k);
