@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { look, track, type InitContext, type Rng, type StepContext } from "@reels/core";
+import { music, pickBand } from "@reels/tunes";
 import { ALGORITHM_NAMES, ALGORITHMS, runSearch, stepsTo, type AlgorithmId, type Search } from "./algorithms";
 import { generateMaze, manhattan, SHAPES, type Maze } from "./maze";
 
@@ -23,6 +24,7 @@ export const params = z.object({
   braid: z.number().min(0).max(1).default(0.35).meta({ title: "Loops", description: "Share of dead ends opened into loops." }),
   /** 0..1; the colour drifts from there during the race. */
   color: z.number().min(0).max(1).default(0).meta({ title: "Starting colour" }),
+  music,
   /** Picks the key, chords and pattern of the soundtrack. */
   song: z.number().int().min(0).max(999).default(0).meta({ title: "Song number" }),
   /** Mazes to try when looking for a good race. */
@@ -103,6 +105,7 @@ export function vary(rng: Rng): Partial<Params> {
     winner: rng.pick(["first", "second"] as const),
     color: rng.next(),
     song: rng.int(0, 999),
+    music: pickBand(rng),
   };
 }
 

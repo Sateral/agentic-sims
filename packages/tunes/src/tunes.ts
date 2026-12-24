@@ -25,7 +25,18 @@ export interface Tune {
   delay: number;
 }
 
-export type TuneId = "frere" | "row" | "canon" | "original";
+export type TuneId = "frere" | "row" | "canon" | "cancan" | "mountain" | "tell" | "ode" | "original";
+
+export const TUNE_NAMES: Record<TuneId, string> = {
+  frere: "Frère Jacques",
+  row: "Row, Row, Row Your Boat",
+  canon: "Pachelbel's Canon",
+  cancan: "Can-can",
+  mountain: "In the Hall of the Mountain King",
+  tell: "William Tell",
+  ode: "Ode to Joy",
+  original: "New melody",
+};
 
 /** "60:1 62:.5" is middle C for a beat, then D for half a beat. */
 const parse = (text: string): Note[] =>
@@ -34,7 +45,13 @@ const parse = (text: string): Note[] =>
     return { pitch, beats };
   });
 
-// All three are traditional or long out of copyright.
+const Am = { bass: 45, pad: [57, 60, 64] };
+const B = { bass: 47, pad: [59, 63, 66] };
+const Bb = { bass: 46, pad: [58, 62, 65] };
+const C = { bass: 48, pad: [60, 64, 67] };
+const G = { bass: 43, pad: [59, 62, 67] };
+
+// All are traditional or long out of copyright: the youngest composer here, Grieg, died in 1907.
 const CLASSICS: Record<Exclude<TuneId, "original">, Tune> = {
   frere: {
     title: "Frère Jacques",
@@ -84,6 +101,51 @@ const CLASSICS: Record<Exclude<TuneId, "original">, Tune> = {
       ] as const
     ).map(([bass, ...pad]) => ({ bass, pad, beats: 1 })),
     delay: 8,
+  },
+  // The last four only work alone, not as a round.
+  cancan: {
+    title: "Can-can (Offenbach)",
+    notes: parse(
+      "72:2 74:.5 77:.5 76:.5 74:.5 79:1 79:1 79:.5 81:.5 76:.5 77:.5 74:1 74:1 74:.5 77:.5 76:.5 74:.5 " +
+        "72:.5 84:.5 83:.5 81:.5 79:.5 77:.5 76:.5 74:.5 " +
+        "72:2 74:.5 77:.5 76:.5 74:.5 79:1 79:1 79:.5 81:.5 76:.5 77:.5 74:1 74:1 74:.5 77:.5 76:.5 74:.5 " +
+        "72:.5 79:.5 74:.5 76:.5 72:2",
+    ),
+    chords: [C, G, C, C, G, G, C, G, C, G, C, C, G, G, C, C].map((c) => ({ ...c, beats: 2 })),
+    delay: 32,
+  },
+  mountain: {
+    title: "In the Hall of the Mountain King (Grieg)",
+    notes: [0, 7].flatMap((up) =>
+      parse(
+        "69:.5 71:.5 72:.5 74:.5 76:.5 72:.5 76:1 75:.5 71:.5 75:1 74:.5 70:.5 74:1 " +
+          "69:.5 71:.5 72:.5 74:.5 76:.5 72:.5 76:.5 81:.5 79:.5 76:.5 72:.5 76:.5 79:2",
+      ).map((n) => ({ ...n, pitch: n.pitch + up })),
+    ),
+    chords: [0, 7].flatMap((up) =>
+      [Am, Am, B, Bb, Am, Am, C, C].map(({ bass, pad }) => ({ bass: bass + (up ? up - 12 : 0), pad: pad.map((p) => p + (up ? up - 12 : 0)), beats: 2 })),
+    ),
+    delay: 32,
+  },
+  tell: {
+    title: "William Tell (Rossini)",
+    notes: [0, 1].flatMap(() =>
+      parse(
+        "67:.5 67:.25 67:.25 67:.5 67:.25 67:.25 72:.5 74:.5 76:.5 67:.25 67:.25 67:.5 67:.25 67:.25 72:.5 76:.25 76:.25 74:.5 71:.5 67:.5 67:.25 67:.25 " +
+          "67:.5 67:.25 67:.25 67:.5 67:.25 67:.25 72:.5 74:.5 76:.5 72:.25 76:.25 79:1.25 77:.25 76:.25 74:.25 72:.5 76:.5 72:1",
+      ),
+    ),
+    chords: [C, C, C, G, C, C, G, C].map((c) => ({ ...c, beats: 2 })),
+    delay: 32,
+  },
+  ode: {
+    title: "Ode to Joy (Beethoven)",
+    notes: parse(
+      "76:1 76:1 77:1 79:1 79:1 77:1 76:1 74:1 72:1 72:1 74:1 76:1 76:1.5 74:.5 74:2 " +
+        "76:1 76:1 77:1 79:1 79:1 77:1 76:1 74:1 72:1 72:1 74:1 76:1 74:1.5 72:.5 72:2",
+    ),
+    chords: [C, C, G, G, C, C, C, G, C, C, G, G, C, C, G, C].map((c) => ({ ...c, beats: 2 })),
+    delay: 32,
   },
 };
 

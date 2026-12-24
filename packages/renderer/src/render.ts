@@ -184,6 +184,7 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
   const audio = mixEvents({
     events: result.events,
     sounds: def.sounds ?? {},
+    params: result.params,
     durationSeconds: seconds,
     loadFile: (f) => decodeWav(readFileSync(resolve(simDir, f)), SAMPLE_RATE),
   });
