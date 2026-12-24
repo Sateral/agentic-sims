@@ -21,6 +21,7 @@ export async function reviewVideo(file: string, outDir: string, name = basename(
     info.hasAudio ? readLoudness(file) : null,
     manifest ? replay(manifest) : null,
   ]);
+  info.seconds = pictureSeconds(info, frames);
   const sound = samples && loudness ? { ...measureSound(samples), ...loudness } : null;
   const review: Review = { name, file, info, manifest, picture: measurePicture(frames), sound, story };
 
@@ -59,6 +60,9 @@ async function replay(manifest: Manifest): Promise<Story | null> {
     return null; // settings that this version no longer accepts
   }
 }
+
+/** Sound can run on after the last picture, and there is nothing to show from there on. */
+export const pictureSeconds = (info: VideoInfo, frames: Frames) => Math.min(info.seconds, frames.count / frames.fps);
 
 const evenly = (seconds: number, count: number) => Array.from({ length: count }, (_, i) => ((i + 0.5) / count) * seconds);
 

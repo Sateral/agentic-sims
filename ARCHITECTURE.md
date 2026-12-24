@@ -34,15 +34,33 @@ Imports only point down this list.
 | --- | --- |
 | `apps/web` | Pages, Server Actions, routes, schedules |
 | `packages/worker` | Runs on the render machine: take a job, render it, report back |
-| `packages/platforms` | YouTube today; Instagram and TikTok later |
+| `packages/services` | Every rule and every query: renders, posts, accounts, metrics, analytics, the job queue |
+| `packages/platforms` | YouTube today; Instagram and TikTok later. Gets logins as arguments |
 | `packages/db` | Schema, migrations and client |
 | `packages/review` | A command for judging videos: pictures and measurements from an MP4. Nothing in the app uses it |
 | `packages/renderer` | Recipe in, MP4 out: drives headless Chromium and ffmpeg |
 | `packages/player`, `packages/audio` | Drawing and sound; the player is the same page as the live preview |
 | `simulations/*` | One folder per simulation, found automatically |
+| `packages/tunes` | Melodies and backing music that simulations share |
 | `packages/core` | The simulation contract, the fixed-step runner, seeded randomness. Imports nothing of ours |
 
 The dashboard also runs the simulations' logic, to check settings and predict how long a video will be.
+
+## Code versions
+
+`engineVersions` (`packages/core/src/version.ts`) hashes a simulation's folder together with the code all simulations
+share. The dashboard fixes these hashes when it is built and stores one with every recipe. A worker whose hash differs
+refuses the render, so changing one simulation never affects renders of another. Retrying makes the recipe again with
+the dashboard's current code.
+
+## Storage limits (step 4)
+
+Cloudflare R2 has no spending cap, so the cap is ours, and it must stay far inside the free tier:
+
+- At most 2 GB stored, 10,000 writes and 100,000 reads a month, counted in our database. Past that, uploads are refused.
+- Standard storage class only, a private bucket, short-lived links, and a key that works on that one bucket.
+- At most 3 tries per operation. Nothing polls or lists the bucket when a page loads.
+- Files go once posted, and a lifecycle rule in Cloudflare deletes everything after 14 days even if our code fails.
 
 ## Not there yet
 
@@ -50,15 +68,11 @@ Each step is one pull request into `main`.
 
 | Step | Closes this gap |
 | --- | --- |
-| 1. Guardrails | Checks on every pull request |
-| 2. `packages/services`, recipes | The dashboard imports its rules from `packages/worker`; `packages/platforms` uses the database; renders do not record their code version |
-| 3. Worker API | The worker connects to the database directly, and job state is also kept in pg-boss |
-| 4. Storage (Cloudflare R2) | Videos exist only on the PC that rendered them, so posting and playback need it |
+| 3. Worker API | The worker connects to the database through `services`, and job state is also kept in pg-boss |
+| 4. Storage (Cloudflare R2) | Videos exist only on the PC that rendered them, so posting and playback need it. `runWorker` in `services` therefore still uploads, removes files and reads metrics there. An upload that fails midway cannot yet ask the platform what happened (rule 6), so it is never retried on its own |
 | 5. Live preview in the dashboard | |
 | 6. Several accounts, scheduling, approval, Instagram | One account per platform |
 | 7. Retention against the event timeline | |
-
-`marble-knockout` still imports its tunes from `marble-round`; they move to a package in step 2 (rule 7).
 
 ## Left out on purpose
 

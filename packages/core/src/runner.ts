@@ -30,6 +30,8 @@ export function resolveParams<P extends Record<string, unknown>>(
   seed: number,
   overrides: Record<string, unknown> = {},
 ): P {
+  const unknown = Object.keys(overrides).filter((key) => !(key in def.params.parse({})));
+  if (unknown.length > 0) throw new Error(`${def.name} has no setting called ${unknown.join(" or ")}`);
   const varied = def.vary ? def.vary(createRng(seed, "params")) : {};
   const params = def.params.parse({ ...varied, ...overrides });
   return def.fit ? def.fit(params, new Set(Object.keys(overrides))) : params;

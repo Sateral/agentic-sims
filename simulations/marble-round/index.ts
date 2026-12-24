@@ -1,4 +1,5 @@
 import { defineSimulation } from "@reels/core";
+import { chord, run } from "@reels/tunes";
 import { init, isFinished, params, step, vary } from "./logic";
 import * as sounds from "./sounds";
 import { view } from "./view";
@@ -20,5 +21,5 @@ export default defineSimulation({
     tune === "original"
       ? ["Every bounce is a note", `Wait for marble number ${marbles}`, "One tune, played by marbles"]
       : ["Can you name this tune?", `Name it before marble ${marbles}`, "Every bounce is a note"],
-  sounds: { note: sounds.note, chord: sounds.chord, run: sounds.run },
+  sounds: { note: sounds.note, chord, run },
 });

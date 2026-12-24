@@ -1,0 +1,57 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { cpSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { makeRecipe, SimRun, timelineOf } from "@reels/core";
+import { engineVersions } from "@reels/core/version";
+import { discoverSimulations } from "../src/discover";
+
+const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
+
+test("running a recipe gives the same video as the choices it was made from", async () => {
+  for (const { def } of (await discoverSimulations()).values()) {
+    const recipe = makeRecipe(def, 11);
+    // Stored as JSON in the database.
+    const { params, hook } = JSON.parse(JSON.stringify(recipe)) as typeof recipe;
+    const [chosen, stored] = [new SimRun(def, { seed: 11 }), new SimRun(def, { seed: 11, params })].map((r) => r.runToEnd());
+    assert.deepEqual(stored.params, chosen.params, def.id);
+    assert.equal(stored.hook, hook, def.id);
+    assert.deepEqual(timelineOf(stored.events), timelineOf(chosen.events), def.id);
+  }
+});
+
+test("a setting that does not exist is an error, not ignored", async () => {
+  for (const { def } of (await discoverSimulations()).values()) assert.throws(() => makeRecipe(def, 1, { nope: 1 }), /no setting called nope/);
+});
+
+test("every simulation has a version, under its own id", async () => {
+  const sims = await discoverSimulations();
+  assert.deepEqual(Object.keys(engineVersions(ROOT)).sort(), [...sims.keys()].sort());
+  for (const [id, { dir }] of sims) assert.equal(basename(dir), id);
+});
+
+test("a version changes with its own code and shared code only, and not with Windows line endings", () => {
+  const root = mkdtempSync(join(tmpdir(), "reels-version-"));
+  const copied = (path: string) => !/node_modules/.test(path);
+  for (const part of ["core", "audio", "player", "tunes"]) cpSync(join(ROOT, "packages", part), join(root, "packages", part), { recursive: true, filter: copied });
+  cpSync(join(ROOT, "simulations"), join(root, "simulations"), { recursive: true, filter: copied });
+  try {
+    const original = engineVersions(ROOT);
+    assert.deepEqual(engineVersions(root), original);
+
+    const text = globSync("**/*.{ts,html,json}", { cwd: root }).map((f) => join(root, f));
+    for (const f of text) writeFileSync(f, readFileSync(f, "utf8").replace(/\r?\n/g, "\r\n"));
+    assert.deepEqual(engineVersions(root), original);
+
+    writeFileSync(join(root, "simulations/maze-race/index.ts"), "// changed");
+    const changed = Object.entries(engineVersions(root)).filter(([id, v]) => v !== original[id]);
+    assert.deepEqual(changed.map(([id]) => id), ["maze-race"]);
+
+    writeFileSync(join(root, "packages/core/src/rng.ts"), "// changed");
+    for (const [id, v] of Object.entries(engineVersions(root))) assert.notEqual(v, original[id]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

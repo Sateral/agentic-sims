@@ -76,7 +76,7 @@ export function findProblems({ info, picture, sound, story }: Review): string[] 
 
   const touched = median(picture.touched);
   const blink = median(picture.flash);
-  if (touched < 0.03) found.push(`Very little moves: in a typical second only ${percent(touched)} of the screen changes.`);
+  if (touched < 0.03) found.push(`Very little moves: in a typical second only ${percent(touched)} of the screen changes. That can work for a calm first part, but not without a big moment after it.`);
   if (blink > 0.01 && blink > touched * 0.1) found.push(`Blinking all the time: ${percent(blink)} of the screen flashes in a typical second, ${percent(blink / touched, 0)} of everything that changes.`);
   else if (blink > touched * 0.055) found.push(`Small blinks: ${percent(blink / touched, 0)} of what changes flashes brighter or darker first. Check the zoomed rows in 3-moments.jpg.`);
   // Three flashes a second over a quarter of the central view is the WCAG limit; on a phone that is about 6% of the screen.

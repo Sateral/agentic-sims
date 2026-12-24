@@ -1,6 +1,7 @@
 import { and, eq, isNotNull, max } from "drizzle-orm";
-import { accounts, db, metricSnapshots, posts } from "@reels/db";
-import { youtubeMetrics } from "./youtube";
+import { db, metricSnapshots, posts } from "@reels/db";
+import { youtubeMetrics } from "@reels/platforms";
+import { youtubeLogin } from "./accounts";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -26,8 +27,8 @@ export function collectMetrics(force = false): Promise<number> {
 }
 
 async function collect(force: boolean): Promise<number> {
-  const [youtube] = await db().select({ platform: accounts.platform }).from(accounts).where(eq(accounts.platform, "youtube"));
-  if (!youtube) return 0;
+  const login = await youtubeLogin();
+  if (!login) return 0;
   const rows = await db()
     .select({ id: posts.id, remoteId: posts.remoteId, publishedAt: posts.publishedAt, last: max(metricSnapshots.takenAt) })
     .from(posts)
@@ -44,6 +45,7 @@ async function collect(force: boolean): Promise<number> {
 
   const oldest = new Date(Math.min(...due.map((r) => r.publishedAt?.getTime() ?? now)));
   const metrics = await youtubeMetrics(
+    login,
     due.map((r) => r.remoteId!),
     oldest,
   );

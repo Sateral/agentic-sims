@@ -5,8 +5,7 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { RenderTable } from "@/components/render-table";
 import { StatCard } from "@/components/stat-card";
 import { Button } from "@/components/ui/button";
-import { getAnalytics } from "@/lib/analytics";
-import { listRenders, publishedCount, renderCounts } from "@/lib/data";
+import { getAnalytics, listRenders, publishedCount, renderCounts } from "@reels/services";
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;

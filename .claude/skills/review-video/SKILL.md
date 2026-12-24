@@ -38,7 +38,7 @@ Answer each with a time and what you saw there. "Looks good" is not an answer.
 | Stop | Does the first frame, silent and with the apps' buttons over it, already show a question? A still or empty first second costs viewers. |
 | Follow | Can someone who knows nothing about algorithms tell what winning is, and who is winning, by 3 s? |
 | Care | Is there something to root for, and can it be lost? |
-| Doubt | Is the ending open until late? Lead changes, close calls and knockouts help. A winner who leads from halfway does not. |
+| Doubt | Is the ending open until late? Big swings, comebacks, close calls and knockouts help. Lead changes only count when they are large enough to see. A winner who leads from halfway needs rivals who keep fighting back. |
 | Pace | Does something that matters happen at least every 5 s? Movement alone does not count. |
 | Feel | Do things move the way real things do? Is there enough movement, large enough to see on a phone? |
 | Sound | Do sounds belong to what happens, and do they build? Would you mute it after 10 s? |
@@ -83,7 +83,9 @@ Verdicts from people on earlier versions, to check your judgement against:
 | marble-knockout, current | Great | Knockouts, real bounces |
 | maze-race, first version (four small panels) | Annoying beeps, generic look | 13 sounds a second, 8% of the sound sharp; tiny mazes in the timeline |
 | territory-battle, first version (dark circle) | Too quick, hard on the eyes | Three times the change per second of the current one, and 1.2 to 1.8% of the screen blinking all the time |
-| territory-battle, `paint=fade` | White tint on new squares still bothered him | Barely measurable. Visible only in the zoomed rows |
+| territory-battle, `paint=fade` | White tint on new squares still bothered the owner | Barely measurable. Visible only in the zoomed rows |
+
+| Someone else's territory battle, a hit by its likes (64 s) | Popular; how long people watched is unknown | As calm as ours for 17 s and only one lead change. But it starts at once, each rival moves in its own way, an eraser wipes out land at 18 s and 32 s, the leader falls from 57% to 15% in four seconds, and beaten rivals grow back |
 
 ## A simulation that is missing its contest
 

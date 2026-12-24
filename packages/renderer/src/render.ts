@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { chromium, type Browser } from "playwright";
 import { WebSocketServer } from "ws";
 import { createServer } from "vite";
-import { resolveVideo, SimRun, type VideoSettings } from "@reels/core";
+import { resolveVideo, SimRun, timelineOf, type VideoSettings } from "@reels/core";
 import { encodeWav, mixEvents, SAMPLE_RATE } from "@reels/audio";
 import { getSimulation, REPO_ROOT } from "./discover";
 import { runFfmpeg } from "./ffmpeg";
@@ -42,7 +42,8 @@ export interface RenderOutput {
   fileBytes: number;
   params: Record<string, unknown>;
   hook: string;
-  eventCounts: Record<string, number>;
+  /** When each kind of event happened, in seconds. */
+  timeline: Record<string, number[]>;
   manifest: string;
   frames: number;
   seconds: number;
@@ -197,6 +198,7 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
   ]).done;
   rmSync(work, { recursive: true, force: true });
 
+  const timeline = timelineOf(result.events);
   const manifest = finalFile.replace(/\.mp4$/, ".json");
   const renderSeconds = (Date.now() - started) / 1000;
   writeFileSync(
@@ -211,7 +213,7 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
         frames: result.frames,
         seconds,
         finishTime: result.finishTime,
-        eventCounts: countBy(result.events.map((e) => e.type)),
+        timeline,
         renderSeconds,
         createdAt: new Date().toISOString(),
       },
@@ -224,7 +226,7 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
     fileBytes: statSync(finalFile).size,
     params: result.params,
     hook: result.hook,
-    eventCounts: countBy(result.events.map((e) => e.type)),
+    timeline,
     manifest,
     frames: result.frames,
     seconds,
@@ -245,10 +247,4 @@ function encoderArgs(opts: RenderOptions): string[] {
     default:
       throw new Error(`Unknown encoder "${opts.encoder}" (use x264, amf or nvenc)`);
   }
-}
-
-function countBy(items: string[]): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const i of items) out[i] = (out[i] ?? 0) + 1;
-  return out;
 }

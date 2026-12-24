@@ -10,7 +10,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { getRender, workerStatus } from "@/lib/data";
+import { getRender, workerStatus } from "@reels/services";
 import { ago, bytes, platformName, seconds } from "@/lib/format";
 import { videoOnThisMachine } from "@/lib/video";
 import { retry } from "../actions";
@@ -29,20 +29,20 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
   const canPost = r.status === "done" && (!youtubePost || youtubePost.status === "failed");
 
   const facts: [string, React.ReactNode][] = [
-    ["Seed", r.seed ?? "Picked when rendering starts"],
+    ["Seed", r.seed ?? "None"],
     ["Length", seconds(r.durationSeconds)],
     ["Finishes at", seconds(r.finishTime)],
     ["Render time", seconds(r.renderSeconds)],
     ["File size", bytes(r.fileBytes)],
     ["Clip on top", r.clip ?? "None"],
   ];
-  const params = Object.entries((r.params ?? r.overrides) as Record<string, unknown>);
+  const params = Object.entries((r.params ?? r.overrides));
 
   return (
     <>
       <AutoRefresh active={active} intervalMs={worker.online ? 2000 : 15_000} />
       <PageHeader
-        title={r.hook ?? r.sim}
+        title={r.hook || r.sim}
         description={
           <span className="flex items-center gap-2">
             <StatusBadge status={r.status} />
@@ -133,7 +133,7 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
               {canPost && (
                 <>
                   {posts.length > 0 && <Separator />}
-                  <PostForm renderId={r.id} defaultTitle={`${r.hook ?? r.sim} #shorts`} />
+                  <PostForm renderId={r.id} defaultTitle={`${r.hook || r.sim} #shorts`} />
                 </>
               )}
             </CardContent>

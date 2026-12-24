@@ -8,8 +8,6 @@
   },
   "dependencies": {
     "@googleapis/youtube": "^42.0.0",
-    "@googleapis/youtubeanalytics": "^11.0.1",
-    "@reels/db": "*",
-    "drizzle-orm": "^0.45.4"
+    "@googleapis/youtubeanalytics": "^11.0.1"
   }
 }

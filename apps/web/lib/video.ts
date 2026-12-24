@@ -1,6 +1,6 @@
 import "server-only";
 import { existsSync } from "node:fs";
-import type { Render } from "@reels/db";
+import type { Render } from "@reels/services";
 
 /**
  * Videos live on the machine that rendered them. The local dashboard can play them; a hosted

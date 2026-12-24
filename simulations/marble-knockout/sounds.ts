@@ -1,5 +1,4 @@
 import type { SimEvent, SoundCue } from "@reels/core";
-export { chord, run } from "../marble-round/sounds";
 
 const num = (ev: SimEvent, key: string) => Number(ev.data?.[key] ?? 0);
 const panOf = (ev: SimEvent) => (num(ev, "x") - 540) / 900;

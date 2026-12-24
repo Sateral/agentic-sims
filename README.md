@@ -13,7 +13,10 @@ packages/audio          procedural synth + mixer: simulation events -> WAV
 packages/renderer       CLI: headless Chromium -> raw frames -> ffmpeg H.264 + AAC
 packages/review         CLI: turns a video into pictures and measurements that Claude can judge
 packages/db             Drizzle schema (Postgres schema "reels"): renders, posts, metric snapshots
-packages/worker         pg-boss job queue: runs queued renders and records progress
+packages/platforms      YouTube uploads and view counts
+packages/services       every rule: renders, posts, accounts, metrics, the job queue
+packages/tunes          melodies and backing music that simulations share
+packages/worker         runs on your PC: takes queued jobs and renders them
 apps/web                Next.js dashboard: start renders, watch progress, play videos
 ```
 
@@ -76,7 +79,8 @@ npm run dashboard                              # http://localhost:3000
 The dashboard works without the worker: you can browse, check views, delete renders and queue new ones.
 The worker does what needs your PC (rendering, uploading, removing video files) and catches up on everything
 that was queued while it was off. The sidebar shows whether it is on.
-The worker also publishes the list of simulations (and their parameters) that the dashboard shows.
+A queued render fixes its settings, caption and code version. If the worker has other simulation code than the
+dashboard, it refuses the render and says so: run `git pull` and `npm install` on that PC, restart it, and retry.
 
 Schema changes: edit `packages/db/src/schema.ts`, run `npm run db:generate`, commit the new file in
 `packages/db/drizzle/`, then `npm run db:migrate`. The v2 tables live in the `reels` Postgres schema, so the
@@ -125,7 +129,8 @@ simulation, platform and whether a clip was on top; **Refresh now** measures eve
 ## Structure
 
 [ARCHITECTURE.md](ARCHITECTURE.md) says what each part owns, the rules the code follows and what is still to move.
-Every pull request is type-checked, tested and built (`.github/workflows/ci.yml`).
+Every pull request is type-checked, tested and built (`.github/workflows/ci.yml`). The `packages/services` tests need a
+Postgres server: set `TEST_DATABASE_URL` to a local one, or they are skipped. They make their own database and drop it.
 
 ## Adding a simulation
 

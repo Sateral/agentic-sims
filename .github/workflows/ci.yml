@@ -19,6 +19,14 @@ jobs:
     env:
       # Only drawing needs a browser and ffmpeg; these checks run the simulations without either.
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

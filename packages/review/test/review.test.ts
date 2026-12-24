@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Standing } from "@reels/core";
+import { pictureSeconds } from "../src/index";
 import { AUDIO_RATE, type Frames } from "../src/media";
 import { busiestArea, measurePicture } from "../src/picture";
 import { measureSound, PITCH, pitchMap, pitchRow } from "../src/sound";
@@ -17,6 +18,12 @@ function film(seconds: number, light: (x: number, y: number, frame: number) => n
   }
   return { data, count, width, height, fps };
 }
+
+test("a video ends at its last picture, also when the sound runs on", () => {
+  const info = { width: 36, height: 64, fps: 30, seconds: 2.4, hasAudio: true };
+  assert.equal(pictureSeconds(info, film(2, () => 0)), 2);
+  assert.equal(pictureSeconds({ ...info, seconds: 1.9 }, film(2, () => 0)), 1.9);
+});
 
 test("a still picture neither moves nor blinks", () => {
   const p = measurePicture(film(2, (x) => x * 5));
