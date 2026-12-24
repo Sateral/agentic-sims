@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@reels/core": "*",
+    "@reels/player": "*",
     "@reels/services": "*",
     "@reels/tunes": "*",
     "class-variance-authority": "^0.7.1",

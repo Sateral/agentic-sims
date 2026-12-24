@@ -93,4 +93,5 @@ standings: (state) => state.racers.map((r) => ({ name: r.name, score: r.progress
 Effects: `pluck`, `marimba`, `pop`, `shatter`, `chime`, `kick`, `whoosh`. Music: `pad`, `bass`, `keys`, `hat`, `snap`.
 All are synthesized, so no audio files are needed. Add `reverb: 0.3` to a sound to place it in a room.
 `note` is a MIDI number (60 = middle C). For your own samples use `{ file: "sounds/hit.wav" }`, relative to the
-simulation folder; files must be 16-bit, 48 kHz WAV.
+simulation folder; files must be 16-bit, 48 kHz WAV. Playing in the browser (dashboard, `npm run preview`) only
+supports the built-in sounds so far.

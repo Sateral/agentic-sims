@@ -8,7 +8,7 @@ Generates short, satisfying simulation videos (ring escapes, battle balls, algor
 ```
 simulations/<id>/       one folder per simulation (logic + drawing + sound rules)
 packages/core           plugin contract, seeded RNG, fixed-timestep runner
-packages/player         Vite page: live preview, and the page the renderer drives
+packages/player         draws a simulation: live with sound, or frame by frame for the renderer
 packages/audio          procedural synth + mixer: simulation events -> WAV
 packages/renderer       CLI: headless Chromium -> raw frames -> ffmpeg H.264 + AAC
 packages/review         CLI: turns a video into pictures and measurements that Claude can judge
@@ -22,7 +22,7 @@ apps/web                Next.js dashboard: start renders, watch progress, play v
 ```
 
 1. A simulation is a pure, seeded state machine. The same seed always produces the same video.
-2. The player draws it with PixiJS (WebGL). In the browser it plays live; for rendering, headless Chromium
+2. The player draws it with PixiJS (WebGL). In the dashboard it plays live; for rendering, headless Chromium
    steps it one frame at a time and streams raw pixels to ffmpeg, so frames are never dropped.
 3. Every bounce, escape or hit is an event. Events become sound in an offline mix, so audio lines up with
    the picture to the sample.
@@ -78,7 +78,7 @@ WORKER_KEY="..."                               # the same random text (16+ chara
 npm run worker                                 # leave running: renders what is queued, one at a time
 ```
 
-The dashboard works without the worker: you can browse, watch, post, delete, check views and queue new renders.
+The dashboard works without the worker: you can browse, watch, play a simulation before rendering it, post, delete, check views and queue new renders.
 The worker only renders, and catches up on what was queued while it was off. The sidebar shows whether it is on.
 Ctrl+C puts an unfinished render back in the queue; after a crash it becomes available again within 2 minutes.
 A queued render fixes its settings, caption and code version. If the worker has other simulation code than the

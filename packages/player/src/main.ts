@@ -1,4 +1,4 @@
-import { createPlayer, type Player } from "./player";
+import { createPlayback, type Playback } from "./playback";
 import { simulations } from "./registry";
 import { renderToSocket } from "./render-mode";
 
@@ -17,7 +17,7 @@ if (url.searchParams.get("mode") === "render") {
   startPreview();
 }
 
-/** Live preview: plays the simulation in real time with the exact same code the renderer uses. */
+/** Live preview, for writing simulations. */
 function startPreview() {
   const simSelect = document.getElementById("sim") as HTMLSelectElement;
   const seedInput = document.getElementById("seed") as HTMLInputElement;
@@ -30,45 +30,34 @@ function startPreview() {
   simSelect.value = url.searchParams.get("sim") ?? simSelect.options[0]?.value ?? "";
   seedInput.value = url.searchParams.get("seed") ?? String(Math.floor(Math.random() * 1e6));
 
-  let player: Player | null = null;
-  let raf = 0;
-  let generation = 0;
+  // Browsers only allow sound after a click, and the picture follows the sound.
+  const audio = new AudioContext();
+  document.addEventListener("click", () => audio.resume());
 
-  async function start() {
-    const gen = ++generation;
-    cancelAnimationFrame(raf);
-    player?.destroy();
-    player = null;
-    stage.replaceChildren();
+  let playback: Playback | undefined;
+  /** Runs one start after the other, as only one playback can exist. */
+  let queue = Promise.resolve();
+
+  function start() {
     const def = simulations[simSelect.value];
+    const seed = Number(seedInput.value) || 0;
     if (!def) {
       info.textContent = "No simulations found in /simulations.";
       return;
     }
-    const seed = Number(seedInput.value) || 0;
     history.replaceState(null, "", `?sim=${def.id}&seed=${seed}`);
-    const p = await createPlayer(def, { seed });
-    if (gen !== generation) return p.destroy();
-    player = p;
-    stage.appendChild(p.app.canvas);
+    queue = queue.then(async () => {
+      playback?.destroy();
+      const p = (playback = await createPlayback(def, { seed }, { audio, onTime: () => show(p) }));
+      stage.replaceChildren(p.canvas);
+      show(p);
+    });
+  }
 
-    const fps = p.run.video.fps;
-    let last = performance.now();
-    let acc = 0;
-    const tick = (now: number) => {
-      acc += Math.min(0.25, (now - last) / 1000);
-      last = now;
-      while (acc >= 1 / fps && !p.run.done) {
-        acc -= 1 / fps;
-        p.renderNext();
-      }
-      const finish = p.run.finishTime === null ? "not yet" : `${p.run.finishTime.toFixed(2)} s`;
-      info.textContent =
-        `time    ${p.run.time.toFixed(2)} s\nfinish  ${finish}\nevents  ${p.run.events.length}\n` +
-        `hook    ${p.run.hook}\n\nparams\n${JSON.stringify(p.run.params, null, 2)}`;
-      if (!p.run.done) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
+  function show({ run, seconds, finishTime }: Playback) {
+    info.textContent =
+      `${audio.state === "running" ? "" : "Click anywhere to play.\n\n"}time    ${run.time.toFixed(2)} of ${seconds.toFixed(2)} s\n` +
+      `finish  ${finishTime?.toFixed(2) ?? "never"} s\nevents  ${run.events.length}\nhook    ${run.hook}\n\nparams\n${JSON.stringify(run.params, null, 2)}`;
   }
 
   simSelect.onchange = start;

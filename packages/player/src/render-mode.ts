@@ -73,7 +73,8 @@ export async function renderToSocket(opts: {
   await grab(); // frame 0
   while (!player.run.done) {
     const t = performance.now();
-    player.renderNext();
+    player.step();
+    player.draw();
     timing.draw += performance.now() - t;
     await grab();
   }

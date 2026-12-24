@@ -5,13 +5,16 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { DeleteRender } from "@/components/delete-renders";
 import { PageHeader } from "@/components/page-header";
 import { PostForm } from "@/components/post-form";
+import { Replay } from "@/components/replay";
 import { RetryButton } from "@/components/retry-button";
 import { ProgressBar } from "@/components/progress-bar";
 import { StatusBadge } from "@/components/status-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { getRender, workerStatus } from "@reels/services";
+import { engineVersion } from "@/lib/engine";
 import { ago, bytes, platformName, seconds } from "@/lib/format";
+import { simulationDefs } from "@/lib/simulations";
 import { whyWaiting } from "@/lib/worker";
 import { renderAgain, retry } from "../actions";
 
@@ -30,6 +33,9 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
     r.status === "queued" || r.status === "rendering" || posts.some((p) => p.status === "queued" || p.status === "uploading");
   const youtubePost = posts.find((p) => p.platform === "youtube");
   const canPost = r.videoKey !== null && r.status === "done" && (!youtubePost || youtubePost.status === "failed");
+
+  // Without its file, a video can still be played from its recipe.
+  const replay = r.status === "done" && !r.videoKey && r.seed !== null && simulationDefs.has(r.sim) ? { seed: r.seed, params: r.params ?? r.overrides } : null;
 
   const waiting = r.status === "queued" ? await whyWaiting(r, worker) : null;
 
@@ -61,53 +67,61 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
       </PageHeader>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_1fr]">
-        <Card className="aspect-[9/16] overflow-hidden bg-black p-0">
-          {r.status === "done" && r.videoKey ? (
-            // Loads nothing from storage until someone presses play.
-            <video
-              src={`/api/renders/${r.id}/video`}
-              poster={r.hasThumbnail ? `/api/renders/${r.id}/thumbnail` : undefined}
-              preload="none"
-              controls
-              playsInline
-              className="size-full"
-            />
-          ) : (
-            <div className="flex size-full flex-col items-center justify-center gap-4 p-8 text-center text-sm text-muted-foreground">
-              {r.status === "rendering" && (
-                <>
-                  <ProgressBar value={r.progress} />
-                  <span className="tabular-nums">
-                    {r.framesDone} / {r.framesTotal ?? "?"} frames ({Math.round(r.progress * 100)}%)
-                  </span>
-                </>
-              )}
-              {r.status === "done" && (
-                <>
-                  <span className="font-medium text-white">This video is no longer stored</span>
-                  <span>
-                    {posts.some((p) => p.url)
-                      ? "It was deleted once it was posted. Watch the post, or render it again."
-                      : "Videos that are not posted are deleted after two weeks. You can render it again."}
-                  </span>
-                  <RetryButton action={renderAgain.bind(null, r.id)}>Render again</RetryButton>
-                </>
-              )}
-              {waiting && (
-                <>
-                  <span>{waiting.reason}</span>
-                  {waiting.retry && <RetryButton action={retry.bind(null, r.id)}>Use the current version</RetryButton>}
-                </>
-              )}
-              {r.status === "failed" && (
-                <>
-                  <p className="text-destructive">{r.error}</p>
-                  <RetryButton action={retry.bind(null, r.id)}>Retry render</RetryButton>
-                </>
-              )}
-            </div>
-          )}
-        </Card>
+        {replay ? (
+          <Replay
+            sim={r.sim}
+            video={replay}
+            finishTime={r.finishTime}
+            sameCode={r.engineVersion === engineVersion(r.sim)}
+            poster={r.hasThumbnail ? `/api/renders/${r.id}/thumbnail` : null}
+            postUrl={posts.find((p) => p.url)?.url ?? null}
+          >
+            <RetryButton action={renderAgain.bind(null, r.id)}>Render again</RetryButton>
+          </Replay>
+        ) : (
+          <Card className="aspect-[9/16] overflow-hidden bg-black p-0">
+            {r.status === "done" && r.videoKey ? (
+              // Loads nothing from storage until someone presses play.
+              <video
+                src={`/api/renders/${r.id}/video`}
+                poster={r.hasThumbnail ? `/api/renders/${r.id}/thumbnail` : undefined}
+                preload="none"
+                controls
+                playsInline
+                className="size-full"
+              />
+            ) : (
+              <div className="flex size-full flex-col items-center justify-center gap-4 p-8 text-center text-sm text-muted-foreground">
+                {r.status === "rendering" && (
+                  <>
+                    <ProgressBar value={r.progress} />
+                    <span className="tabular-nums">
+                      {r.framesDone} / {r.framesTotal ?? "?"} frames ({Math.round(r.progress * 100)}%)
+                    </span>
+                  </>
+                )}
+                {r.status === "done" && (
+                  <>
+                    <span className="font-medium text-white">This video is no longer stored</span>
+                    <span>It cannot be played or rendered again, as its simulation no longer exists.</span>
+                  </>
+                )}
+                {waiting && (
+                  <>
+                    <span>{waiting.reason}</span>
+                    {waiting.retry && <RetryButton action={retry.bind(null, r.id)}>Use the current version</RetryButton>}
+                  </>
+                )}
+                {r.status === "failed" && (
+                  <>
+                    <p className="text-destructive">{r.error}</p>
+                    <RetryButton action={retry.bind(null, r.id)}>Retry render</RetryButton>
+                  </>
+                )}
+              </div>
+            )}
+          </Card>
+        )}
 
         <div className="space-y-6">
           <Card>

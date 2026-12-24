@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
+import { SimulationPlayer } from "@/components/simulation-player";
 import { simulationDefs, simulationList } from "@/lib/simulations";
 
 /** What a simulation's schema says about one parameter. */
@@ -145,60 +146,68 @@ function RenderSettings({ def, children }: { def: SimulationDefinition; children
     });
 
   return (
-    <div className="space-y-6">
-      <div className="grid gap-4 md:grid-cols-2">
-        {children}
-        <div className="space-y-2">
-          <Label htmlFor="seed">Seed</Label>
-          <div className="flex gap-2">
-            <Input
-              id="seed"
-              inputMode="numeric"
-              placeholder={ending && fixedSeed === null ? `Auto (${ending.seed})` : "Auto"}
-              value={seedText}
-              onChange={(e) => setSeedText(e.target.value.trim())}
-              aria-invalid={seedText !== "" && !seedValid}
-            />
-            <Button variant="outline" size="icon" aria-label="Try another seed" title="Try another seed" onClick={() => { setSeedText(""); setStart(randomSeed()); }}>
-              <Dices />
-            </Button>
+    <div className="grid gap-x-8 gap-y-6 xl:grid-cols-[minmax(0,1fr)_280px] xl:grid-rows-[1fr_auto]">
+      <div className="space-y-6">
+        <div className="grid gap-4 md:grid-cols-2">
+          {children}
+          <div className="space-y-2">
+            <Label htmlFor="seed">Seed</Label>
+            <div className="flex gap-2">
+              <Input
+                id="seed"
+                inputMode="numeric"
+                placeholder={ending && fixedSeed === null ? `Auto (${ending.seed})` : "Auto"}
+                value={seedText}
+                onChange={(e) => setSeedText(e.target.value.trim())}
+                aria-invalid={seedText !== "" && !seedValid}
+              />
+              <Button variant="outline" size="icon" aria-label="Try another seed" title="Try another seed" onClick={() => { setSeedText(""); setStart(randomSeed()); }}>
+                <Dices />
+              </Button>
+            </div>
           </div>
         </div>
-      </div>
 
-      {fields.length > 0 && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-4">
-            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex items-center gap-1.5 text-sm font-medium">
-              <ChevronDown className={`size-4 transition-transform ${open ? "" : "-rotate-90"}`} /> Settings
-              <span className="font-normal text-muted-foreground">Anything you leave on auto varies per video.</span>
-            </button>
-            {Object.keys(overrides).length > 0 && (
-              <Button variant="ghost" size="sm" onClick={() => { setOverrides({}); setReleased([]); }}>
-                <RotateCcw /> Reset all
-              </Button>
+        {fields.length > 0 && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex items-center gap-1.5 text-sm font-medium">
+                <ChevronDown className={`size-4 transition-transform ${open ? "" : "-rotate-90"}`} /> Settings
+                <span className="font-normal text-muted-foreground">Anything you leave on auto varies per video.</span>
+              </button>
+              {Object.keys(overrides).length > 0 && (
+                <Button variant="ghost" size="sm" onClick={() => { setOverrides({}); setReleased([]); }}>
+                  <RotateCcw /> Reset all
+                </Button>
+              )}
+            </div>
+            {open && (
+              <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2 2xl:grid-cols-3">
+                {fields.map(([key, field]) => (
+                  <ParamField
+                    key={key}
+                    id={key}
+                    field={field}
+                    value={values[key]}
+                    chosen={key in overrides}
+                    onChange={(v) => change(key, v)}
+                    onReset={() => reset(key)}
+                  />
+                ))}
+              </div>
+            )}
+            {released.length > 0 && (
+              <p className="text-sm text-warning">{released.map(title).join(" and ")} went back to auto to make your last change possible.</p>
             )}
           </div>
-          {open && (
-            <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
-              {fields.map(([key, field]) => (
-                <ParamField
-                  key={key}
-                  id={key}
-                  field={field}
-                  value={values[key]}
-                  chosen={key in overrides}
-                  onChange={(v) => change(key, v)}
-                  onReset={() => reset(key)}
-                />
-              ))}
-            </div>
-          )}
-          {released.length > 0 && (
-            <p className="text-sm text-warning">{released.map(title).join(" and ")} went back to auto to make your last change possible.</p>
-          )}
-        </div>
-      )}
+        )}
+      </div>
+
+      <SimulationPlayer
+        sim={def.id}
+        video={ending && { seed: ending.seed, params: { ...overrides, ...result?.tuned } }}
+        className="mx-auto w-full max-w-[280px] xl:row-span-2"
+      />
 
       <div className="flex flex-wrap items-center gap-4 border-t pt-5">
         <Button onClick={render} disabled={pending || !ending || (seedText !== "" && !seedValid)}>

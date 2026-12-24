@@ -40,12 +40,25 @@ Imports only point down this list.
 | `packages/db` | Schema, migrations and client |
 | `packages/review` | A command for judging videos: pictures and measurements from an MP4. Nothing in the app uses it |
 | `packages/renderer` | Recipe in, MP4 out: drives headless Chromium and ffmpeg |
-| `packages/player`, `packages/audio` | Drawing and sound; the player is the same page as the live preview |
+| `packages/player` | Draws a simulation: frame by frame for the renderer, live with sound for the dashboard and `npm run preview` |
+| `packages/audio` | Turns events into sound. Runs in the browser too; only `@reels/audio/wav` needs Node |
 | `simulations/*` | One folder per simulation, found automatically |
 | `packages/tunes` | Melodies and backing music that simulations share |
 | `packages/core` | The simulation contract, the fixed-step runner, seeded randomness, the worker API's messages. Imports nothing of ours |
 
 The dashboard also runs the simulations' logic, to check settings and predict how long a video will be.
+
+## Live playback
+
+A video does not have to be rendered to be watched. `createPlayback` (`packages/player/src/playback.ts`) runs the drawing
+and sound code of the renderer in the visitor's browser, so what plays is what would be rendered. It needs no worker, no
+storage and no server time, and its code is only downloaded when someone presses play. Used in two places:
+
+- **Before rendering**, in the form. It starts over when a setting changes.
+- **After the file is gone**, on the render's page. This plays the stored recipe with today's code, so the page says when the
+  code has changed since, and compares when the simulation ends with when it ended in the video.
+
+The sound of the whole run is made first and is the clock; the picture follows it.
 
 ## Code versions
 
@@ -104,7 +117,6 @@ Each step is one pull request into `main`.
 
 | Step | Closes this gap |
 | --- | --- |
-| 5. Live preview in the dashboard | |
 | 6. Several accounts, scheduling, approval, Instagram | One account per platform |
 | 7. Retention against the event timeline | |
 
