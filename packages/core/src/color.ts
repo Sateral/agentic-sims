@@ -18,7 +18,7 @@ export function driftingColor(start: number, time: number, look: Look = "bright"
   const swing = ((start * 4) % 2) + time * 0.04;
   const place = 1 - Math.abs((swing % 2) - 1);
   const hue = ((from + (to - from) * place) * Math.PI) / 180;
-  const [L, chroma] = look === "dark" ? [0.21, 0.035] : [0.45, 0.13];
+  const [L, chroma] = look === "dark" ? [0.185, 0.008] : [0.45, 0.13];
   const [a, b] = [chroma * Math.cos(hue), chroma * Math.sin(hue)];
   // OKLab to sRGB.
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;

@@ -38,12 +38,21 @@ export function move(m: Body, posts: Post[], width: number, dt: number, hit: (po
     const ny = dy / distance;
     m.x = post.x + nx * reach;
     m.y = post.y + ny * reach;
-    const speed = -(m.vx * nx + m.vy * ny);
-    if (speed <= 0) continue;
-    m.vx += (1 + BOUNCE) * speed * nx;
-    m.vy += (1 + BOUNCE) * speed * ny;
-    hit(i, speed);
+    const speed = bounce(m, nx, ny);
+    if (speed > 0) hit(i, speed);
   }
+}
+
+/**
+ * Bounces a marble off a surface facing (nx, ny), which may itself move at (sx, sy).
+ * Returns the speed of the impact, 0 without one.
+ */
+export function bounce(m: Body, nx: number, ny: number, sx = 0, sy = 0): number {
+  const speed = -((m.vx - sx) * nx + (m.vy - sy) * ny);
+  if (speed <= 0) return 0;
+  m.vx += (1 + BOUNCE) * speed * nx;
+  m.vy += (1 + BOUNCE) * speed * ny;
+  return speed;
 }
 
 /** Bounces two marbles of equal weight off each other. Returns the speed of the impact, 0 if they do not touch. */

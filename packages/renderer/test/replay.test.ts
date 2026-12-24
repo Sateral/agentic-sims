@@ -21,7 +21,7 @@ const RENDERS: { sim: string; seed: number; params?: Record<string, unknown>; fi
     finishTime: 19.495833333333334,
     events: { go: 1, beat: 144, lead: 5, count: 3, found: 2, finish: 1, resolve: 1 },
   },
-  { sim: "territory-battle", seed: 966782, params: { size: 40, winner: "second", cats: 0, duel: "even", taken: "open" }, finishTime: 43.5, events: { go: 1, out: 3, beat: 336, lead: 2, count: 3, finish: 1, resolve: 1 } },
+  { sim: "territory-battle", seed: 966782, params: { size: 40, first: "bfs", second: "hunter", third: "rim", fourth: "random", winner: "second", cats: 0, duel: "even", taken: "open" }, finishTime: 43.5, events: { go: 1, out: 3, beat: 336, lead: 2, count: 3, finish: 1, resolve: 1 } },
   {
     sim: "territory-battle",
     seed: 821366,
@@ -32,11 +32,11 @@ const RENDERS: { sim: string; seed: number; params?: Record<string, unknown>; fi
   {
     sim: "territory-battle",
     seed: 779145,
-    params: { cats: 2, duel: "surges", look: "dark", size: 31, song: 563, first: "random", second: "bfs", third: "spiral", fourth: "bfs", paint: "instant", taken: "safe", winner: "any", fighters: 3, battleSeconds: 37.2873055706732 },
+    params: { cats: 2, ending: "plain", duel: "surges", look: "dark", size: 31, song: 563, first: "random", second: "bfs", third: "spiral", fourth: "bfs", paint: "instant", taken: "safe", winner: "any", fighters: 3, battleSeconds: 37.2873055706732 },
     finishTime: 44.40833333333333,
     events: { go: 1, out: 2, beat: 344, lead: 5, swat: 4, count: 3, finish: 1, clatter: 24, resolve: 1 },
   },
-  { sim: "marble-knockout", seed: 78015, params: { posts: 60, tune: "frere" }, finishTime: 31, events: { out: 3, run: 7, win: 1, note: 291, chord: 26, clack: 7, finish: 1 } },
+  { sim: "marble-knockout", seed: 78015, params: { posts: 60, tune: "frere", rules: "chase" }, finishTime: 31, events: { out: 3, run: 7, win: 1, note: 291, chord: 26, clack: 7, finish: 1 } },
 ];
 
 for (const { sim, seed, params, finishTime, events } of RENDERS) {

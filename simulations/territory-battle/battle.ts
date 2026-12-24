@@ -2,8 +2,9 @@ import type { Rng } from "@reels/core";
 import { distance, FREE, type Board } from "./board";
 import { Border } from "./border";
 import { aim, barTurn, swatted, visitTurns, type Visit } from "./cat";
+import { DRAWERS, makePlanner, PENS, type DrawerId, type Planner, type Stroke } from "./strokes";
 
-export const ALGORITHMS = ["bfs", "dfs", "random", "hunter", "spiral", "rim"] as const;
+export const ALGORITHMS = [...DRAWERS, "bfs", "random", "dfs", "hunter", "spiral", "rim"] as const;
 export type AlgorithmId = (typeof ALGORITHMS)[number];
 
 export const ALGORITHM_NAMES: Record<AlgorithmId, string> = {
@@ -13,11 +14,19 @@ export const ALGORITHM_NAMES: Record<AlgorithmId, string> = {
   hunter: "Hunter",
   spiral: "Spiral",
   rim: "Rim",
+  lightning: "Lightning",
+  bubbles: "Bubbles",
+  rays: "Rays",
+  snake: "Snake",
+  swirl: "Swirl",
+  rocket: "Rocket",
 };
 
 /** Instead of a tile: the fighter went out, or the cat came for it. */
 export const OUT = -1;
 export const CAT = -2;
+
+const isDrawer = (id: AlgorithmId): id is DrawerId => (DRAWERS as readonly string[]).includes(id);
 
 /** Something that happened in a battle: a fighter painted a tile, or one of the above. */
 export interface Move {
@@ -52,6 +61,10 @@ interface Fighter {
   border?: Border;
   /** Direction of the last move, for the spiral. */
   facing: number;
+  /** For those who draw: what each pen still has to go over, and whose turn it is. */
+  pens: (Stroke & { at: number })[];
+  pen: number;
+  plan?: Planner;
 }
 
 /**
@@ -80,6 +93,8 @@ const SURGE = 0.05;
 const SURGE_TILES = 4;
 /** How likely the next surge goes to the one who is behind. */
 const COMEBACK = 0.7;
+/** How long a tile holds out with one rival on three sides, in turns per tile. Ten times as long in the beginning. */
+const HOLDS_OUT = 0.025;
 /** With only two fighters the surges wait until there is land to win back. */
 const FIRST_SURGE = 0.3;
 
@@ -94,8 +109,8 @@ export function leaderOf(land: number[], current: number, tiles: number): number
 }
 
 /**
- * Plays a whole battle. Every turn each fighter paints exactly one tile next to its own land, free or
- * taken from a rival. Whoever does not hold more than the bar is out, and its land is free again.
+ * Plays a whole battle. Every turn each fighter paints exactly one tile, free or taken from a rival: next to
+ * its own land, or along the stroke it is drawing. Whoever does not hold more than the bar is out, and its land is free again.
  * With a `wanted` winner (not -1) it gives up as soon as that fighter is out.
  */
 export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: Rng, wanted: number, { cats, safe, surges }: Rules): Battle | null {
@@ -116,12 +131,43 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
   const moves: Move[] = [];
   /** For each painted tile, how many tiles next to it its owner could still paint, now or later. */
   const edges = new Int8Array(next.length);
+  // Only strokes leave tiles all over the place that others then swallow.
+  const strokes = ids.some(isDrawer);
+  /** Tiles that may fall to a rival around them, by the turn on which that happens. */
+  const falling = new Map<number, number[]>();
+  const besieged = new Uint8Array(next.length);
+  /** Who has at least three sides of a tile that is not theirs, or FREE. */
+  const besieger = (tile: number) => {
+    const sides = next[tile];
+    // Of three sides alike, one is among the first two.
+    for (let k = 0; k < 2; k++) {
+      const by = sides[k] < 0 ? FREE : owner[sides[k]];
+      if (by === FREE || by === owner[tile]) continue;
+      let count = 0;
+      for (const n of sides) if (n >= 0 && owner[n] === by) count++;
+      if (count > 2) return by;
+    }
+    return FREE;
+  };
+  const besiege = (tile: number, until: number) => {
+    besieged[tile] = 1;
+    const then = falling.get(until);
+    if (then) then.push(tile);
+    else falling.set(until, [tile]);
+  };
   /** Call after a tile changed hands. */
   const recount = (tile: number) => {
-    for (const t of [tile, ...next[tile]]) {
-      if (t < 0 || owner[t] === FREE) continue;
-      edges[t] = 0;
-      for (const n of next[t]) if (n >= 0 && owner[n] !== owner[t]) edges[t]++;
+    for (let k = -1; k < 4; k++) {
+      const t = k < 0 ? tile : next[tile][k];
+      if (t < 0) continue;
+      if (strokes && !besieged[t] && besieger(t) !== FREE) {
+        const holds = (HOLDS_OUT * tiles.length) / Math.min(1, Math.max(0.1, turn / tiles.length));
+        besiege(t, turn + Math.ceil(holds * rng.range(0.5, 1.5)));
+      }
+      if (owner[t] === FREE) continue;
+      let count = 0;
+      for (const n of next[t]) if (n >= 0 && owner[n] !== owner[t]) count++;
+      edges[t] = count;
       const { border } = fighters[owner[t]];
       if (edges[t] === 0) border?.doubt(t);
       else border?.wake(t);
@@ -138,6 +184,8 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
   const fighters: Fighter[] = ids.map((id, i) => ({
     id, alive: true, land: 0, open: [], listed: new Uint8Array(next.length), start: starts[i], facing: rng.int(0, 3),
     border: ["bfs", "hunter", "rim"].includes(id) ? new Border(next.length, id !== "bfs", (tile) => isDone(i, tile), (tile) => readyAt(i, tile)) : undefined,
+    pens: isDrawer(id) ? Array.from({ length: PENS[id] }, () => ({ path: [], at: 0, reach: 0, flight: 0 })) : [], pen: 0,
+    plan: isDrawer(id) ? makePlanner(id, board, starts[i], rng.fork(`strokes${i}`)) : undefined,
   }));
 
   const list = (f: Fighter, tile: number) => {
@@ -183,9 +231,64 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
     return from < 0 ? -1 : targets(i, from).reduce((a, b) => (distances[b] < distances[a] ? b : a));
   };
 
+  /** A random tile next to its land that a fighter can paint now, or -1 if it finds none quickly. */
+  const anyTarget = (i: number): number => {
+    const { open, listed } = fighters[i];
+    for (let tries = 0; tries < 30 && open.length; tries++) {
+      const k = rng.int(0, open.length - 1);
+      const from = open[k];
+      if (isDone(i, from)) {
+        listed[from] = 0;
+        open[k] = open[open.length - 1];
+        open.pop();
+      } else if (hasTarget(i, next[from])) return rng.pick(targets(i, from));
+    }
+    return -1;
+  };
+
+  /** A random tile of the rival with the most land, or -1. */
+  const rivalTile = (i: number): number => {
+    let rival = -1;
+    fighters.forEach((r, k) => {
+      if (k !== i && r.alive && r.land > (fighters[rival]?.land ?? 0)) rival = k;
+    });
+    for (let tries = 0; rival >= 0 && tries < 200; tries++) {
+      const tile = rng.pick(tiles);
+      if (owner[tile] === rival) return tile;
+    }
+    return rival < 0 ? -1 : fighters[rival].start;
+  };
+
+  /** The next tile of the strokes a fighter is drawing, or -1 if they lead nowhere right now. */
+  const draw = (i: number, plan: Planner): number => {
+    const f = fighters[i];
+    for (let tries = 0; tries < 2 * f.pens.length; tries++) {
+      const pen = f.pens[f.pen];
+      f.pen = (f.pen + 1) % f.pens.length;
+      for (let planned = false; ; planned = true) {
+        while (pen.at < pen.path.length) {
+          const tile = pen.path[pen.at++];
+          if (!isTarget(i, tile) || (owner[tile] !== FREE && pen.at <= pen.flight)) continue;
+          // Strokes get stuck in land that is taken. Otherwise they cut all of it to shreds, and nobody can follow it.
+          if (owner[tile] !== FREE && pen.reach-- <= 0) break;
+          return tile;
+        }
+        if (planned) break;
+        const to = anyTarget(i);
+        if (to < 0) return -1;
+        Object.assign(pen, plan({ to, rival: rivalTile(i) }), { at: 0 });
+      }
+    }
+    return anyTarget(i);
+  };
+
   /** The tile a fighter paints next, or -1 if everything around it is safe. */
   const choose = (i: number): number => {
     const f = fighters[i];
+    if (f.plan) {
+      const tile = draw(i, f.plan);
+      if (tile >= 0) return tile;
+    }
     if (f.border) {
       if (f.id === "bfs") {
         const from = f.border.nearest(anywhere, turn);
@@ -221,6 +324,23 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
     return -1;
   };
 
+  /**
+   * A tile with one rival on three sides falls to that rival before long. So thin strokes through someone's land
+   * wither, and what looks like noise turns back into land that anyone can follow.
+   */
+  const swallow = () => {
+    const due = falling.get(turn);
+    if (!due) return;
+    falling.delete(turn);
+    for (const tile of due) {
+      besieged[tile] = 0;
+      const by = besieger(tile);
+      if (by === FREE) continue;
+      if (safeUntil[tile] > turn) besiege(tile, safeUntil[tile]);
+      else paint(by, tile);
+    }
+  };
+
   starts.forEach((tile, i) => paint(i, tile));
   let leader = -1;
   let leadChanges = 0;
@@ -246,6 +366,7 @@ export function fight(board: Board, ids: AlgorithmId[], starts: number[], rng: R
         paint(i, tile);
       }
     }
+    swallow();
 
     const alive = fighters.filter((f) => f.alive);
     if (alive.length === 1) {

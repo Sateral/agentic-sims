@@ -3,12 +3,12 @@ import { beat, count, go, resolve } from "@reels/tunes";
 import { ALGORITHM_NAMES } from "./battle";
 import { fit, init, isFinished, params, step, vary } from "./logic";
 import * as sounds from "./sounds";
-import { LOOKS, view } from "./view";
+import { LOOKS, view, wears } from "./view";
 
 export default defineSimulation({
   id: "territory-battle",
   name: "Territory battle",
-  description: "Algorithms paint over each other in a circle. Whoever holds too little land is out, until one owns it all.",
+  description: "Fighters that each move their own way paint over each other in a circle. Whoever holds too little land is out, until one owns it all.",
   params,
   vary,
   fit,
@@ -16,14 +16,18 @@ export default defineSimulation({
   init,
   step,
   isFinished,
-  standings: (s) => s.fighters.map((f) => ({ name: f.name, color: LOOKS[f.id].color, score: f.land / s.board.tiles.length, out: f.outAt >= 0 })),
+  standings: (s) => {
+    const worn = wears(s.fighters.map((f) => f.id));
+    return s.fighters.map((f, i) => ({ name: f.name, color: LOOKS[worn[i]].color, score: f.land / s.board.tiles.length, out: f.outAt >= 0 }));
+  },
   view,
   finishWindow: [34, 50],
+  casting: { runs: 6, keep: ["fighters"] },
   ownsHook: true,
   hooks: (p) => {
     const names = [p.first, p.second, p.third, p.fourth].slice(0, p.fighters).map((id) => ALGORITHM_NAMES[id]);
     if (p.cats) return ["Wait for the cat", "The cat picks on the leader", "Who survives the cat?", ...names.map((n) => `Can ${n} survive the cat?`)];
-    return ["Who takes the circle?", "Last one standing wins", "Pick one before it starts", `${p.fighters} algorithms, 1 circle`, ...names.map((n) => `Can ${n} survive this?`)];
+    return ["Who takes the circle?", "Last one standing wins", "Pick one before it starts", `${p.fighters} fighters, 1 circle`, ...names.map((n) => `Can ${n} survive this?`)];
   },
   sounds: {
     count,

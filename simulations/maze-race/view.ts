@@ -1,4 +1,4 @@
-import { CREAM, driftingColor, type SimView, type ViewContext } from "@reels/core";
+import { CHALK, DIM, driftingColor, type SimView, type ViewContext } from "@reels/core";
 import type { AlgorithmId } from "./algorithms";
 import { BEAT, INTRO, type Params, type Racer, type State } from "./logic";
 
@@ -15,7 +15,7 @@ export const LOOKS: Record<AlgorithmId, { color: number; style: string }> = {
 const INK = 0x14110f;
 const WHITE = 0xffffff;
 /** Corridors are darker than a bright background, and lighter than a dark one. */
-const FLOOR = { bright: INK, dark: 0x3a3431 };
+const FLOOR = { bright: INK, dark: 0x292b2f };
 const FONT = "Bricolage Grotesque, Arial, sans-serif";
 
 // Everything that matters sits above y = 1590; Shorts and TikTok cover the area below with their own buttons.
@@ -23,7 +23,7 @@ const MAZE_TOP = 470;
 const MAZE_BOTTOM = 1590;
 const MARGIN = 36;
 
-/** Seconds a newly explored tile takes to cool from white to the racer's colour. */
+/** Seconds a newly explored tile takes to cool: from white to the racer's colour, or on dark from that colour to a dim one. */
 const COOL = 0.6;
 
 function mix(a: number, b: number, t: number): number {
@@ -37,7 +37,8 @@ const easeOut = (t: number) => 1 - (1 - clamp(t)) ** 3;
 export function view(ctx: ViewContext<Params>): SimView<State> {
   const { pixi, stage, width, height, params, hook, rng } = ctx;
   const { Graphics, Text, Container } = pixi;
-  const light = params.look === "dark" ? CREAM : WHITE;
+  const dark = params.look === "dark";
+  const light = dark ? CHALK : WHITE;
   type Gfx = InstanceType<typeof Graphics>;
   type Label = InstanceType<typeof Text>;
 
@@ -155,6 +156,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
 
   function drawRacer(s: State, r: Racer, b: Runner, time: number) {
     const { color } = LOOKS[r.id];
+    const [hot, cold] = dark ? [color, mix(FLOOR.dark, color, DIM)] : [light, color];
     const track = pitch * 0.27;
     // Tiles explored, counting the one being walked into right now as a fraction.
     const reached = r.place ? r.order.length : Math.max(0, r.progress - 1 + s.clock);
@@ -162,7 +164,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     // Finished tiles never change, so each is added once.
     if (b.drawn < Math.floor(reached)) {
       for (; b.drawn < Math.floor(reached); b.drawn++) segment(b.explored, r.from[b.drawn], r.order[b.drawn]);
-      b.explored.stroke({ width: track, color, cap: "round", join: "round" });
+      b.explored.stroke({ width: track, color: cold, cap: "round", join: "round" });
     }
 
     const g = b.live.clear();
@@ -171,7 +173,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       const heat = 1 - ((reached - k) / s.rate + sinceFound) / COOL;
       if (heat <= 0) continue;
       segment(g, r.from[k], r.order[k], clamp(reached - k));
-      g.stroke({ width: track, color: mix(color, light, clamp(heat)), cap: "round", join: "round" });
+      g.stroke({ width: track, color: mix(cold, hot, clamp(heat)), cap: "round", join: "round" });
     }
 
     if (r.place) {
@@ -194,8 +196,8 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       const [ax, ay, bx, by] = [px(r.path[k - 1]), py(r.path[k - 1]), px(r.path[k]), py(r.path[k])];
       route.lineTo(ax + (bx - ax) * t, ay + (by - ay) * t);
     }
-    // Cream would look like the random racer, which is that colour.
-    route.stroke({ width: pitch * 0.4, color: params.look === "dark" ? LOOKS[r.id].color : light, cap: "round", join: "round" });
+    // Off-white would look like the random racer, which is that colour.
+    route.stroke({ width: pitch * 0.4, color: dark ? LOOKS[r.id].color : light, cap: "round", join: "round" });
   }
 
   function announce(s: State) {
