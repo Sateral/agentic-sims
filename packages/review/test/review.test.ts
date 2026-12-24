@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Standing } from "@reels/core";
+import { SimRun, timelineOf, type Standing } from "@reels/core";
+import { getSimulation } from "@reels/renderer";
 import { pictureSeconds } from "../src/index";
 import { AUDIO_RATE, type Frames } from "../src/media";
 import { busiestArea, measurePicture } from "../src/picture";
 import { measureSound, PITCH, pitchMap, pitchRow } from "../src/sound";
-import { BodyPaths, readContest, SAMPLES } from "../src/story";
+import { BodyPaths, matches, readContest, SAMPLES, tellStory } from "../src/story";
 
 /** Draws grey frames: `light` gives the brightness (0..255) of a pixel at a frame. */
 function film(seconds: number, light: (x: number, y: number, frame: number) => number): Frames {
@@ -82,6 +83,16 @@ test("finds lead changes, knockouts and the moment the race is settled", () => {
   assert.equal(c.leadChanges, 1);
   assert.equal(c.winner, "B");
   assert.equal(c.settledAt, 2);
+});
+
+test("knows a video by the simulation, settings and events next to it", async () => {
+  const { def } = await getSimulation("maze-race");
+  const video = { width: 1080, height: 1920, fps: 30, maxSeconds: 59, tailSeconds: 2 };
+  const run = new SimRun(def, { seed: 5, video }).runToEnd();
+  const manifest = { sim: def.id, seed: 5, hook: "", params: run.params, video, frames: run.frame, finishTime: run.finishTime, timeline: timelineOf(run.events) };
+  const story = tellStory(def, { seed: 5, params: run.params, video });
+  assert.ok(matches(story, manifest));
+  assert.ok(!matches(story, { ...manifest, timeline: { ...manifest.timeline, beat: [] } }));
 });
 
 test("a lead of a moment does not count", () => {

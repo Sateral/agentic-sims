@@ -1,4 +1,4 @@
-import { PHYSICS_HZ, SimRun, type RunOptions, type SimEvent, type SimulationDefinition, type Standing } from "@reels/core";
+import { PHYSICS_HZ, SimRun, timelineOf, type RunOptions, type SimEvent, type SimulationDefinition, type Standing } from "@reels/core";
 
 /** What the renderer writes next to a video, as far as a review needs it. */
 export interface Manifest {
@@ -9,7 +9,8 @@ export interface Manifest {
   video: RunOptions["video"];
   frames: number;
   finishTime: number | null;
-  eventCounts: Record<string, number>;
+  /** When each kind of event happened. */
+  timeline: Record<string, number[]>;
 }
 
 /** Something a viewer would notice as a change in the contest. */
@@ -83,11 +84,10 @@ export function tellStory(def: SimulationDefinition, options: RunOptions): Story
 
 /** Whether a replay ended the way the video did. It will not if the simulation changed since the render. */
 export function matches(story: Story, manifest: Manifest): boolean {
-  const counts: Record<string, number> = {};
-  for (const e of story.events) counts[e.type] = (counts[e.type] ?? 0) + 1;
+  const timeline = timelineOf(story.events);
   return (
     story.finishTime === manifest.finishTime &&
-    Object.keys({ ...counts, ...manifest.eventCounts }).every((type) => counts[type] === manifest.eventCounts[type])
+    Object.keys({ ...timeline, ...manifest.timeline }).every((type) => timeline[type]?.length === manifest.timeline[type]?.length)
   );
 }
 
