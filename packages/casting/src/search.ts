@@ -46,7 +46,7 @@ export function endingOf(def: SimulationDefinition, seed: number, params?: Overr
 }
 
 export interface SearchResult {
-  /** The most dramatic ending that fits, else the one closest to fitting, else null when no run finishes in time. */
+  /** The first ending that fits and is not dull (else the least dull that fits), else the one closest to fitting, else null when no run finishes in time. */
   ending: Ending | null;
   /** Value picked for the simulation's `pace` parameter to get there, if it was needed. */
   tuned: Overrides;
@@ -54,10 +54,12 @@ export interface SearchResult {
 
 /** How far to look for runs of the kind that `casting.keep` asks for. */
 const MOST_SEEDS = 10_000;
+/** After this many dull runs the settings are to blame, not the luck, and the least dull one is taken. */
+const MOST_DULL = 6;
 
 /**
- * Looks for a seed from `from` on that makes a good video: a good length and, when the simulation sets
- * `casting`, the most drama. Tries other values of the `pace` parameter (unless it was chosen) before giving
+ * Looks for a seed from `from` on that makes a good video: the first of a good length that is not dull
+ * (see `casting`). It takes no better one than that, as videos should differ by luck. Tries other values of the `pace` parameter (unless it was chosen) before giving
  * up on the length. Yields after each run, so a caller in the browser can spread the work out.
  *
  * `previous` is what was found before a setting changed. It is kept, without searching, when it still plays out
@@ -73,10 +75,10 @@ export function* searchSeed(def: SimulationDefinition, from: number, overrides: 
   const missBy = (t: number) => Math.max(min - t, t - max);
   let closest: SearchResult = { ending: null, tuned: {} };
 
-  const { runs = 40, keep = [] } = def.casting ?? {};
+  const { dull = 0, keep = [] } = def.casting ?? {};
   const kindOf = (params: Overrides) => JSON.stringify(keep.map((key) => params[key]));
 
-  const attempts: { tuned: Overrides; seeds: number }[] = [{ tuned: {}, seeds: runs }];
+  const attempts: { tuned: Overrides; seeds: number }[] = [{ tuned: {}, seeds: 40 }];
   if (def.pace && !(def.pace.param in overrides)) {
     const { param, values } = def.pace;
     const usual = Number(resolveParams(def, from, overrides)[param]);
@@ -94,6 +96,7 @@ export function* searchSeed(def: SimulationDefinition, from: number, overrides: 
     }
     let best: Ending | null = null;
     let played = 0;
+    let skipped = 0;
     for (let seed = from; played < seeds && seed < from + MOST_SEEDS; seed++) {
       if (seed !== from && keep.length > 0 && kindOf(resolveParams(def, seed, params)) !== kind) continue;
       played++;
@@ -101,7 +104,7 @@ export function* searchSeed(def: SimulationDefinition, from: number, overrides: 
       const ending = endingOf(def, seed, params, best ? max : undefined);
       if (ending?.fits) {
         if (!best || ending.drama.score > best.drama.score) best = ending;
-        if (!def.casting) break;
+        if (ending.drama.score >= dull || ++skipped === MOST_DULL) break;
       } else if (ending && (!closest.ending || missBy(ending.finishTime) < missBy(closest.ending.finishTime))) {
         closest = { ending, tuned };
       }

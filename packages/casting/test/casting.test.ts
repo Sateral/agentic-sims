@@ -54,16 +54,25 @@ const toy = defineSimulation({
   },
 });
 
-test("without casting the first run that fits is taken, and with it the most dramatic", () => {
-  assert.equal(pickSeed(toy, 5).ending!.seed, 5);
-  const { ending } = pickSeed({ ...toy, casting: { runs: 30 } }, 5);
-  const all = Array.from({ length: 30 }, (_, i) => endingOf(toy, 5 + i)!.drama.score);
-  assert.equal(ending!.drama.score, Math.max(...all));
-  assert.ok(ending!.seed !== 5);
+test("the first run that is not dull is taken, however good later ones are", () => {
+  const scores = Array.from({ length: 30 }, (_, i) => endingOf(toy, 5 + i)!.drama.score);
+  const dull = [...scores].sort((a, b) => a - b)[10];
+  const casting = { dull };
+  for (let i = 0; i < 20; i++) {
+    const expected = 5 + scores.findIndex((score, k) => k >= i && score >= dull);
+    assert.equal(pickSeed({ ...toy, casting }, 5 + i).ending!.seed, expected);
+    assert.equal(pickSeed(toy, 5 + i).ending!.seed, 5 + i);
+  }
 });
 
-test("kept parameters are drawn by chance, not chosen for their drama", () => {
-  const casting = { runs: 10, keep: ["team"] };
+test("when every run is dull, the least dull of a few is taken", () => {
+  const { ending } = pickSeed({ ...toy, casting: { dull: 1.1 } }, 5);
+  const few = Array.from({ length: 6 }, (_, i) => endingOf(toy, 5 + i)!.drama.score);
+  assert.equal(ending!.drama.score, Math.max(...few));
+});
+
+test("skipping a dull run does not change kept parameters", () => {
+  const casting = { dull: 0.6, keep: ["team"] };
   const teams = Array.from({ length: 40 }, (_, i) => {
     const { seed } = pickSeed({ ...toy, casting }, i * 100).ending!;
     const teamOf = (n: number) => resolveParams(toy, n).team;
@@ -74,7 +83,7 @@ test("kept parameters are drawn by chance, not chosen for their drama", () => {
 });
 
 test("a change that does not alter the run keeps it, and any other change searches again", () => {
-  const def = { ...toy, params: z.object({ power: z.number().default(0), team: z.string().default("red"), color: z.number().default(0) }), casting: { runs: 30 } };
+  const def = { ...toy, params: z.object({ power: z.number().default(0), team: z.string().default("red"), color: z.number().default(0) }), casting: { dull: 1.1 } };
   const search = (overrides: Record<string, unknown>, previous?: SearchResult) => {
     const steps = searchSeed(def, 5, overrides, previous);
     for (let played = 0; ; played++) {
@@ -84,5 +93,5 @@ test("a change that does not alter the run keeps it, and any other change search
   };
   const first = search({}).result;
   assert.deepEqual(search({ color: 3 }, first), { result: first, played: 0 });
-  assert.equal(search({ power: 0.01 }, first).played, 30);
+  assert.equal(search({ power: 0.01 }, first).played, 5);
 });

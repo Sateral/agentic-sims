@@ -224,7 +224,7 @@ function RenderSettings({ def, children }: { def: SimulationDefinition; children
           {seedText !== "" && !seedValid ? (
             <span className="text-destructive">A seed is a whole number. Leave it empty for auto.</span>
           ) : !result ? (
-            fixedSeed === null && def.casting ? "Comparing runs to find an exciting one..." : "Playing it through..."
+            "Playing it through..."
           ) : !ending ? (
             <Warning>{fixedSeed !== null ? "This seed never finishes in time." : "This never finishes in time."} Make it easier, for example with {def.pace ? `a different ${title(def.pace.param).toLowerCase()}` : "other settings"}.</Warning>
           ) : !ending.fits ? (
@@ -232,7 +232,6 @@ function RenderSettings({ def, children }: { def: SimulationDefinition; children
           ) : (
             <>
               Ends after {seconds(ending.finishTime)}.
-              {fixedSeed === null && def.casting && " The most dramatic of the runs compared."}
               {Object.keys(result.tuned).map((key) => ` ${title(key)} was adjusted to get a good length.`)}
             </>
           )}

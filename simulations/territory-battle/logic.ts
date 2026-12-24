@@ -81,7 +81,7 @@ const SHOCK = 0.3;
 const clatter = (tiles: number) => Math.max(14, Math.round(tiles / 78));
 /**
  * Starting spots to try when looking for a good battle on a coarse board. On a fine one a battle takes far longer,
- * so there is one for each seed, and `casting` picks the seed.
+ * so there is one for each seed, and `casting` skips the dull ones.
  */
 const ATTEMPTS = 60;
 const FINE = 4000;
