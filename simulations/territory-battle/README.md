@@ -15,12 +15,15 @@ All luck comes from the seed, so the same seed and settings always give the same
 
 | File | Job |
 | --- | --- |
-| `battle.ts`, `board.ts` | The rules and the circle |
+| `settings.ts` | What can be chosen, and what a seed chooses |
+| `search.ts` | Finds the battle for the settings: where everyone starts |
+| `battle.ts` | The rules: whose turn it is, when weapons strike and who is out |
+| `ground.ts`, `board.ts` | Who holds which square and what can be painted, on the circle |
 | `fighters/fighter.ts` | What a fighter has to say about itself |
 | `fighters/index.ts` | The list of fighters |
 | `fighters/strokes.ts`, `walk.ts`, `nearest.ts` | Three ways to move that fighters share: drawing shapes, going on from a tile, taking the nearest |
 | `fighters/border.ts` | A fast way to find the nearest tile |
-| `logic.ts` | The settings and the clock |
+| `logic.ts` | The clock |
 | `view.ts`, `fire.ts` | The picture, and ground that burns |
 | `weapons/weapon.ts` | What a weapon has to say about itself |
 | `weapons/index.ts` | The list of weapons |

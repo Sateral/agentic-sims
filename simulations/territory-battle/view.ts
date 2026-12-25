@@ -3,7 +3,8 @@ import { CHALK, clamp, DIM, easeOut, fitted, label as text, makeConfetti, mix, r
 import { FREE } from "./board";
 import { FIGHTER_IDS, fighterOf, wears } from "./fighters";
 import { emberColor, groundColor, heatOf, makeFlames } from "./fire";
-import { bar, GLOAT, HOLD, INTRO, isFinished, standing, upcoming, type Params, type State } from "./logic";
+import { bar, GLOAT, HOLD, INTRO, isFinished, standing, upcoming, type State } from "./logic";
+import { castOf, type Params } from "./settings";
 import { weaponOf, type WeaponId } from "./weapons";
 import { makePaw } from "./weapons/paw";
 import type { Scene } from "./weapons/weapon";
@@ -58,7 +59,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   const { Graphics, Container } = pixi;
   const theme = THEMES[params.look];
   const colorOf = (id: (typeof FIGHTER_IDS)[number]) => fighterOf(id).colors[params.look];
-  const worn = wears([params.first, params.second, params.third, params.fourth].slice(0, params.fighters));
+  const worn = wears(castOf(params));
   const colors = worn.map(colorOf);
 
   /** Everything written here is centred on its place. */

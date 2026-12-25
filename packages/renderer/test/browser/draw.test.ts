@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ATTACKS } from "../../../../simulations/territory-battle/logic";
+import { ATTACKS } from "../../../../simulations/territory-battle/settings";
 import { WEAPON_IDS } from "../../../../simulations/territory-battle/weapons";
 import { discoverSimulations } from "../../src/discover";
 import { renderVideo, type RenderOptions } from "../../src/render";
