@@ -17,6 +17,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before adding a module, a table, a job o
 npm run typecheck                    # packages and simulations
 npm run typecheck -w @reels/web      # dashboard
 npm test                             # simulations, import rules, replay of published videos
+npm run test:draw                    # draws every simulation; needs a browser. Run it after changing a view
 npm run build -w @reels/web          # needs no database
 ```
 

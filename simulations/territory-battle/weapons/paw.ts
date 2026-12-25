@@ -1,4 +1,5 @@
 import { maths } from "@reels/core";
+import { clamp, smooth } from "@reels/drawing";
 import type { Scene, Spot } from "./weapon";
 
 /**
@@ -48,9 +49,6 @@ const REST = 1.2;
 /** How far the arm is pulled back when out of sight, and how much of the paw peeks over the edge of the screen, in circle radii. */
 const AWAY = 2.6;
 const PEEKING = 0.12;
-
-const clamp = (t: number) => Math.max(0, Math.min(1, t));
-const smooth = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t));
 
 /** The cat's arm, with the shoulder at its origin. */
 export function makePaw(pixi: Scene["pixi"], sky: Scene["sky"], radius: number, edges: Scene["edge"], dark: boolean) {

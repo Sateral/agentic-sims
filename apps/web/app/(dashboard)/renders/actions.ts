@@ -7,7 +7,7 @@ import { endingOf } from "@reels/casting";
 import { makeRecipe, type Recipe } from "@reels/core";
 import * as services from "@reels/services";
 import { engineVersion } from "@/lib/engine";
-import { simulationDefs } from "@/lib/simulations";
+import { simulationDefs, storedRecipe } from "@/lib/simulations";
 
 export interface FormState {
   error?: string;
@@ -15,7 +15,7 @@ export interface FormState {
 
 const message = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 
-/** Queues a render, after playing it through once to be sure it works. */
+/** Queues a new render from what someone chose in the form. */
 export async function createRender(req: { sim: string; seed: number; params: Record<string, unknown> }): Promise<FormState> {
   const def = simulationDefs.get(req.sim);
   if (!def) return { error: "Choose a simulation." };
@@ -26,8 +26,13 @@ export async function createRender(req: { sim: string; seed: number; params: Rec
   } catch (err) {
     return { error: message(err, "These settings do not work together.") };
   }
-  if (!endingOf(def, req.seed, recipe.params)) return { error: "This seed never finishes in time. Try another one." };
-  const render = await services.queueRender({ recipe, overrides: req.params, engineVersion: engineVersion(def.id) });
+  return queue(recipe, req.params);
+}
+
+/** Queues a new render and shows it, after playing it through once to be sure it works. */
+async function queue(recipe: Recipe, overrides: Record<string, unknown>): Promise<FormState> {
+  if (!endingOf(simulationDefs.get(recipe.sim)!, recipe.seed, recipe.params)) return { error: "This seed never finishes in time. Try another one." };
+  const render = await services.queueRender({ recipe, overrides, engineVersion: engineVersion(recipe.sim) });
   redirect(`/renders/${render.id}`);
 }
 
@@ -55,11 +60,10 @@ export async function deleteFailedRenders(): Promise<FormState> {
 export async function retry(renderId: string): Promise<FormState> {
   const found = await services.getRender(renderId);
   if (!found) return { error: "This render was deleted." };
-  const { sim, seed, overrides } = found.render;
+  const recipe = storedRecipe(found.render);
+  if (!recipe) return { error: "This render cannot be made any more. Start a new one." };
   try {
-    const def = simulationDefs.get(sim);
-    if (!def || seed === null) throw new Error("This render cannot be made any more. Start a new one.");
-    await services.retryRender(renderId, makeRecipe(def, seed, overrides), engineVersion(sim));
+    await services.retryRender(renderId, recipe, engineVersion(recipe.sim));
   } catch (err) {
     return { error: message(err, "Could not queue this render") };
   }
@@ -70,9 +74,9 @@ export async function retry(renderId: string): Promise<FormState> {
 /** Makes a video that is no longer stored once more, as a new render: the old one stays as it was posted. */
 export async function renderAgain(renderId: string): Promise<FormState> {
   const found = await services.getRender(renderId);
-  if (!found || found.render.seed === null) return { error: "This render cannot be made again. Start a new one." };
-  const { sim, seed, overrides } = found.render;
-  return createRender({ sim, seed, params: overrides });
+  const recipe = found && storedRecipe(found.render);
+  if (!found || !recipe) return { error: "This render cannot be made again. Start a new one." };
+  return queue(recipe, found.render.overrides);
 }
 
 export async function postToYouTube(renderId: string, _prev: FormState, form: FormData): Promise<FormState> {

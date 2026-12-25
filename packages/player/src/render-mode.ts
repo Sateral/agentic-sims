@@ -24,13 +24,14 @@ export async function renderToSocket(opts: {
   sim: string;
   seed: number;
   params?: Record<string, unknown>;
+  hook?: string;
   video?: Partial<VideoSettings>;
   scale?: number;
   socketUrl: string;
 }): Promise<RenderResult> {
   const def = simulations[opts.sim];
   if (!def) throw new Error(`Unknown simulation "${opts.sim}". Known: ${Object.keys(simulations).join(", ")}`);
-  const player = await createPlayer(def, { seed: opts.seed, params: opts.params, video: opts.video }, opts.scale);
+  const player = await createPlayer(def, { seed: opts.seed, params: opts.params, hook: opts.hook, video: opts.video }, opts.scale);
   document.getElementById("stage")!.appendChild(player.app.canvas);
 
   const gl = (player.app.renderer as WebGLRenderer).gl;
@@ -63,6 +64,8 @@ export async function renderToSocket(opts: {
     const t0 = performance.now();
     const pixels = new Uint8Array(width * height * 4);
     gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    // Every picture after that would be black, without any other sign that something is wrong.
+    if (gl.isContextLost()) throw new Error("The graphics card was reset during the render, for example because the PC went to sleep. Render it again.");
     const t1 = performance.now();
     await send(pixels);
     timing.read += t1 - t0;

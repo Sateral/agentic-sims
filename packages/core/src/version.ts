@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** Code every simulation's picture and sound depends on. The renderer only encodes, so it is not part of this. */
-const SHARED = ["packages/core/src", "packages/audio/src", "packages/player/src", "packages/player/index.html", "packages/tunes/src"];
+export const SHARED = ["packages/core/src", "packages/audio/src", "packages/drawing/src", "packages/player/src", "packages/player/index.html", "packages/tunes/src"];
 
 /**
  * A version for each simulation: a hash of its folder and the shared code. The dashboard stores it with a
@@ -30,6 +30,7 @@ function hashOf(root: string, path: string): string {
     const entries = readdirSync(join(root, dir), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1));
     for (const e of entries) {
       if (e.name === "node_modules" || e.name.startsWith(".")) continue;
+      if (e.name.endsWith(".md")) continue; // what people read cannot change a video
       if (e.isDirectory()) walk(`${dir}/${e.name}`);
       else add(`${dir}/${e.name}`);
     }

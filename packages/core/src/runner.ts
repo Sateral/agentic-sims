@@ -18,6 +18,8 @@ export interface RunOptions {
   seed: number;
   /** Overrides applied on top of defaults and per-seed variations. */
   params?: Record<string, unknown>;
+  /** The caption of a stored recipe. Without it, the seed picks one. */
+  hook?: string;
   video?: Partial<VideoSettings>;
 }
 
@@ -66,7 +68,7 @@ export class SimRun<P extends Record<string, unknown> = any, S = any> {
   ) {
     this.video = resolveVideo(def, options.video);
     this.params = resolveParams(def, options.seed, options.params);
-    this.hook = pickHook(def, this.params, options.seed);
+    this.hook = options.hook ?? pickHook(def, this.params, options.seed);
     this.rng = createRng(options.seed, "sim");
     this.state = def.init(this.params, {
       rng: this.rng.fork("init"),

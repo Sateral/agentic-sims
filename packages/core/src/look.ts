@@ -8,10 +8,6 @@ export const look = z.enum(["dark", "bright"]).default("dark").meta({
   title: "Look",
   description: "Dark is easier on the eyes at night. It changes the colours only, not what happens.",
   labels: { dark: "Dark", bright: "Bright" },
+  before: "bright",
 });
 export type Look = z.infer<typeof look>;
-
-/** Text and highlights on a dark background. Pure white glares there. */
-export const CHALK = 0xf2f1ee;
-/** How much of its colour something keeps on a dark background once nothing happens to it any more. */
-export const DIM = 0.42;

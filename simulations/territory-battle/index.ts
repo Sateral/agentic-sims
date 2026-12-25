@@ -1,7 +1,8 @@
 import { defineSimulation } from "@reels/core";
 import { beat, count, go, resolve } from "@reels/tunes";
 import { fighterOf, wears } from "./fighters";
-import { attacksOf, fit, init, isFinished, params, step, vary } from "./logic";
+import { init, isFinished, step } from "./logic";
+import { attacksOf, castOf, fit, params, vary } from "./settings";
 import * as sounds from "./sounds";
 import { view } from "./view";
 import { weaponOf, weaponSounds } from "./weapons";
@@ -26,7 +27,7 @@ export default defineSimulation({
   casting: { dull: 0.3, keep: ["fighters"] },
   ownsHook: true,
   hooks: (p) => {
-    const names = [p.first, p.second, p.third, p.fourth].slice(0, p.fighters).map((id) => fighterOf(id).name);
+    const names = castOf(p).map((id) => fighterOf(id).name);
     if (p.cats) return ["Wait for the cat", "The cat picks on the leader", "Who survives the cat?", ...names.map((n) => `Can ${n} survive the cat?`)];
     // Only what really happens is promised.
     const weapons = attacksOf(p);

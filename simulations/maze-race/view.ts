@@ -1,4 +1,5 @@
-import { CHALK, DIM, driftingColor, type SimView, type ViewContext } from "@reels/core";
+import type { SimView, ViewContext } from "@reels/core";
+import { CHALK, clamp, DIM, driftingColor, easeOut, fitted, label, makeConfetti, mix, type Label, type Shape } from "@reels/drawing";
 import type { AlgorithmId } from "./algorithms";
 import { BEAT, INTRO, type Params, type Racer, type State } from "./logic";
 
@@ -16,7 +17,6 @@ const INK = 0x14110f;
 const WHITE = 0xffffff;
 /** Corridors are darker than a bright background, and lighter than a dark one. */
 const FLOOR = { bright: INK, dark: 0x292b2f };
-const FONT = "Bricolage Grotesque, Arial, sans-serif";
 
 // Everything that matters sits above y = 1590; Shorts and TikTok cover the area below with their own buttons.
 const MAZE_TOP = 470;
@@ -26,37 +26,24 @@ const MARGIN = 36;
 /** Seconds a newly explored tile takes to cool: from white to the racer's colour, or on dark from that colour to a dim one. */
 const COOL = 0.6;
 
-function mix(a: number, b: number, t: number): number {
-  const ch = (s: number) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t) << s;
-  return ch(16) | ch(8) | ch(0);
-}
-
-const clamp = (t: number) => Math.max(0, Math.min(1, t));
-const easeOut = (t: number) => 1 - (1 - clamp(t)) ** 3;
-
 export function view(ctx: ViewContext<Params>): SimView<State> {
   const { pixi, stage, width, height, params, hook, rng } = ctx;
-  const { Graphics, Text, Container } = pixi;
+  const { Graphics, Container } = pixi;
   const dark = params.look === "dark";
   const light = dark ? CHALK : WHITE;
-  type Gfx = InstanceType<typeof Graphics>;
-  type Label = InstanceType<typeof Text>;
-
-  const label = (text: string, size: number, fill: number, weight: "600" | "800" = "800"): Label =>
-    new Text({ text, style: { fontFamily: FONT, fontWeight: weight, fontSize: size, fill } });
 
   const background = new Graphics().rect(0, 0, width, height).fill({ color: WHITE });
   stage.addChild(background);
 
-  const headline = label(hook, 82, light);
+  const headline = label(pixi, hook, 82, light);
   headline.anchor.set(0.5);
   headline.position.set(width / 2, 190);
-  const hookScale = Math.min(1, (width - 2 * MARGIN) / headline.width);
+  const hookScale = fitted(headline, width - 2 * MARGIN);
   headline.scale.set(hookScale);
 
   interface Runner {
-    explored: Gfx;
-    live: Gfx;
+    explored: Shape;
+    live: Shape;
     big: Label;
     small: Label;
     drawn: number;
@@ -65,10 +52,9 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   const maze = new Container();
   const route = new Graphics();
   const markers = new Graphics();
-  const confettiGfx = new Graphics();
+  const confetti = makeConfetti(pixi, rng, height);
   const countdown = new Container();
-  const digit = label("3", 104, INK);
-  let confetti: { x: number; y: number; vx: number; vy: number; size: number; color: number }[] = [];
+  const digit = label(pixi, "3", 104, INK);
   let pitch = 0;
   let tiles = 0;
   let announced = false;
@@ -77,7 +63,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   const py = (tile: number) => (Math.floor(tile / tiles) / 2) * pitch;
 
   /** Line from one tile towards another; `t` is how far along it to go. */
-  const segment = (g: Gfx, a: number, b: number, t = 1) => {
+  const segment = (g: Shape, a: number, b: number, t = 1) => {
     const x = px(a);
     const y = py(a);
     // The tiny offset gives zero-length lines a direction, so their round caps still draw.
@@ -105,21 +91,21 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       const look = LOOKS[r.id];
       const edge = i === 0 ? MARGIN : width - MARGIN;
       // Name plate in the racer's colour, with the distance left next to it.
-      const name = label(r.name, 72, INK);
+      const name = label(pixi, r.name, 72, INK);
       name.scale.set(Math.min(1, 236 / name.width));
       const plateWidth = name.width + 48;
       const plate = new Graphics().roundRect(0, 0, plateWidth, 96, 18).fill({ color: look.color });
       plate.position.set(i === 0 ? edge : edge - plateWidth, 296);
       name.anchor.set(0.5);
       name.position.set(plate.x + plateWidth / 2, plate.y + 46);
-      const style = label(look.style, 36, light, "600");
+      const style = label(pixi, look.style, 36, light, "600");
       style.anchor.set(i, 0);
       style.position.set(edge, 402);
       const inner = i === 0 ? plate.x + plateWidth + 20 : plate.x - 20;
-      const big = label(String(s.stepsLeft[s.start]), 60, light);
+      const big = label(pixi, String(s.stepsLeft[s.start]), 60, light);
       big.anchor.set(i, 0.5);
       big.position.set(inner, 326);
-      const small = label("steps to exit", 28, light, "600");
+      const small = label(pixi, "steps to exit", 28, light, "600");
       small.anchor.set(i, 0.5);
       small.position.set(inner, 374);
       stage.addChild(plate, name, style, big, small);
@@ -138,7 +124,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     digit.anchor.set(0.5);
     countdown.position.set(Math.max(96, Math.min(width - 96, maze.x + px(s.start))), maze.y + py(s.start));
     countdown.addChild(new Graphics().circle(0, 0, 84).fill({ color: light }), digit);
-    stage.addChild(confettiGfx, countdown);
+    stage.addChild(confetti.layer, countdown);
   }
 
   function drawMarkers(s: State, time: number) {
@@ -204,19 +190,10 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     announced = true;
     const winners = s.racers.filter((r) => r.place === 1);
     headline.text = winners.length === 1 ? `${winners[0].name} gets out first!` : "It's a tie!";
-    const x = maze.x + px(s.goal);
-    const y = maze.y + py(s.goal);
-    for (let k = 0; k < 70; k++) {
-      const angle = rng.range(0, Math.PI * 2);
-      const speed = rng.range(200, 1000);
-      confetti.push({
-        x, y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 380,
-        size: rng.range(12, 26),
-        color: rng.pick([light, ...winners.map((r) => LOOKS[r.id].color)]),
-      });
-    }
+    confetti.burst({
+      x: maze.x + px(s.goal), y: maze.y + py(s.goal), count: 70, speed: [200, 1000], lift: 380, size: [12, 26],
+      colors: [light, ...winners.map((r) => LOOKS[r.id].color)],
+    });
   }
 
   let last = 0;
@@ -239,14 +216,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         for (const b of runners) b.explored.tint = b.live.tint = dim;
       }
 
-      confettiGfx.clear();
-      for (const c of confetti) {
-        c.vy += 1500 * dt;
-        c.x += c.vx * dt;
-        c.y += c.vy * dt;
-        confettiGfx.rect(c.x, c.y, c.size, c.size).fill({ color: c.color });
-      }
-      confetti = confetti.filter((c) => c.y < height);
+      confetti.draw(dt);
 
       // The countdown sits on the start, so eyes are there on go, then shrinks into the start dot.
       const leave = clamp((f.time - INTRO) / 0.25);

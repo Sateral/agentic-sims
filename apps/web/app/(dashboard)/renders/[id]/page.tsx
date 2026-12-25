@@ -14,7 +14,7 @@ import { Separator } from "@/components/ui/separator";
 import { getRender, workerStatus } from "@reels/services";
 import { engineVersion } from "@/lib/engine";
 import { ago, bytes, platformName, seconds } from "@/lib/format";
-import { simulationDefs } from "@/lib/simulations";
+import { storedRecipe } from "@/lib/simulations";
 import { whyWaiting } from "@/lib/worker";
 import { renderAgain, retry } from "../actions";
 
@@ -35,7 +35,7 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
   const canPost = r.videoKey !== null && r.status === "done" && (!youtubePost || youtubePost.status === "failed");
 
   // Without its file, a video can still be played from its recipe.
-  const replay = r.status === "done" && !r.videoKey && r.seed !== null && simulationDefs.has(r.sim) ? { seed: r.seed, params: r.params ?? r.overrides } : null;
+  const replay = r.status === "done" && !r.videoKey ? storedRecipe(r) : null;
 
   const waiting = r.status === "queued" ? await whyWaiting(r, worker) : null;
 
@@ -47,7 +47,7 @@ export default async function RenderPage(props: PageProps<"/renders/[id]">) {
     ["File size", bytes(r.fileBytes)],
     ["Clip on top", r.clip ?? "None"],
   ];
-  const params = Object.entries((r.params ?? r.overrides));
+  const params = Object.entries(r.params ?? r.overrides);
 
   return (
     <>
