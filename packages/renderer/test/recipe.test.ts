@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeRecipe, SimRun, timelineOf } from "@reels/core";
-import { engineVersions } from "@reels/core/version";
+import { engineVersions, SHARED } from "@reels/core/version";
 import { discoverSimulations } from "../src/discover";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -35,14 +35,16 @@ test("every simulation has a version, under its own id", async () => {
 test("a version changes with its own code and shared code only, and not with Windows line endings", () => {
   const root = mkdtempSync(join(tmpdir(), "reels-version-"));
   const copied = (path: string) => !/node_modules/.test(path);
-  for (const part of ["core", "audio", "player", "tunes"]) cpSync(join(ROOT, "packages", part), join(root, "packages", part), { recursive: true, filter: copied });
-  cpSync(join(ROOT, "simulations"), join(root, "simulations"), { recursive: true, filter: copied });
+  for (const part of [...SHARED, "simulations"]) cpSync(join(ROOT, part), join(root, part), { recursive: true, filter: copied });
   try {
     const original = engineVersions(ROOT);
     assert.deepEqual(engineVersions(root), original);
 
     const text = globSync("**/*.{ts,html,json}", { cwd: root }).map((f) => join(root, f));
     for (const f of text) writeFileSync(f, readFileSync(f, "utf8").replace(/\r?\n/g, "\r\n"));
+    assert.deepEqual(engineVersions(root), original);
+
+    writeFileSync(join(root, "simulations/maze-race/README.md"), "What people read does not change a video.");
     assert.deepEqual(engineVersions(root), original);
 
     writeFileSync(join(root, "simulations/maze-race/index.ts"), "// changed");

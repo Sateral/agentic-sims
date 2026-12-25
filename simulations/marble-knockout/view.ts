@@ -1,4 +1,5 @@
-import { CHALK, DIM, driftingColor, type SimView, type ViewContext } from "@reels/core";
+import type { SimView, ViewContext } from "@reels/core";
+import { CHALK, clamp, DIM, driftingColor, easeOut, fitted, label, mix } from "@reels/drawing";
 import { RADIUS, TEETH } from "./course";
 import { drawFace, type Mood } from "./face";
 import type { Marble, Params, State } from "./logic";
@@ -70,7 +71,6 @@ const THEMES: Record<Params["look"], Theme> = {
     flood: 0,
   },
 };
-const FONT = "Bricolage Grotesque, Arial, sans-serif";
 /** Frames of tail behind each marble. */
 const TAIL = 26;
 const TOOTH = 90;
@@ -78,14 +78,6 @@ const TOOTH = 90;
 const FACE = 1.12;
 /** Distance from the teeth at which a marble starts to look afraid. */
 const SCARY = 330;
-
-function mix(a: number, b: number, t: number): number {
-  const ch = (s: number) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t) << s;
-  return ch(16) | ch(8) | ch(0);
-}
-
-const clamp = (t: number) => Math.max(0, Math.min(1, t));
-const easeOut = (t: number) => 1 - (1 - clamp(t)) ** 3;
 
 interface Shard {
   x: number;
@@ -99,7 +91,7 @@ interface Shard {
 
 export function view(ctx: ViewContext<Params>): SimView<State> {
   const { pixi, stage, width, height, params, hook, rng } = ctx;
-  const { Graphics, Text } = pixi;
+  const { Graphics } = pixi;
   const theme = THEMES[params.look];
   const colors = MARBLES.map((m) => m[params.look]);
 
@@ -111,10 +103,10 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   const teeth = new Graphics();
   const shardsGfx = new Graphics();
   const finale = new Graphics();
-  const headline = new Text({ text: hook, style: { fontFamily: FONT, fontWeight: "800", fontSize: 104, fill: theme.ink } });
+  const headline = label(pixi, hook, 104, theme.ink);
   headline.anchor.set(0.5);
   headline.position.set(width / 2, 205);
-  const fit = () => Math.min(1, (width - 96) / (headline.width / headline.scale.x));
+  const fit = () => fitted(headline, width - 96);
   headline.scale.set(fit());
   const say = (text: string) => {
     if (headline.text === text) return;

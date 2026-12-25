@@ -52,3 +52,12 @@ export function createRng(seed: number, stream = "main"): Rng {
   };
   return rng;
 }
+
+/** Luck that depends on nothing but `k` and `salt`: 0 to 1. For details that no plan needs to know about. */
+export function scatter(k: number, salt = 0): number {
+  // Whole numbers only: a sine differs in its last digits between Node and browsers.
+  let h = Math.imul(k + 1, 0x9e3779b1) ^ Math.imul(Math.round(salt * 1000) + 1, 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return ((h ^ (h >>> 15)) >>> 0) / 2 ** 32;
+}

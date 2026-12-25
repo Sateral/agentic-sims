@@ -25,7 +25,7 @@ All luck comes from the seed, so the same seed and settings always give the same
 | `weapons/weapon.ts` | What a weapon has to say about itself |
 | `weapons/index.ts` | The list of weapons |
 | `weapons/cat.ts`, `nuke.ts`, ... | One file for each weapon (the cat's paw is drawn in `paw.ts`) |
-| `weapons/effects.ts` | Glow, sparks, smoke and target marks for weapons to share |
+| `weapons/effects.ts` | Glow, sparks and smoke from `@reels/drawing`, and target marks for weapons to share |
 | `weapons/schedule.ts` | When weapons strike |
 
 ## Adding a fighter

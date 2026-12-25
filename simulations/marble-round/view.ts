@@ -1,4 +1,5 @@
-import { CHALK, driftingColor, type SimView, type ViewContext } from "@reels/core";
+import type { SimView, ViewContext } from "@reels/core";
+import { CHALK, clamp, driftingColor, easeOut, fitted, label, mix } from "@reels/drawing";
 import { along } from "./layout";
 import { FIRST_NOTE, type Params, type State } from "./logic";
 
@@ -8,21 +9,12 @@ const RAMPS = [
   [0xff7d5e, 0xffc94d, 0xfff3cf],
 ];
 const WHITE = 0xffffff;
-const FONT = "Bricolage Grotesque, Arial, sans-serif";
 /** Frames of tail behind each marble. */
 const TAIL = 34;
 
-function mix(a: number, b: number, t: number): number {
-  const ch = (s: number) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t) << s;
-  return ch(16) | ch(8) | ch(0);
-}
-
-const clamp = (t: number) => Math.max(0, Math.min(1, t));
-const easeOut = (t: number) => 1 - (1 - clamp(t)) ** 3;
-
 export function view(ctx: ViewContext<Params>): SimView<State> {
   const { pixi, stage, width, height, params, hook } = ctx;
-  const { Graphics, Text } = pixi;
+  const { Graphics } = pixi;
   const dark = params.look === "dark";
   const ink = dark ? CHALK : WHITE;
   /** How far a post turns white when it is hit. */
@@ -36,13 +28,10 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   const postsGfx = new Graphics();
   const tailGfx = new Graphics();
   const marblesGfx = new Graphics();
-  const headline = new Text({
-    text: hook,
-    style: { fontFamily: FONT, fontWeight: "800", fontSize: 86, fill: ink },
-  });
+  const headline = label(pixi, hook, 86, ink);
   headline.anchor.set(0.5);
   headline.position.set(width / 2, 190);
-  const fit = () => Math.min(1, (width - 72) / (headline.width / headline.scale.x));
+  const fit = () => fitted(headline, width - 72);
   headline.scale.set(fit());
   stage.addChild(ripplesGfx, postsGfx, tailGfx, marblesGfx, headline);
 

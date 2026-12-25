@@ -13,6 +13,7 @@
   "dependencies": {
     "@reels/casting": "*",
     "@reels/core": "*",
+    "@reels/drawing": "*",
     "@reels/player": "*",
     "@reels/services": "*",
     "@reels/tunes": "*",

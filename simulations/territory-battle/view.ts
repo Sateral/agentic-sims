@@ -1,12 +1,12 @@
-import { CHALK, DIM, track, type SimView, type ViewContext } from "@reels/core";
+import { scatter, track, type SimView, type ViewContext } from "@reels/core";
+import { CHALK, clamp, DIM, easeOut, fitted, label as text, makeConfetti, mix, ramp, type Label } from "@reels/drawing";
 import { FREE } from "./board";
 import { FIGHTER_IDS, fighterOf, wears } from "./fighters";
 import { emberColor, groundColor, heatOf, makeFlames } from "./fire";
 import { bar, GLOAT, HOLD, INTRO, isFinished, standing, upcoming, type Params, type State } from "./logic";
 import { weaponOf, type WeaponId } from "./weapons";
-import { clamp, easeOut, mix, ramp } from "./weapons/effects";
 import { makePaw } from "./weapons/paw";
-import { scatter, type Scene } from "./weapons/weapon";
+import type { Scene } from "./weapons/weapon";
 
 const INK = 0x2a2522;
 const WHITE = 0xffffff;
@@ -28,7 +28,6 @@ const THEMES: Record<Params["look"], Theme> = {
   bright: { dark: false, paper: 0xf6f0e4, empty: 0xe6ddcc, ink: INK, soft: INK, gaps: 1 },
   dark: { dark: true, paper: 0x161210, empty: 0x2c2622, ink: 0xf0e6d6, soft: 0xf0e6d6, gaps: 1 },
 };
-const FONT = "Bricolage Grotesque, Arial, sans-serif";
 const MARGIN = 36;
 /** The circle ends above y = 1590; Shorts and TikTok cover the area below with their own buttons. */
 const CENTER_Y = 1076;
@@ -56,15 +55,15 @@ const jolt = (age: number) => (age < 0 ? 0 : Math.exp(-age * CALMS) * Math.cos(a
 
 export function view(ctx: ViewContext<Params>): SimView<State> {
   const { pixi, stage, width, height, params, hook, rng } = ctx;
-  const { Graphics, Text, Container } = pixi;
+  const { Graphics, Container } = pixi;
   const theme = THEMES[params.look];
   const colorOf = (id: (typeof FIGHTER_IDS)[number]) => fighterOf(id).colors[params.look];
   const worn = wears([params.first, params.second, params.third, params.fourth].slice(0, params.fighters));
   const colors = worn.map(colorOf);
-  type Label = InstanceType<typeof Text>;
 
-  const label = (text: string, size: number, fill: number, weight: "600" | "800" = "800"): Label => {
-    const t = new Text({ text, style: { fontFamily: FONT, fontWeight: weight, fontSize: size, fill } });
+  /** Everything written here is centred on its place. */
+  const label = (words: string, size: number, fill: number, weight?: "600" | "800"): Label => {
+    const t = text(pixi, words, size, fill, weight);
     t.anchor.set(0.5);
     return t;
   };
@@ -81,7 +80,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   const falling = new Graphics();
   const marks = new Container();
   const flying = new Graphics();
-  const confettiGfx = new Graphics();
+  const confetti = makeConfetti(pixi, rng, height);
   const digit = label("3", 150, theme.ink);
   const countdown = new Container();
   countdown.position.set(width / 2, CENTER_Y);
@@ -100,7 +99,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   const weapons = new Map<WeaponId, ReturnType<ReturnType<typeof weaponOf>["view"]>>();
   let burn: ReturnType<typeof makeFlames>;
   // On top, so that the numbers stay readable while tiles fly past.
-  stage.addChild(headline, rule, confettiGfx, countdown);
+  stage.addChild(headline, rule, confetti.layer, countdown);
 
   interface Card {
     box: InstanceType<typeof Container>;
@@ -110,7 +109,6 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     strike: InstanceType<typeof Graphics>;
   }
   const cards: Card[] = [];
-  let confetti: { x: number; y: number; vx: number; vy: number; size: number; color: number }[] = [];
   let tile = 0;
   let message = hook;
   let messageAt = -1;
@@ -122,7 +120,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     message = headline.text = text;
     messageAt = time;
   };
-  const fitWidth = () => Math.min(1, (width - 2 * MARGIN) / (headline.width / headline.scale.x));
+  const fitWidth = () => fitted(headline, width - 2 * MARGIN);
 
   function build(s: State) {
     tile = (2 * RADIUS) / s.board.width;
@@ -291,14 +289,10 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
 
   function celebrate(color: number) {
     celebrated = true;
-    for (let k = 0; k < 110; k++) {
-      const angle = rng.range(0, Math.PI * 2);
-      const speed = rng.range(300, 1300);
-      confetti.push({
-        x: width / 2, y: CENTER_Y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 500,
-        size: rng.range(14, 30), color: rng.pick([color, color, theme.ink, ...FIGHTER_IDS.map(colorOf)]),
-      });
-    }
+    confetti.burst({
+      x: width / 2, y: CENTER_Y, count: 110, speed: [300, 1300], lift: 500, size: [14, 30],
+      colors: [color, color, theme.ink, ...FIGHTER_IDS.map(colorOf)],
+    });
   }
 
   let last = 0;
@@ -369,14 +363,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       if (rule.text !== words) rule.text = words;
 
       if (isFinished(s) && !celebrated) celebrate(colors[s.fighters.indexOf(left[0])]);
-      confettiGfx.clear();
-      for (const c of confetti) {
-        c.vy += 1500 * dt;
-        c.x += c.vx * dt;
-        c.y += c.vy * dt;
-        confettiGfx.rect(c.x, c.y, c.size, c.size).fill({ color: c.color });
-      }
-      confetti = confetti.filter((c) => c.y < height);
+      confetti.draw(dt);
 
       const leave = clamp((f.time - INTRO) / 0.25);
       countdown.visible = leave < 1;

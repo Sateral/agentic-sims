@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SHARED } from "../src/version";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 
@@ -11,6 +12,7 @@ const MAY_IMPORT: Record<string, string[]> = {
   "packages/core": [],
   "packages/audio": ["packages/core"],
   "packages/tunes": ["packages/core"],
+  "packages/drawing": ["packages/core"],
   "packages/casting": ["packages/core"],
   "packages/player": ["packages/core", "packages/audio", "simulations"],
   "packages/renderer": ["packages/core", "packages/casting", "packages/audio", "packages/player", "simulations"],
@@ -21,7 +23,7 @@ const MAY_IMPORT: Record<string, string[]> = {
   "packages/services": ["packages/core", "packages/db", "packages/platforms", "packages/storage"],
   "packages/worker": ["packages/core", "packages/renderer"],
   "apps/web": ["packages/core", "packages/casting", "packages/player", "packages/services", "simulations"],
-  simulations: ["packages/core", "packages/tunes"],
+  simulations: ["packages/core", "packages/drawing", "packages/tunes"],
 };
 
 /** The part a file belongs to, such as "packages/core" or "simulations". */
@@ -35,7 +37,7 @@ function folderOf(file: string): string {
 
 /** Every path a source file imports, exports from, or globs. */
 function importsOf(file: string): string[] {
-  const code = readFileSync(file, "utf8");
+  const code = readFileSync(file, "utf8").replace(/\/\*.*?\*\//gs, ""); // comments may talk about where something comes from
   return [...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\.glob(?:<[^(]*>)?\(\s*)["']([^"']+)["']/g)].map((m) => m[1]);
 }
 
@@ -61,6 +63,28 @@ test("parts only import what ARCHITECTURE.md allows", () => {
   }
   assert.deepEqual(problems, []);
   assert.deepEqual([...seen].sort(), Object.keys(MAY_IMPORT).sort(), "every part needs an entry in MAY_IMPORT");
+});
+
+test("a video's code version covers everything that draws it or plays it", () => {
+  const needed = new Set(["packages/player"]);
+  for (const part of needed) for (const next of MAY_IMPORT[part]) needed.add(next); // grows while it runs
+  for (const next of MAY_IMPORT.simulations) needed.add(next);
+  needed.delete("simulations"); // each has its own folder in its own version
+  const missing = [...needed].filter((part) => !SHARED.includes(`${part}/src`));
+  assert.deepEqual(missing, [], "add these to SHARED in packages/core/src/version.ts");
+});
+
+test("every package lists what it imports, or the dashboard fails to install on Vercel", () => {
+  const problems = new Set<string>();
+  for (const file of files) {
+    const folder = folderOf(file);
+    const { name: own, dependencies = {} } = JSON.parse(readFileSync(resolve(ROOT, folder, "package.json"), "utf8"));
+    for (const path of importsOf(file)) {
+      const name = path.split("/").slice(0, path.startsWith("@") ? 2 : 1).join("/");
+      if (!/^(\.|node:|@\/)/.test(path) && name !== own && !(name in dependencies)) problems.add(`${folder} imports ${name}`);
+    }
+  }
+  assert.deepEqual([...problems], []);
 });
 
 test("simulations never import each other", () => {
