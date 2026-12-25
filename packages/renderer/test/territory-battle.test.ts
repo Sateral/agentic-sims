@@ -177,12 +177,16 @@ test("territory-battle: weapons do not share names of sounds", () => {
 test("territory-battle: which weapon comes when is luck, and a video from before weapons gets none", () => {
   const first = new Set<string>();
   const times: number[] = [];
-  for (let seed = 1; seed <= 30; seed++) {
+  const counts = [0, 0, 0, 0, 0];
+  for (let seed = 1; seed <= 60; seed++) {
     const { state, params } = new SimRun(def, { seed, params: { size } });
+    counts[state.schedule.length]++;
+    if (!state.schedule.length) continue;
     first.add(params.attack1);
     times.push(state.schedule[0].turn / state.board.tiles.length);
   }
   assert.equal(first.size, WEAPON_IDS.length);
+  assert.ok(counts[0] > 0 && counts[3] > 0 && counts[4] === 0 && counts[1] + counts[2] > 30, `videos with 0 to 4 weapons: ${counts}`);
   assert.ok(Math.max(...times) - Math.min(...times) > 0.15);
   assert.equal(new SimRun(def, { seed: 1, params: { size, cats: 2 } }).params.attack1, "none");
 });

@@ -1,7 +1,7 @@
 import { CHALK, DIM, track, type SimView, type ViewContext } from "@reels/core";
 import { FREE } from "./board";
 import { FIGHTER_IDS, fighterOf, wears } from "./fighters";
-import { groundColor, heatOf, makeFlames } from "./fire";
+import { emberColor, groundColor, heatOf, makeFlames } from "./fire";
 import { bar, GLOAT, HOLD, INTRO, isFinished, standing, upcoming, type Params, type State } from "./logic";
 import { weaponOf, type WeaponId } from "./weapons";
 import { clamp, easeOut, mix, ramp } from "./weapons/effects";
@@ -192,6 +192,8 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   function tileColor(s: State, t: number, time: number, colors: number[], dimmed: number[]): number {
     const owner = s.owner[t];
     if (owner === FREE) {
+      const cooled = (time - s.since[t]) / s.cools[t];
+      if (cooled < 1) return emberColor(theme.empty, cooled, t);
       const heat = heatOf(s, t, time);
       return heat > 0 ? groundColor(theme.empty, heat, t, s.board.width, time) : theme.empty;
     }
@@ -356,7 +358,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         const { alert } = weaponOf(coming.strike.weapon);
         if (alert) say(alert, f.time);
       }
-      else if (messageAt >= 0 && f.time > messageAt + NEWS) {
+      else if (!coming && messageAt >= 0 && f.time > messageAt + NEWS) {
         const question = left.length > 2 ? "Who is next?" : `${left[0].name} or ${left[1].name}?`;
         if (message !== question) say(question, f.time);
       }

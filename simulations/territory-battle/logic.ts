@@ -11,6 +11,8 @@ import type { Hit } from "./weapons/weapon";
 const SLOTS = ["first", "second", "third", "fourth"] as const;
 /** The settings that say which weapons strike, in this order. */
 export const ATTACKS = ["attack1", "attack2", "attack3", "attack4"] as const;
+/** How many weapons an automatic video gets, each as likely as the others: usually one or two. */
+const WEAPON_COUNTS = [0, 1, 1, 1, 2, 2, 2, 3];
 const PAINT_STYLES = ["grow", "fade", "instant"] as const;
 const CAST = FIGHTER_IDS.filter((id) => fighterOf(id).automatic);
 export const THEMES = ["embers", "graphite", "bright", "dark"] as const;
@@ -118,6 +120,8 @@ export interface State {
   schedule: Schedule;
   /** For each tile, the turn until which it burns. */
   burnsUntil: Int32Array;
+  /** For each tile, how many seconds it takes to cool down since a weapon melted it, or 0. */
+  cools: Float32Array;
   ending: Params["ending"];
   /** When the winner had every tile, or -1. */
   filledAt: number;
@@ -168,9 +172,9 @@ export function vary(rng: Rng): Partial<Params> {
   };
 }
 
-/** Three or four weapons, all different while there are enough of them. */
+/** A few weapons or none, all different while there are enough of them. */
 function varyAttacks(rng: Rng): Partial<Params> {
-  const count = rng.int(3, 4);
+  const count = rng.pick(WEAPON_COUNTS);
   let bag: WeaponId[] = [];
   return Object.fromEntries(ATTACKS.map((key, k) => {
     if (k >= count) return [key, "none"];
@@ -271,6 +275,7 @@ export function init(p: Params, { rng }: InitContext): State {
     planned: best.strikes.map((strike) => ({ ...strike, played: 0 })),
     schedule: best.schedule,
     burnsUntil: new Int32Array(board.next.length),
+    cools: new Float32Array(board.next.length),
     ending: p.ending,
     filledAt: -1,
     slam: null,
@@ -359,9 +364,11 @@ function playMoments(s: State, emit: StepContext["emit"]): void {
 function clear(s: State, emit: StepContext["emit"]): void {
   const now = s.strikes[s.strikes.length - 1];
   if (!now) return;
+  const { cools = 0 } = weaponOf(now.weapon);
   for (; now.gone < now.hits.length && now.hits[now.gone].at <= s.time - now.at; now.gone++) {
     const { tile, owner, burn = 0 } = now.hits[now.gone];
     s.since[tile] = s.time;
+    s.cools[tile] = cools;
     if (burn) s.burnsUntil[tile] = now.turn + Math.round(burn * s.board.tiles.length);
     if (owner === FREE) continue;
     if (now.knocked++ % clatter(s.board.tiles.length) === 0) emit("clatter", { pan: ((tile % s.board.width) / s.board.width - 0.5) * 0.8, pulse: s.pulse, song: s.song });

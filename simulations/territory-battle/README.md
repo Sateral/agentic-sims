@@ -1,7 +1,7 @@
 # Territory battle
 
 Fighters paint a circle square by square and over each other. Whoever holds too little of it is out, until one owns it all.
-Now and then a weapon strikes.
+Now and then a weapon strikes: automatic videos have usually one or two, sometimes none or three.
 
 ## How a video comes about
 

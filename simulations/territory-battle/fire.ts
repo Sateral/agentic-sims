@@ -27,6 +27,16 @@ export function groundColor(empty: number, heat: number, tile: number, width: nu
   return mix(empty, heatColor(heat + wave - 0.22 * scatter(tile)), clamp(heat * 5));
 }
 
+/** Molten ground, from when it was hit until it is dark, in even steps of time. */
+const EMBERS = [0xfff4c2, 0xffe676, 0xffc23a, 0xff9422, 0xf7601a, 0xc93414, 0x8a2114, 0x4d1812];
+
+/** What molten ground looks like when it has `cooled` from 0 to 1. Every tile takes a little more or less time. */
+export function emberColor(empty: number, cooled: number, tile: number): number {
+  const at = clamp(cooled * (1 + 0.35 * scatter(tile, 6) * cooled)) * EMBERS.length;
+  const step = Math.min(EMBERS.length - 1, Math.floor(at));
+  return mix(EMBERS[step], EMBERS[step + 1] ?? empty, at - step);
+}
+
 /** Flames on burning ground. The board starts at 0, 0 and `size` is that of a tile. */
 export function makeFlames(pixi: Scene["pixi"], layer: Scene["ground"], dark: boolean, size: number) {
   const lights = makeLights(pixi, layer, dark);

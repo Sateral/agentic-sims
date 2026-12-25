@@ -126,6 +126,11 @@ export function drawSparks(lights: Lights, from: Puff, age: number, { count, lif
   }
 }
 
+/** Dims the whole picture, so that whatever winds up is the brightest thing there is. */
+export function drawDusk(g: Shape, radius: number, strength: number, dark: boolean): void {
+  if (strength > 0) g.rect(-4 * radius, -4 * radius, 8 * radius, 8 * radius).fill({ color: 0x05060c, alpha: (dark ? 0.4 : 0.25) * strength });
+}
+
 /** Marks where a weapon will strike. `closing` runs from 0, when it appears, to 1, when it strikes. */
 export function drawTarget(g: Shape, { x, y, r }: Puff, closing: number, color: number): void {
   if (closing <= 0 || closing >= 1) return;
