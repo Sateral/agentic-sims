@@ -63,6 +63,8 @@ export async function renderToSocket(opts: {
     const t0 = performance.now();
     const pixels = new Uint8Array(width * height * 4);
     gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    // Every picture after that would be black, without any other sign that something is wrong.
+    if (gl.isContextLost()) throw new Error("The graphics card was reset during the render, for example because the PC went to sleep. Render it again.");
     const t1 = performance.now();
     await send(pixels);
     timing.read += t1 - t0;
