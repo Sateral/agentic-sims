@@ -1,5 +1,5 @@
 import type { SimEvent, SoundCue } from "@reels/core";
-import { bounceTune, either, member } from "@reels/tunes";
+import { bounceTune, either } from "@reels/tunes";
 
 const num = (ev: SimEvent, key: string) => Number(ev.data?.[key] ?? 0);
 
@@ -20,9 +20,9 @@ const loudness = (ev: SimEvent) => Math.min(0.75, 0.35 + (num(ev, "speed") || 80
 /** In silly music each bounce is the next note of a famous tune, so people wait to hear it finish. */
 export const bounce = either(calmBounce, (ev, band, i, params) => {
   const pitch = bounceTune(band, Number(params.song ?? 0), i);
-  const cues: SoundCue[] = [{ ...member(band, 0, pitch, 0.2), gain: 0.7 * loudness(ev), reverb: 0.12 }];
+  const cues: SoundCue[] = [{ ...band.member(0, pitch, 0.2), gain: 0.7 * loudness(ev), reverb: 0.12 }];
   // The rest of the band falls in as the ball gets further out.
-  if (num(ev, "ring") >= 4) cues.push({ ...member(band, 1, pitch, 0.16), gain: 0.3 * loudness(ev), pan: -0.3 });
+  if (num(ev, "ring") >= 4) cues.push({ ...band.member(1, pitch, 0.16), gain: 0.3 * loudness(ev), pan: -0.3 });
   if (num(ev, "ring") >= 9) cues.push({ preset: "kick", gain: 0.45 * loudness(ev) });
   return cues;
 });
@@ -46,8 +46,8 @@ export const escape = either(
 export const finish = either(
   () => [72, 76, 79, 84].map((note) => ({ preset: "chime", note, gain: 0.45 })),
   (_, band) => [
-    ...[72, 76, 79].map((note, i): SoundCue => ({ ...member(band, 0, note, 0.9), gain: 0.3, pan: (i - 1) * 0.4, reverb: 0.3 })),
+    ...[72, 76, 79].map((note, i): SoundCue => ({ ...band.member(0, note, 0.9), gain: 0.3, pan: (i - 1) * 0.4, reverb: 0.3 })),
     { preset: "splash", gain: 0.3 },
-    { preset: "honk", note: 60, gain: 0.45, delay: 1.3 },
+    ...band.tag(0, 1.3),
   ],
 );

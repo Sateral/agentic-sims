@@ -1,5 +1,5 @@
 import type { SimEvent, SoundCue } from "@reels/core";
-import { either, flop, member } from "@reels/tunes";
+import { either } from "@reels/tunes";
 
 const num = (ev: SimEvent, key: string) => Number(ev.data?.[key] ?? 0);
 const panOf = (ev: SimEvent) => (num(ev, "x") - 540) / 900;
@@ -10,8 +10,8 @@ export const note = either(calmNote, (ev, band) => {
   const force = 0.6 + 0.4 * num(ev, "force");
   const marble = num(ev, "marble");
   if (!ev.data?.lead) return [{ preset: "wood", note: num(ev, "pitch") + 12, gain: 0.1 * force, pan: panOf(ev) }];
-  const cues: SoundCue[] = [{ ...member(band, marble, num(ev, "pitch"), 0.2), gain: 0.42 * force, pan: panOf(ev) * 0.5, reverb: 0.15, music: true }];
-  if (num(ev, "knockedOut") >= 1) cues.push({ preset: "tuba", note: num(ev, "pitch") - 24, seconds: 0.12, gain: 0.16 * force });
+  const cues: SoundCue[] = [{ ...band.member(marble, num(ev, "pitch"), 0.2), gain: 0.42 * force, pan: panOf(ev) * 0.5, reverb: 0.15, music: true }];
+  if (num(ev, "knockedOut") >= 1) cues.push({ ...band.member(1, num(ev, "pitch"), 0.12), gain: 0.16 * force });
   if (num(ev, "knockedOut") >= 2) cues.push({ preset: "kick", gain: 0.3 * force });
   return cues;
 });
@@ -32,7 +32,10 @@ export function clack(ev: SimEvent): SoundCue {
   return { preset: "snap", gain: 0.12 * num(ev, "force"), pan: panOf(ev) };
 }
 
-export const out = either(calmOut, (ev, band) => [{ preset: "shatter", gain: 0.16, pan: panOf(ev) }, ...flop(band, 62, false)]);
+export const out = either(calmOut, (ev, band, _index, { transpose }) => [
+  { preset: "shatter", gain: 0.16, pan: panOf(ev) },
+  ...band.flop(Number(transpose), false),
+]);
 
 function calmOut(ev: SimEvent): SoundCue[] {
   return [
@@ -49,8 +52,8 @@ export const seat = either(calmSeat, (ev, band) => {
   const pitch = num(ev, "pitch") - 12;
   const pan = panOf(ev) * 0.5;
   return [
-    { ...member(band, marble, pitch, 0.12), gain: 0.34, pan, reverb: 0.15 },
-    { ...member(band, marble, pitch + 12, 0.35), gain: 0.4, pan, reverb: 0.2, delay: 0.14 },
+    { ...band.member(marble, pitch, 0.12), gain: 0.34, pan, reverb: 0.15 },
+    { ...band.member(marble, pitch + 12, 0.35), gain: 0.4, pan, reverb: 0.2, delay: 0.14 },
     { preset: "kick", gain: 0.35 },
   ];
 });

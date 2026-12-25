@@ -1,6 +1,7 @@
 import type { SimEvent, SoundCue, SoundRule } from "@reels/core";
 import { loudness } from "./loudness";
 import { SAMPLE_RATE } from "./pitch";
+import { play } from "./instruments";
 import { synth } from "./synth";
 
 export interface MixOptions {
@@ -125,5 +126,6 @@ function cueSamples(cue: Exclude<SoundCue, { hush: number }>, files: Map<string,
     }
     return data;
   }
+  if ("instrument" in cue) return play(cue.instrument, cue.note, cue.seconds);
   return synth(cue.preset, cue.note, cue.seconds, cue.say);
 }

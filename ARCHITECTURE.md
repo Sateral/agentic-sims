@@ -42,7 +42,7 @@ Imports only point down this list.
 | `packages/renderer` | Recipe in, MP4 out: drives headless Chromium and ffmpeg |
 | `packages/casting` | Chooses the seed of an automatic video: plays a random run without drawing it, and moves on to the next only when it has a bad length or is really dull. Not part of a video's code version, as it never changes how a chosen seed plays out |
 | `packages/player` | Draws a simulation: frame by frame for the renderer, live with sound for the dashboard and `npm run preview` |
-| `packages/audio` | Turns events into sound. Runs in the browser too; only `@reels/audio/wav` needs Node |
+| `packages/audio` | Turns events into sound, with synthesized and recorded instruments (`NOTICES.md` has their licences). Runs in the browser too; only `@reels/audio/wav` needs Node |
 | `simulations/*` | One folder per simulation, found automatically |
 | `packages/tunes` | Melodies and backing music that simulations share |
 | `packages/core` | The simulation contract, the fixed-step runner, seeded randomness, maths that is the same on every machine, the worker API's messages. Imports nothing of ours |

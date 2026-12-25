@@ -6,7 +6,7 @@ import { chromium, type Browser } from "playwright";
 import { WebSocketServer } from "ws";
 import { createServer } from "vite";
 import { resolveVideo, SimRun, timelineOf, type VideoSettings } from "@reels/core";
-import { mixEvents, SAMPLE_RATE } from "@reels/audio";
+import { INSTRUMENTS_FILE, loadInstruments, mixEvents, SAMPLE_RATE } from "@reels/audio";
 import { decodeWav, encodeWav } from "@reels/audio/wav";
 import { getSimulation, REPO_ROOT } from "./discover";
 import { runFfmpeg } from "./ffmpeg";
@@ -181,6 +181,7 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
 
   // 4. Sound: the event log becomes a WAV, then gets muxed with the video.
   const seconds = result.frames / video.fps;
+  loadInstruments(readFileSync(INSTRUMENTS_FILE));
   const audio = mixEvents({
     events: result.events,
     sounds: def.sounds ?? {},

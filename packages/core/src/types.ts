@@ -93,14 +93,21 @@ interface Mix {
   music?: boolean;
 }
 
-/** A sound to play for one event. Presets are synthesized, so no audio files are needed. */
+/** Instruments that `@reels/audio` has recordings of, except "bell" and "sub", which go with the 808 drums and are synthesized. */
+export type Instrument =
+  | "honkytonk" | "pizz" | "strings" | "clarinet" | "bassoon" | "piccolo" | "trumpet" | "muted" | "trombone" | "tuba" | "horn"
+  | "xylophone" | "glock" | "accordion" | "timpani"
+  | "kick" | "snare" | "hat" | "crash" | "block" | "triangle" | "tambourine" | "castanets" | "bassdrum" | "orchsnare" | "cymbal"
+  | "kick808" | "snare808" | "clap808" | "hat808" | "openhat808" | "bell" | "sub";
+
+/** A sound to play for one event. A `preset` is synthesized, an `instrument` was recorded. */
 export type SoundCue =
   | (Mix & {
       preset:
         | "pluck" | "marimba" | "pop" | "shatter" | "chime" | "kick" | "whoosh"
         | "pad" | "bass" | "keys" | "hat" | "snap"
         | "voice" | "meow" | "kazoo" | "tuba" | "trombone" | "recorder" | "accordion"
-        | "honk" | "boing" | "slide" | "wood" | "splash"
+        | "honk" | "boing" | "slide" | "wood" | "splash" | "beep"
         | "boom" | "bang" | "pump" | "laser" | "charge" | "siren" | "crackle";
       /** MIDI note number (60 = middle C). Ignored by unpitched presets. */
       note?: number;
@@ -110,6 +117,8 @@ export type SoundCue =
       say?: string;
     })
   | (Mix & { file: string })
+  /** Drums ignore `note`. Without `seconds` a note rings out. */
+  | (Mix & { instrument: Instrument; note?: number; seconds?: number })
   /** Not a sound: the backing music drops out for this many seconds, so that a joke or a hit lands. */
   | { hush: number };
 
