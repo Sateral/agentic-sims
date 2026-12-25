@@ -2,7 +2,7 @@ import { along, angleTo, push, RADIUS, turnTo } from "../arena";
 import { announce } from "../fight";
 import { defineBot } from "./bot";
 import { bar, css, gunmetal, plate, shades } from "./steel";
-import { sweep } from "./sweep";
+import { streak, sweep } from "./sweep";
 
 const COLOR = 0xffc53d;
 const REACH = 270;
@@ -83,10 +83,7 @@ export const sword = defineBot<Own>({
       lights.add({ ...middle, size: hot ? 170 : 90, stretch: 2.6, angle: me.angle, color: COLOR, alpha: hot ? 0.6 : 0.22 });
       if (me.own.doing === "swing") sweep(shine, me, me.angle, me.spin * 0.7, 185, REACH - RADIUS - 20, COLOR);
       if (me.own.doing !== "charge") return;
-      for (const [width, alpha] of [[150, 0.12], [80, 0.2], [26, 0.4]]) {
-        const tail = along(me, me.angle, -420);
-        shine.moveTo(tail.x, tail.y).lineTo(me.x, me.y).stroke({ color: COLOR, width, alpha });
-      }
+      streak(shine, me, me.angle, 440, 130, COLOR);
     };
   },
 
