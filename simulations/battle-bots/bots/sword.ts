@@ -60,7 +60,7 @@ export const sword = defineBot<Own>({
 
   blades: (me) => [{
     from: along(me, me.angle, RADIUS), to: along(me, me.angle, REACH), radius: 6,
-    ...(me.own.doing === "charge" ? { damage: 17, push: 900 } : { damage: 9, push: 480 }),
+    ...(me.own.doing === "charge" ? { damage: 19, push: 900 } : { damage: 9, push: 480 }),
   }],
 
   view({ layer, shine, lights, picture }) {

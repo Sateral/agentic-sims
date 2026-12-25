@@ -7,7 +7,7 @@ const COLOR = 0x3fc4ff;
 /** Seconds it charges, and how long before the shot it stops turning, which is the chance to get away. */
 const CHARGE = 1;
 const LOCK = 0.2;
-const BEAM = { seconds: 0.5, radius: 34, damage: 24, push: 1100, rest: [1.7, 2.5] };
+const BEAM = { seconds: 0.5, radius: 34, damage: 27, push: 1100, rest: [1.2, 1.9] };
 const MUZZLE = 172;
 
 interface Own {

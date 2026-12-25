@@ -6,7 +6,7 @@ import { bar, css, gunmetal } from "./steel";
 
 const COLOR = 0x5dff8f;
 const BURST = { shots: 16, every: 0.055, rest: [1.2, 1.8] };
-const BULLET = { speed: 1700, damage: 1.9, spread: 0.16 };
+const BULLET = { speed: 1700, damage: 1.8, spread: 0.16 };
 /** The two barrels, to the sides of the middle line, and where they end. */
 const SIDE = 26;
 const MUZZLE = 162;
