@@ -1,4 +1,4 @@
-import type { Rng, SimEvent } from "@reels/core";
+import { maths, type Rng, type SimEvent } from "@reels/core";
 import { CHALK, clamp, easeOut, label, type Label, type Layer, type Lights, type Pixi, type Shape } from "@reels/drawing";
 
 interface Spark { x: number; y: number; vx: number; vy: number; left: number; life: number; width: number; color: number }
@@ -27,7 +27,7 @@ export function makeEffects(pixi: Pixi, below: Layer, above: Layer, rng: Rng) {
 
   const fling = (speed: number) => {
     const angle = rng.range(0, 2 * Math.PI);
-    return { vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed };
+    return { vx: maths.cos(angle) * speed, vy: maths.sin(angle) * speed };
   };
   const spray = (x: number, y: number, color: number, count: number, speed: number, seconds = 0.4) => {
     for (let i = 0; i < count; i++) {
@@ -89,7 +89,7 @@ export function makeEffects(pixi: Pixi, below: Layer, above: Layer, rng: Rng) {
       for (const p of shards) {
         fly(p, 1.8);
         p.angle += p.turn * dt;
-        const corner = (far: number, way: number) => [p.x + Math.cos(p.angle + way) * far * p.size, p.y + Math.sin(p.angle + way) * far * p.size];
+        const corner = (far: number, way: number) => [p.x + maths.cos(p.angle + way) * far * p.size, p.y + maths.sin(p.angle + way) * far * p.size];
         scrap.poly([corner(1.1, 3.6), corner(0.85, 5.9), corner(0.72, 1)].flat()).fill({ color: p.color, alpha: clamp(p.left * 2) });
       }
       for (const p of sparks) {

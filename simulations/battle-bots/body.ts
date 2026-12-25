@@ -1,3 +1,4 @@
+import { maths } from "@reels/core";
 import type { Layer, Lights, Shape } from "@reels/drawing";
 import { along, RADIUS } from "./arena";
 import type { Scene } from "./bots/bot";
@@ -46,12 +47,12 @@ export function makeBody({ pixi, picture }: Pick<Scene, "pixi" | "picture">, lay
     lights.add({ x, y, size: 380, color, alpha: 0.22 + 0.4 * hurt });
     hull.position.set(x, y);
     flash.position.set(x, y);
-    flash.alpha = 0.5 * hurt;
+    flash.alpha = 0.3 * hurt;
     paint.clear().circle(x, y, RING).stroke({ color: 0x050506, width: 10, alpha: 0.8 });
     const top = -Math.PI / 2;
     const start = along(bot, top, RING);
     paint.moveTo(start.x, start.y).arc(x, y, RING, top, top + 2 * Math.PI * Math.max(0.002, health / full)).stroke({ color, width: 9, cap: "round" });
-    const eyes = { x: x + Math.cos(look) * 11, y: y + Math.sin(look) * 11 };
+    const eyes = { x: x + maths.cos(look) * 11, y: y + maths.sin(look) * 11 };
     for (const side of [1, -1]) {
       const placed = (shape: number[][]) => shape.flatMap(([ex, ey]) => [eyes.x + side * ex, eyes.y + ey]);
       paint.poly(placed(EYE)).fill({ color }).poly(placed(GLINT)).fill({ color: 0xffffff, alpha: 0.7 });

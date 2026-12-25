@@ -13,7 +13,7 @@ export default defineSimulation({
   fit,
   video: { maxSeconds: 59, tailSeconds: 2.4 },
   finishWindow: [11, 34],
-  casting: { dull: 0.3, keep: ["first", "second", "third", "fourth"] },
+  casting: { dull: 0.2, keep: ["first", "second", "third", "fourth"] },
   init,
   step,
   isFinished,

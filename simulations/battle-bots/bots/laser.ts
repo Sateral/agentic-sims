@@ -1,3 +1,4 @@
+import { maths } from "@reels/core";
 import { along, angleTo, closest, distance, push, RADIUS, toWall, turnTo } from "../arena";
 import { announce, rivals, strike } from "../fight";
 import { defineBot } from "./bot";
@@ -83,7 +84,7 @@ export const laser = defineBot<Own>({
         return;
       }
       const open = Math.min(1, (BEAM.seconds - own.left) / 0.05) * Math.min(1, own.left / 0.16);
-      const wide = open * (1 + 0.12 * Math.sin(own.left * 110));
+      const wide = open * (1 + 0.12 * maths.sin(own.left * 110));
       for (const [width, color, alpha] of [[170, COLOR, 0.16], [112, COLOR, 0.4], [66, COLOR, 0.9], [32, 0xf2fbff, 1]]) line(width * wide, color, alpha);
       for (const [at, size] of [[muzzle, 420], [end, 620]] as const) lights.add({ ...at, size: size * wide, color: COLOR });
     };
