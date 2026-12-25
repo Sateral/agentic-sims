@@ -11,6 +11,8 @@ import type { Hit } from "./weapons/weapon";
 const SLOTS = ["first", "second", "third", "fourth"] as const;
 /** The settings that say which weapons strike, in this order. */
 export const ATTACKS = ["attack1", "attack2", "attack3", "attack4"] as const;
+/** How many weapons an automatic video gets, each as likely as the others: usually one or two. */
+const WEAPON_COUNTS = [0, 1, 1, 1, 2, 2, 2, 3];
 const PAINT_STYLES = ["grow", "fade", "instant"] as const;
 const CAST = FIGHTER_IDS.filter((id) => fighterOf(id).automatic);
 export const THEMES = ["embers", "graphite", "bright", "dark"] as const;
@@ -170,9 +172,9 @@ export function vary(rng: Rng): Partial<Params> {
   };
 }
 
-/** Three or four weapons, all different while there are enough of them. */
+/** A few weapons or none, all different while there are enough of them. */
 function varyAttacks(rng: Rng): Partial<Params> {
-  const count = rng.int(3, 4);
+  const count = rng.pick(WEAPON_COUNTS);
   let bag: WeaponId[] = [];
   return Object.fromEntries(ATTACKS.map((key, k) => {
     if (k >= count) return [key, "none"];
