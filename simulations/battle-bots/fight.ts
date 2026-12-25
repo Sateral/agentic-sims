@@ -15,7 +15,7 @@ const SLOW = { seconds: 0.45, pace: 0.25 };
 export interface Bot<Own = unknown> extends Body {
   /** Its place in the list of bots of this fight. */
   index: number;
-  kind: BotKind<Own>;
+  kind: BotKind;
   /** Starts at `Fight.health`; out at 0. */
   health: number;
   /** Where its weapon points. */
