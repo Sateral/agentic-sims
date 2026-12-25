@@ -44,16 +44,22 @@ export const params = z.object({
   attack4: attack("Attack 4"),
   /** Only for videos from before there were weapons, which had a cat that always came at the same times. */
   cats: z.number().int().min(0).max(2).default(0).meta({ title: "Cat attacks", hidden: true }),
-  ending: z.enum(["cat", "plain"]).default("plain").meta({
+  ending: z.enum(["cat", "plain", "flood"]).default("plain").meta({
     title: "Ending",
-    description: "The cat can have the last word: once the winner owns the circle, a giant paw comes down on it.",
-    labels: { cat: "The cat wins", plain: "The winner celebrates" },
+    description: "Once the winner owns the circle, a giant paw can come down on it, or the winner breaks out and covers the whole screen.",
+    labels: { cat: "The cat wins", plain: "The winner celebrates", flood: "The winner breaks out" },
   }),
   duel: z.enum(["surges", "even"]).default("surges").meta({
     title: "Final duel",
     description: "With surges, the last two take turns painting faster, so land swings back and forth.",
     labels: { surges: "Surges", even: "Even" },
     before: "even",
+  }),
+  rampages: z.enum(["on", "off"]).default("on").meta({
+    title: "Rampages",
+    description: "Now and then a fighter goes wild and paints four times as fast. Who and when is luck.",
+    labels: { on: "Now and then", off: "Never" },
+    before: "off",
   }),
   taken: z.enum(["safe", "open"]).default("safe").meta({
     title: "Taken squares",
@@ -128,9 +134,9 @@ function varyAttacks(rng: Rng): Partial<Params> {
 export function fit(params: Params, keep: ReadonlySet<string>): Params {
   const p = { ...params };
   // A video from before there were weapons gets none when it is made again. Without a cat in the battle, one at
-  // the end would come from nowhere.
+  // the end would come from nowhere, so the winner gets the last word.
   if (keep.has("cats")) for (const key of ATTACKS) if (!keep.has(key)) p[key] = "none";
-  if (!p.cats && !attacksOf(p).includes("cat") && p.ending === "cat" && !keep.has("ending")) p.ending = "plain";
+  if (!p.cats && !attacksOf(p).includes("cat") && p.ending === "cat" && !keep.has("ending")) p.ending = "flood";
   if (p.winner !== "any" && SLOTS.indexOf(p.winner) >= p.fighters) {
     if (!keep.has("winner")) p.winner = "any";
     else if (!keep.has("fighters")) p.fighters = SLOTS.indexOf(p.winner) + 1;

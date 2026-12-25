@@ -3,7 +3,9 @@ import { CHALK, clamp, DIM, easeOut, fitted, label as text, makeConfetti, mix, r
 import { FREE } from "./board";
 import { FIGHTER_IDS, fighterOf, wears } from "./fighters";
 import { emberColor, groundColor, heatOf, makeFlames } from "./fire";
-import { bar, GLOAT, HOLD, INTRO, isFinished, standing, upcoming, type State } from "./logic";
+import { makeFlood } from "./flood";
+import { makeGlow, settled } from "./glow";
+import { bar, GLOAT, HOLD, INTRO, isFinished, rampager, standing, upcoming, type State } from "./logic";
 import { castOf, type Params } from "./settings";
 import { weaponOf, type WeaponId } from "./weapons";
 import { makePaw } from "./weapons/paw";
@@ -48,6 +50,10 @@ const COOLS = 0.6;
 const CALMS = 9;
 /** How close to the bar, as a share of the circle, a fighter counts as in danger. */
 const DANGER = 0.03;
+/** The bar below a fighter's number, which is full at half the circle: whoever has that much cannot lose any more. */
+const BAR = { y: 74, height: 26, full: 0.5 };
+/** Seconds after GO until the bars take the place of the words that say how each one fights. */
+const WORDS = 3.5;
 /** Seconds a headline stays before it goes back to the question everybody is waiting on. */
 const NEWS = 2.4;
 
@@ -93,14 +99,19 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   scene.ground.position.set(RADIUS);
   scene.sky.position.set(width / 2, CENTER_Y);
   const flames = new Container();
-  arena.addChild(land, falling, flames, scene.ground, marks, flying);
+  const lit = new Container();
+  arena.addChild(land, falling, lit, flames, scene.ground, marks, flying);
   stage.addChild(background, arena, scene.sky);
   /** The cat's last word. */
   const paw = makePaw(pixi, scene.sky, RADIUS, scene.edge, theme.dark);
   const weapons = new Map<WeaponId, ReturnType<ReturnType<typeof weaponOf>["view"]>>();
   let burn: ReturnType<typeof makeFlames>;
+  let glow: ReturnType<typeof makeGlow> | undefined;
+  /** Lies over the numbers too. Made when it is needed, as most of its work is done once. */
+  const flooded = new Container();
+  let flood: ReturnType<typeof makeFlood> | undefined;
   // On top, so that the numbers stay readable while tiles fly past.
-  stage.addChild(headline, rule, confetti.layer, countdown);
+  stage.addChild(flooded, headline, rule, confetti.layer, countdown);
 
   interface Card {
     box: InstanceType<typeof Container>;
@@ -108,6 +119,10 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     tag: InstanceType<typeof Container>;
     ring: InstanceType<typeof Graphics>;
     strike: InstanceType<typeof Graphics>;
+    style: Label;
+    meter: InstanceType<typeof Graphics>;
+    /** 0 to 1: how far it has swollen for a rampage. */
+    wild: number;
   }
   const cards: Card[] = [];
   let tile = 0;
@@ -140,8 +155,9 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       const style = label(look.style, 32, theme.soft, "600");
       style.position.set(0, 74);
       style.scale.set(Math.min(1, (column - 16) / style.width));
-      box.addChild(name, strike, share, style);
-      stage.addChildAt(box, stage.getChildIndex(headline));
+      const meter = new Graphics();
+      box.addChild(name, strike, meter, share, style);
+      stage.addChildAt(box, stage.getChildIndex(flooded));
 
       const x = ((f.start % s.board.width) + 0.5) * tile;
       const y = (Math.floor(f.start / s.board.width) + 0.5) * tile;
@@ -153,10 +169,11 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       ring.position.set(x, y);
       tag.position.set(x, y - 72);
       marks.addChild(ring, tag);
-      cards.push({ box, share, tag, ring, strike });
+      cards.push({ box, share, tag, ring, strike, style, meter, wild: 0 });
     });
     addBoard(s);
     burn = makeFlames(pixi, flames, theme.dark, tile);
+    if (theme.dim) glow = makeGlow(pixi, lit, s.board, 2 * RADIUS, GLOW, colors);
     for (const { weapon } of s.planned) if (!weapons.has(weapon)) weapons.set(weapon, weaponOf(weapon).view(scene));
   }
 
@@ -202,7 +219,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
 
   function drawLand(s: State, time: number) {
     const w = s.board.width;
-    const dimmed = colors.map((color) => mix(theme.paper, color, theme.dim ?? 1));
+    const dimmed = colors.map((color) => (theme.dim ? settled(theme.paper, color, theme.dim) : color));
     const before = (t: number) => (s.before[t] === FREE ? theme.empty : colors[s.before[t]]);
     changing.clear();
     for (const t of s.board.tiles) {
@@ -222,6 +239,17 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     picture.update();
   }
 
+  /** How much land a fighter has, and how much it needs to stay in. */
+  function drawMeter({ meter }: Card, color: number, column: number, part: number, needed: number, danger: number) {
+    const width = column - 40;
+    const along = (share: number) => width * Math.min(1, share / BAR.full);
+    const bar = (length: number) => meter.roundRect(-width / 2, BAR.y - BAR.height / 2, Math.max(BAR.height, length), BAR.height, BAR.height / 2);
+    meter.clear();
+    bar(width).fill({ color: theme.empty });
+    bar(along(part)).fill({ color: mix(color, theme.ink, danger) });
+    if (needed > 0) meter.rect(-width / 2 + along(needed) - 3, BAR.y - BAR.height, 6, 2 * BAR.height).fill({ color: theme.ink }).stroke({ width: 3, color: theme.paper });
+  }
+
   /** Lost land shrinks away, starting where that fighter started. */
   function drawFalling(s: State, time: number) {
     const w = s.board.width;
@@ -232,7 +260,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         const size = tile * (1 - clamp((time - at - 0.1 - (0.3 * k) / tiles.length) / 0.2));
         if (size > 0) falling.roundRect(((t % w) + 0.5) * tile - size / 2, (Math.floor(t / w) + 0.5) * tile - size / 2, size, size, size * 0.15);
       });
-      falling.fill({ color: mix(theme.paper, colors[fighter], theme.dim ?? 1) });
+      falling.fill({ color: theme.dim ? settled(theme.paper, colors[fighter], theme.dim) : colors[fighter] });
     }
   }
 
@@ -310,6 +338,8 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       drawFlying(s, f.time);
       drawBurst(s, f.time);
       burn(s, f.time);
+      const wild = rampager(s);
+      glow?.(s, f.time, wild);
       const struck = s.strikes[s.strikes.length - 1];
       const next = upcoming(s);
       const coming = next && next.seconds < weaponOf(next.strike.weapon).warning ? next : null;
@@ -318,25 +348,39 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         if (coming?.strike.weapon === id) draw(coming.strike.plan, -coming.seconds);
         else draw(last?.plan ?? null, last ? f.time - last.at : 0);
       }
+      if (s.floodAt >= 0) {
+        const color = colors[s.fighters.indexOf(left[0])];
+        flood ??= makeFlood(pixi, flooded, { width, height, x: width / 2, y: CENTER_Y, radius: RADIUS, tile });
+        // As dark as the board, whose gaps take away some of its light.
+        flood(f.time - s.floodAt, color, mix(settled(theme.paper, color, theme.dim ?? 1), theme.paper, theme.gaps * (1 - (1 - GAP_SHARE) ** 2)));
+      }
       paw.slam(s.ending === "cat" && s.filledAt >= 0 ? f.time - s.filledAt - GLOAT : -Infinity);
 
       s.fighters.forEach((fighter, i) => {
-        const { box, share, tag, ring, strike } = cards[i];
+        const card = cards[i];
+        const { box, share, tag, ring, strike, style, meter } = card;
         const out = fighter.outAt >= 0;
         const part = fighter.land / s.board.tiles.length;
         const text = out ? "OUT" : `${Math.floor(part * 100)}%`;
         if (share.text !== text) share.text = text;
         strike.visible = out;
-        ring.visible = !out && !s.slam;
+        // Where each one started stops mattering soon, and white dots draw the eye.
+        ring.alpha = tag.alpha = 1 - clamp((f.time - INTRO - 0.6) / 0.4);
         box.alpha = out ? 1 - 0.6 * clamp((f.time - fighter.outAt) / 0.4) : 1;
         // Numbers close to the bar throb.
         const danger = !out && left.length > 1 && needed > 0 && part < needed + DANGER;
-        share.scale.set(out ? 1 + 0.5 * (1 - easeOut((f.time - fighter.outAt) / 0.4)) : danger ? 1.12 + 0.12 * Math.sin(f.time * 2 * Math.PI) : 1);
-        tag.alpha = 1 - clamp((f.time - INTRO - 0.6) / 0.4);
+        const throb = danger ? 0.5 + 0.5 * Math.sin(f.time * 2 * Math.PI) : 0;
+        card.wild = clamp(card.wild + (i === wild ? dt : -dt) / 0.2);
+        const swell = 0.3 * easeOut(card.wild) + 0.03 * card.wild * Math.sin(f.time * 26);
+        share.scale.set(out ? 1 + 0.5 * (1 - easeOut((f.time - fighter.outAt) / 0.4)) : 1 + Math.max(0.24 * throb, swell));
+        const meters = out ? 0 : clamp((f.time - INTRO - WORDS) / 0.4);
+        style.alpha = out ? 0 : 1 - meters;
+        meter.alpha = meters;
+        if (meters) drawMeter(card, colors[i], (width - 2 * MARGIN) / s.fighters.length, part, left.length > 1 ? needed : 0, 0.6 * throb);
       });
 
       // The whole circle jumps when something hits it.
-      let jump = s.slam ? 22 * jolt(f.time - s.slam.at) : 0;
+      let jump = s.slam ? 22 * jolt(f.time - s.slam.at) : s.floodAt >= 0 ? 26 * jolt(f.time - s.floodAt) : 0;
       if (struck) for (const { at, shake = 0 } of weaponOf(struck.weapon).moments(struck.plan)) jump += shake * jolt(f.time - struck.at - at);
       arena.position.set(width / 2 - RADIUS, CENTER_Y - RADIUS + jump);
 
@@ -354,7 +398,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         if (alert) say(alert, f.time);
       }
       else if (!coming && messageAt >= 0 && f.time > messageAt + NEWS) {
-        const question = left.length > 2 ? "Who is next?" : `${left[0].name} or ${left[1].name}?`;
+        const question = !latest ? "Who goes out first?" : left.length > 2 ? "Who is next?" : `${left[0].name} or ${left[1].name}?`;
         if (message !== question) say(question, f.time);
       }
       headline.scale.set(fitWidth() * (messageAt < 0 ? 1 : 1 + 0.12 * (1 - easeOut((f.time - messageAt) / 0.35))));

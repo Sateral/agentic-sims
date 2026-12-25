@@ -3,6 +3,7 @@ import { track, type InitContext, type StepContext } from "@reels/core";
 import { barAt, leaderOf, STRUCK, type Move, type Strike } from "./battle";
 import { distance, FREE, makeBoard, type Board } from "./board";
 import { fighterOf, type FighterId } from "./fighters";
+import type { Rampage } from "./rampage";
 import { findBattle } from "./search";
 import { castOf, type Params } from "./settings";
 import { weaponOf } from "./weapons";
@@ -14,10 +15,12 @@ export const INTRO = 3 * track.BEAT;
 /** Everything stops for a moment when a fighter goes out. */
 export const HOLD = 0.6;
 /** Seconds the winner takes to fill the rest of the circle. It is quick when there is more to come. */
-const VICTORY_LAP = { cat: 1.3, plain: 2.4 };
+const VICTORY_LAP = { cat: 1.3, plain: 2.4, flood: 1.3 };
 /** Seconds the winner has the circle to itself before the cat comes down on it, and that the shock takes to the edge. */
 export const GLOAT = 0.6;
 const SHOCK = 0.3;
+/** Seconds the winner holds its breath before it breaks out. */
+const BREATH = 0.35;
 /** One in so many tiles that a weapon knocks off is heard. On a fine board it has more to knock off, so fewer. */
 const clatter = (tiles: number) => Math.max(14, Math.round(tiles / 78));
 export interface State {
@@ -35,6 +38,9 @@ export interface State {
   /** All of them, known from the start so that they can be seen coming, and how many of their moments have been played. */
   planned: (Strike & { played: number })[];
   schedule: Schedule;
+  /** All rampages of the battle, and how many have begun. */
+  rampages: Rampage[];
+  rampaged: number;
   /** For each tile, the turn until which it burns. */
   burnsUntil: Int32Array;
   /** For each tile, how many seconds it takes to cool down since a weapon melted it, or 0. */
@@ -44,6 +50,8 @@ export interface State {
   filledAt: number;
   /** The cat's last word: when it came down, and the tiles in the order the shock reaches them. */
   slam: { at: number; tiles: number[]; gone: number } | null;
+  /** When the winner broke out of the circle, or -1. */
+  floodAt: number;
   moves: Move[];
   /** Moves already shown. */
   shown: number;
@@ -78,11 +86,14 @@ export function init(p: Params, { rng }: InitContext): State {
     strikes: [],
     planned: best.strikes.map((strike) => ({ ...strike, played: 0 })),
     schedule: best.schedule,
+    rampages: best.rampages,
+    rampaged: 0,
     burnsUntil: new Int32Array(board.next.length),
     cools: new Float32Array(board.next.length),
     ending: p.ending,
     filledAt: -1,
     slam: null,
+    floodAt: -1,
     moves: best.moves,
     shown: 0,
     turn: 0,
@@ -145,6 +156,9 @@ function showMoves(s: State, emit: StepContext["emit"]): void {
   }
 }
 
+/** Who is on a rampage right now, or -1. */
+export const rampager = (s: State) => s.rampages.find((r) => r.from <= s.turn && s.turn < r.until && s.fighters[r.fighter].outAt < 0)?.fighter ?? -1;
+
 /** The weapon that strikes next, and the seconds until then. */
 export function upcoming(s: State): { strike: Strike; seconds: number } | null {
   const strike = s.planned[s.strikes.length];
@@ -205,7 +219,14 @@ function slam(s: State, emit: StepContext["emit"]): void {
 export function step(s: State, { dt, time, emit }: StepContext): void {
   s.time = time + dt;
   // The video runs on for a moment after the battle.
-  if (isFinished(s)) return slam(s, emit);
+  if (isFinished(s)) {
+    slam(s, emit);
+    if (s.ending === "flood" && s.floodAt < 0 && s.time >= s.filledAt + BREATH) {
+      s.floodAt = s.time;
+      emit("flood", { pulse: s.pulse, song: s.song });
+    }
+    return;
+  }
   if (s.time < INTRO) {
     if (s.countdown < 3 && s.time >= s.countdown * track.BEAT) emit("count", { n: 3 - s.countdown++, song: s.song });
     return;
@@ -222,6 +243,10 @@ export function step(s: State, { dt, time, emit }: StepContext): void {
   else {
     s.turn += dt * (left > 1 ? s.rate : s.lapRate);
     showMoves(s, emit);
+    for (; s.rampages[s.rampaged]?.from <= s.turn; s.rampaged++) {
+      const { start } = s.fighters[s.rampages[s.rampaged].fighter];
+      emit("rampage", { pan: (start % s.board.width) / s.board.width - 0.5, pulse: s.pulse, song: s.song });
+    }
     const leader = leaderOf(s.fighters.map((f) => f.land), s.leader, s.board.tiles.length);
     if (leader !== s.leader && s.leader >= 0 && s.fighters[s.leader].outAt < 0) s.pendingLead = leader;
     s.leader = leader;

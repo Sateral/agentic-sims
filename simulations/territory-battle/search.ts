@@ -40,7 +40,7 @@ export function findBattle(p: Params, board: Board, rng: Rng): Battle {
   const wanted = p.winner === "any" ? -1 : SLOTS.indexOf(p.winner);
   // The first number stands for the seed.
   let turned = rng.range(0, Math.PI * 2);
-  const key = JSON.stringify([turned, ids, wanted, p.size, attacksOf(p), p.cats, p.taken, p.duel, p.lines]);
+  const key = JSON.stringify([turned, ids, wanted, p.size, attacksOf(p), p.cats, p.taken, p.duel, p.lines, p.rampages]);
   if (latest?.key === key) return latest.battle;
   const middle = (p.size - 1) / 2;
   let best: Battle | null = null;
@@ -55,7 +55,8 @@ export function findBattle(p: Params, board: Board, rng: Rng): Battle {
       return Math.round(middle + out * maths.sin(angle)) * p.size + Math.round(middle + out * maths.cos(angle));
     });
     const battle = fight(board, ids, starts, rng.fork(`battle${i}`), i < GIVE_UP ? wanted : -1, {
-      weapons: attacksOf(p), cats: p.cats, safe: p.taken === "safe", surges: p.duel === "surges", thick: p.lines === "thick",
+      weapons: attacksOf(p), cats: p.cats, safe: p.taken === "safe", surges: p.duel === "surges",
+      rampages: p.rampages === "on", thick: p.lines === "thick",
     });
     if (!battle) continue;
     const s = score(battle, board.tiles.length);
