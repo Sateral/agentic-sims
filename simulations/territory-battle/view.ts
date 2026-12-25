@@ -398,7 +398,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         if (alert) say(alert, f.time);
       }
       else if (!coming && messageAt >= 0 && f.time > messageAt + NEWS) {
-        const question = !latest ? hook : left.length > 2 ? "Who is next?" : `${left[0].name} or ${left[1].name}?`;
+        const question = !latest ? "Who goes out first?" : left.length > 2 ? "Who is next?" : `${left[0].name} or ${left[1].name}?`;
         if (message !== question) say(question, f.time);
       }
       headline.scale.set(fitWidth() * (messageAt < 0 ? 1 : 1 + 0.12 * (1 - easeOut((f.time - messageAt) / 0.35))));
