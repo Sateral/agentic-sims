@@ -67,8 +67,11 @@ The sound of the whole run is made first and is the clock; the picture follows i
 `engineVersions` (`packages/core/src/version.ts`) hashes a simulation's folder together with the code all simulations
 share, leaving out what only people read (`.md`). The dashboard fixes these hashes when it is built and stores one with every recipe. A worker sends its own hashes
 when it asks for work and is only handed renders that match, so changing one simulation never affects renders of another.
-A render that matches nothing stays queued and its page says why. Retrying makes the recipe again with the dashboard's
-current code.
+A render that matches nothing stays queued and its page says why. Retrying keeps its recipe, for the dashboard's current code.
+
+Code changes and old recipes stay, so a setting that did not exist yet gets the value that videos had before it
+(`restoreRecipe` in `packages/core/src/recipe.ts`). Playing an old video, "Render again" and retrying all go through that, and
+`replay.test.ts` holds real videos against it.
 
 ## Worker API
 

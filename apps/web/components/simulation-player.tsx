@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 export interface SimulationPlayerProps {
   sim: string;
   /** Null while there is nothing to play yet. */
-  video: { seed: number; params: Record<string, unknown> } | null;
+  video: { seed: number; params: Record<string, unknown>; hook?: string } | null;
   /** Shown until someone presses play. */
   children?: React.ReactNode;
   onLoad?: (playback: Playback) => void;

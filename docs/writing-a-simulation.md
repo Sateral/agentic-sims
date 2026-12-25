@@ -59,6 +59,8 @@ The dashboard builds its form from `params`, and plays the simulation through be
 - Give every number `.min()` and `.max()` (they become the ends of a slider) and, after `.default()`, a label:
   `.meta({ title: "Ball size", unit: "px", step: 0.5, description: "..." })`.
 - For a choice, name the options with `labels: { bfs: "BFS" }`. `hidden: true` keeps a technical value out of the form.
+- Videos that are already posted must stay the way they are. When a new setting changes how a video plays out or looks, say what
+  it was like before with `before: "none"` in its `meta`. Without that, old videos get the default.
 - If some values only work together, add `fit(params, keep)`. It changes the parameters *not* in `keep` until
   everything works, and throws only when the kept ones contradict each other. See `ring-escape/logic.ts`.
 - `finishWindow: [25, 55]` is the length to aim for. With `pace: { param: "gapDeg", values: [14, 20, ...] }`,

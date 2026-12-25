@@ -56,11 +56,13 @@ export const params = z.object({
     title: "Final duel",
     description: "With surges, the last two take turns painting faster, so land swings back and forth.",
     labels: { surges: "Surges", even: "Even" },
+    before: "even",
   }),
   taken: z.enum(["safe", "open"]).default("safe").meta({
     title: "Taken squares",
     description: "Without a safe time, two fighters can get stuck swapping the same square.",
     labels: { safe: "Safe for a moment", open: "Can be taken back at once" },
+    before: "open",
   }),
   lines: z.enum(["thin", "thick"]).default("thin").meta({
     title: "Lines",
@@ -84,6 +86,7 @@ export const params = z.object({
     title: "Look",
     description: "In Embers, land that nobody fights over goes dim and only the borders stay lit.",
     labels: { embers: "Embers", graphite: "Graphite", bright: "Bright", dark: "First dark look" },
+    before: "bright",
   }),
 });
 export type Params = z.infer<typeof params>;

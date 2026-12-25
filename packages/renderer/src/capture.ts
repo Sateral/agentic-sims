@@ -12,6 +12,8 @@ export interface CaptureOptions {
   sim: string;
   seed: number;
   params?: Record<string, unknown>;
+  /** The caption of a stored recipe. Without it, the seed picks one. */
+  hook?: string;
   video?: Partial<VideoSettings>;
   /** Size of the picture relative to the video settings, default 1. Drafts use 0.5; the simulation is the same. */
   scale?: number;
@@ -128,7 +130,7 @@ export async function capture(opts: CaptureOptions, video: VideoSettings, totalF
     log(`  graphics: ${gpu}${/swiftshader|llvmpipe|software/i.test(gpu) ? " (software rendering, slow)" : ""}`);
     return page.evaluate(
       (o) => window.__reels.render(o),
-      { sim: opts.sim, seed: opts.seed, params: opts.params, video: opts.video, scale: opts.scale, socketUrl },
+      { sim: opts.sim, seed: opts.seed, params: opts.params, hook: opts.hook, video: opts.video, scale: opts.scale, socketUrl },
     );
   };
 

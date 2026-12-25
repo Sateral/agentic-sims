@@ -11,11 +11,11 @@ export const params = z.object({
   /** "original" writes a new melody for every seed. */
   tune: z.enum(TUNES).default("original").meta({ title: "Tune", labels: TUNE_NAMES }),
   music,
-  /** "chase" is how videos worked before there were seats. */
   rules: z.enum(["seats", "chase"]).default("seats").meta({
     title: "Rules",
     description: "With seats, everyone starts level again after each knockout.",
     labels: { seats: "One seat too few", chase: "Teeth only" },
+    before: "chase",
   }),
   marbles: z.number().int().min(2).max(4).default(4).meta({ title: "Marbles", description: "All but one are knocked out." }),
   posts: z.number().int().min(50).max(95).default(70).meta({
@@ -36,6 +36,7 @@ export const params = z.object({
     title: "Look",
     description: "It changes the picture only, not what happens.",
     labels: { plum: "Plum, with faces", dark: "Dark", bright: "Bright" },
+    before: "bright",
   }),
 });
 export type Params = z.infer<typeof params>;

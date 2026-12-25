@@ -65,8 +65,8 @@ export async function queueRender({ recipe, overrides, engineVersion, clip = nul
 }
 
 /**
- * Puts a failed render back in the queue, with its recipe made again as the code may have changed since. Also for one
- * that still waits, but for code that no worker has any more.
+ * Puts a failed render back in the queue, with its recipe brought up to the code of today. Also for one that still waits, but
+ * for code that no worker has any more.
  */
 export async function retryRender(id: string, recipe: Recipe, engineVersion: string): Promise<void> {
   const outdated = and(eq(renders.status, "queued"), ne(renders.engineVersion, engineVersion));

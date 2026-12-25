@@ -8,5 +8,6 @@ export const look = z.enum(["dark", "bright"]).default("dark").meta({
   title: "Look",
   description: "Dark is easier on the eyes at night. It changes the colours only, not what happens.",
   labels: { dark: "Dark", bright: "Bright" },
+  before: "bright",
 });
 export type Look = z.infer<typeof look>;
