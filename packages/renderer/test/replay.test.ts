@@ -21,11 +21,11 @@ const RENDERS: { sim: string; seed: number; params?: Record<string, unknown>; fi
     finishTime: 19.495833333333334,
     events: { go: 1, beat: 144, lead: 5, count: 3, found: 2, finish: 1, resolve: 1 },
   },
-  { sim: "territory-battle", seed: 966782, params: { size: 40, first: "bfs", second: "hunter", third: "rim", fourth: "random", winner: "second", cats: 0, duel: "even", taken: "open", rampages: "off" }, finishTime: 43.5, events: { go: 1, out: 3, beat: 336, lead: 2, count: 3, finish: 1, resolve: 1 } },
+  { sim: "territory-battle", seed: 966782, params: { size: 40, first: "bfs", second: "hunter", third: "rim", fourth: "random", winner: "second", ending: "plain", cats: 0, duel: "even", taken: "open", rampages: "off" }, finishTime: 43.5, events: { go: 1, out: 3, beat: 336, lead: 2, count: 3, finish: 1, resolve: 1 } },
   {
     sim: "territory-battle",
     seed: 821366,
-    params: { size: 37, song: 423, first: "dfs", second: "spiral", third: "rim", fourth: "hunter", paint: "instant", winner: "any", fighters: 4, battleSeconds: 34.118642397690564, cats: 0, duel: "even", taken: "open", rampages: "off" },
+    params: { size: 37, song: 423, first: "dfs", second: "spiral", third: "rim", fourth: "hunter", paint: "instant", winner: "any", fighters: 4, battleSeconds: 34.118642397690564, ending: "plain", cats: 0, duel: "even", taken: "open", rampages: "off" },
     finishTime: 39.833333333333336,
     events: { go: 1, out: 3, beat: 307, lead: 2, count: 3, finish: 1, resolve: 1 },
   },

@@ -40,6 +40,7 @@ export default defineSimulation({
     lead: sounds.lead,
     rampage: sounds.rampage,
     out: sounds.out,
+    flood: sounds.flood,
     clatter: sounds.clatter,
     resolve,
     ...weaponSounds,

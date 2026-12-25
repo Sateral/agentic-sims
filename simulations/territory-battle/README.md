@@ -24,6 +24,7 @@ All luck comes from the seed, so the same seed and settings always give the same
 | `rampage.ts` | Who goes on a rampage, and when: luck |
 | `logic.ts` | The settings and the clock |
 | `view.ts`, `fire.ts`, `glow.ts` | The picture, ground that burns, and light on new land |
+| `flood.ts` | The ending of a battle without the cat: the winner breaks out of the circle and covers the screen |
 | `weapons/weapon.ts` | What a weapon has to say about itself |
 | `weapons/index.ts` | The list of weapons |
 | `weapons/cat.ts`, `nuke.ts`, ... | One file for each weapon (the cat's paw is drawn in `paw.ts`) |

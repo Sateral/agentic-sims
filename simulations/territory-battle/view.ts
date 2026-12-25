@@ -2,6 +2,7 @@ import { CHALK, DIM, track, type SimView, type ViewContext } from "@reels/core";
 import { FREE } from "./board";
 import { FIGHTER_IDS, fighterOf, wears } from "./fighters";
 import { emberColor, groundColor, heatOf, makeFlames } from "./fire";
+import { makeFlood } from "./flood";
 import { makeGlow, settled } from "./glow";
 import { bar, GLOAT, HOLD, INTRO, isFinished, rampager, standing, upcoming, type Params, type State } from "./logic";
 import { weaponOf, type WeaponId } from "./weapons";
@@ -106,8 +107,11 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   const weapons = new Map<WeaponId, ReturnType<ReturnType<typeof weaponOf>["view"]>>();
   let burn: ReturnType<typeof makeFlames>;
   let glow: ReturnType<typeof makeGlow> | undefined;
+  /** Lies over the numbers too. Made when it is needed, as most of its work is done once. */
+  const flooded = new Container();
+  let flood: ReturnType<typeof makeFlood> | undefined;
   // On top, so that the numbers stay readable while tiles fly past.
-  stage.addChild(headline, rule, confettiGfx, countdown);
+  stage.addChild(flooded, headline, rule, confettiGfx, countdown);
 
   interface Card {
     box: InstanceType<typeof Container>;
@@ -154,7 +158,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       style.scale.set(Math.min(1, (column - 16) / style.width));
       const meter = new Graphics();
       box.addChild(name, strike, meter, share, style);
-      stage.addChildAt(box, stage.getChildIndex(headline));
+      stage.addChildAt(box, stage.getChildIndex(flooded));
 
       const x = ((f.start % s.board.width) + 0.5) * tile;
       const y = (Math.floor(f.start / s.board.width) + 0.5) * tile;
@@ -349,6 +353,12 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         if (coming?.strike.weapon === id) draw(coming.strike.plan, -coming.seconds);
         else draw(last?.plan ?? null, last ? f.time - last.at : 0);
       }
+      if (s.floodAt >= 0) {
+        const color = colors[s.fighters.indexOf(left[0])];
+        flood ??= makeFlood(pixi, flooded, { width, height, x: width / 2, y: CENTER_Y, radius: RADIUS, tile });
+        // As dark as the board, whose gaps take away some of its light.
+        flood(f.time - s.floodAt, color, mix(settled(theme.paper, color, theme.dim ?? 1), theme.paper, theme.gaps * (1 - (1 - GAP_SHARE) ** 2)));
+      }
       paw.slam(s.ending === "cat" && s.filledAt >= 0 ? f.time - s.filledAt - GLOAT : -Infinity);
 
       s.fighters.forEach((fighter, i) => {
@@ -375,7 +385,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       });
 
       // The whole circle jumps when something hits it.
-      let jump = s.slam ? 22 * jolt(f.time - s.slam.at) : 0;
+      let jump = s.slam ? 22 * jolt(f.time - s.slam.at) : s.floodAt >= 0 ? 26 * jolt(f.time - s.floodAt) : 0;
       if (struck) for (const { at, shake = 0 } of weaponOf(struck.weapon).moments(struck.plan)) jump += shake * jolt(f.time - struck.at - at);
       arena.position.set(width / 2 - RADIUS, CENTER_Y - RADIUS + jump);
 

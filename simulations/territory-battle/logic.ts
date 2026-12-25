@@ -48,10 +48,10 @@ export const params = z.object({
   attack4: attack("Attack 4"),
   /** Only for videos from before there were weapons, which had a cat that always came at the same times. */
   cats: z.number().int().min(0).max(2).default(0).meta({ title: "Cat attacks", hidden: true }),
-  ending: z.enum(["cat", "plain"]).default("plain").meta({
+  ending: z.enum(["cat", "plain", "flood"]).default("plain").meta({
     title: "Ending",
-    description: "The cat can have the last word: once the winner owns the circle, a giant paw comes down on it.",
-    labels: { cat: "The cat wins", plain: "The winner celebrates" },
+    description: "Once the winner owns the circle, a giant paw can come down on it, or the winner breaks out and covers the whole screen.",
+    labels: { cat: "The cat wins", plain: "The winner celebrates", flood: "The winner breaks out" },
   }),
   duel: z.enum(["surges", "even"]).default("surges").meta({
     title: "Final duel",
@@ -99,10 +99,12 @@ export const INTRO = 3 * track.BEAT;
 /** Everything stops for a moment when a fighter goes out. */
 export const HOLD = 0.6;
 /** Seconds the winner takes to fill the rest of the circle. It is quick when there is more to come. */
-const VICTORY_LAP = { cat: 1.3, plain: 2.4 };
+const VICTORY_LAP = { cat: 1.3, plain: 2.4, flood: 1.3 };
 /** Seconds the winner has the circle to itself before the cat comes down on it, and that the shock takes to the edge. */
 export const GLOAT = 0.6;
 const SHOCK = 0.3;
+/** Seconds the winner holds its breath before it breaks out. */
+const BREATH = 0.35;
 /** One in so many tiles that a weapon knocks off is heard. On a fine board it has more to knock off, so fewer. */
 const clatter = (tiles: number) => Math.max(14, Math.round(tiles / 78));
 /**
@@ -141,6 +143,8 @@ export interface State {
   filledAt: number;
   /** The cat's last word: when it came down, and the tiles in the order the shock reaches them. */
   slam: { at: number; tiles: number[]; gone: number } | null;
+  /** When the winner broke out of the circle, or -1. */
+  floodAt: number;
   moves: Move[];
   /** Moves already shown. */
   shown: number;
@@ -200,9 +204,9 @@ function varyAttacks(rng: Rng): Partial<Params> {
 export function fit(params: Params, keep: ReadonlySet<string>): Params {
   const p = { ...params };
   // A video from before there were weapons gets none when it is made again. Without a cat in the battle, one at
-  // the end would come from nowhere.
+  // the end would come from nowhere, so the winner gets the last word.
   if (keep.has("cats")) for (const key of ATTACKS) if (!keep.has(key)) p[key] = "none";
-  if (!p.cats && !attacksOf(p).includes("cat") && p.ending === "cat" && !keep.has("ending")) p.ending = "plain";
+  if (!p.cats && !attacksOf(p).includes("cat") && p.ending === "cat" && !keep.has("ending")) p.ending = "flood";
   if (p.winner !== "any" && SLOTS.indexOf(p.winner) >= p.fighters) {
     if (!keep.has("winner")) p.winner = "any";
     else if (!keep.has("fighters")) p.fighters = SLOTS.indexOf(p.winner) + 1;
@@ -295,6 +299,7 @@ export function init(p: Params, { rng }: InitContext): State {
     ending: p.ending,
     filledAt: -1,
     slam: null,
+    floodAt: -1,
     moves: best.moves,
     shown: 0,
     turn: 0,
@@ -420,7 +425,14 @@ function slam(s: State, emit: StepContext["emit"]): void {
 export function step(s: State, { dt, time, emit }: StepContext): void {
   s.time = time + dt;
   // The video runs on for a moment after the battle.
-  if (isFinished(s)) return slam(s, emit);
+  if (isFinished(s)) {
+    slam(s, emit);
+    if (s.ending === "flood" && s.floodAt < 0 && s.time >= s.filledAt + BREATH) {
+      s.floodAt = s.time;
+      emit("flood", { pulse: s.pulse, song: s.song });
+    }
+    return;
+  }
   if (s.time < INTRO) {
     if (s.countdown < 3 && s.time >= s.countdown * track.BEAT) emit("count", { n: 3 - s.countdown++, song: s.song });
     return;

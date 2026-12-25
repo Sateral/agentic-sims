@@ -99,7 +99,7 @@ test("territory-battle: the cat's last word comes after the winner has everythin
     assert.ok(state.board.tiles.every((t: number) => state.owner[t] < 0));
     assert.ok(state.fighters.every((f: { land: number }) => f.land === 0));
   }
-  assert.equal(new SimRun(def, { seed: 1, params: { size, cats: 0 } }).params.ending, "plain");
+  assert.notEqual(new SimRun(def, { seed: 1, params: { size, cats: 0 } }).params.ending, "cat");
 });
 
 test("territory-battle: nobody gets stuck swapping the same square", () => {
@@ -170,7 +170,7 @@ for (const id of WEAPON_IDS) {
 }
 
 test("territory-battle: weapons do not share names of sounds", () => {
-  const names = [...WEAPON_IDS.flatMap((id) => Object.keys(weaponOf(id).sounds)), "count", "go", "beat", "lead", "rampage", "out", "clatter", "resolve"];
+  const names = [...WEAPON_IDS.flatMap((id) => Object.keys(weaponOf(id).sounds)), "count", "go", "beat", "lead", "rampage", "flood", "out", "clatter", "resolve"];
   assert.equal(new Set(names).size, names.length);
 });
 
@@ -254,4 +254,12 @@ test("territory-battle: rampages come to everyone by luck, and open up a gap ear
   assert.ok(withThem > 1.5 * without, `gap of ${withThem} with rampages, ${without} without`);
   const total = taken.reduce((a, b) => a + b);
   assert.ok(taken.every((n) => n > 0.15 * total && n < 0.35 * total), `rampages of each fighter: ${taken}`);
+});
+
+test("territory-battle: without a cat in the battle the winner breaks out once it has everything", () => {
+  const run = new SimRun(def, { seed: 2, params: { size, attack1: "nuke", attack2: "none", attack3: "none", attack4: "none" } }).runToEnd();
+  assert.equal(run.params.ending, "flood");
+  const floods = run.events.filter(({ type }) => type === "flood");
+  assert.equal(floods.length, 1);
+  assert.ok(floods[0].time > run.finishTime! && floods[0].time < run.time - 1, `breaks out at ${floods[0].time}`);
 });

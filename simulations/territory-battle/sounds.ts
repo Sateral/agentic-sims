@@ -28,6 +28,17 @@ export function clatter(ev: SimEvent, i: number): SoundCue[] {
   return [{ preset: "marimba", note: notes[step % notes.length] + 12 * (1 + Math.floor(step / notes.length)), gain: 0.13, pan: Number(ev.data?.pan ?? 0), reverb: 0.3 }];
 }
 
+/** The winner breaks out of the circle: a deep blow, something pouring out, and its chord as wide as it goes. */
+export function flood(ev: SimEvent): SoundCue[] {
+  const { root, notes } = track.chordAt(track.songOf(ev), track.pulseOf(ev));
+  return [
+    { preset: "boom", note: 40, seconds: 0.9, gain: 0.4, reverb: 0.3 },
+    { preset: "splash", gain: 0.25, reverb: 0.3 },
+    { preset: "bass", note: root, gain: 0.3 },
+    ...[...notes, notes[0] + 12, notes[1] + 12].map((note, k): SoundCue => ({ preset: "keys", note: note + 12, delay: 0.06 * k, gain: 0.13, reverb: 0.7 })),
+  ];
+}
+
 /** A fighter goes out: a thump and a falling sweep. The last one also gets a bright chord for the winner. */
 export const out = either(calmOut, (ev, band) => flop(band, 62, Number(ev.data?.left ?? 2) === 1));
 
