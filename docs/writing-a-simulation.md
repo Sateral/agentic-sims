@@ -108,12 +108,13 @@ A simulation with looks of its own, like the territory battle, lists them in its
 
 ## Music
 
-Automatic videos have silly music. Add `music` from `@reels/tunes` to `params` and `music: pickBand(rng)` as the last line of `vary`.
+Automatic videos have silly music, without singing: people find that eerie. Add `music` from `@reels/tunes` to `params` and `music: pickBand(rng)` as the last line of `vary`.
 
 - With a clock: emit `beat` for every sixteenth note at 120 BPM with `{ pulse, intensity, song }` and use the rules `beat`, `count`,
   `go` and `resolve` from `@reels/tunes`. Raise `intensity` (0 to 3) as the video gets tenser; 3 doubles the speed of the tune.
-- Without one: let events play the next note of a tune, in a different `member` of the band for each contestant.
-- `either(calm, silly)` makes a rule that follows the setting. A cue with `{ hush: 1 }` stops the music for a second, which makes a
+- Without one: let events play the next note of a tune, with a different `band.member` for each contestant.
+- `either(calm, (ev, band) => ...)` makes a rule that follows the setting. `Band` (`packages/tunes/src/band.ts`) lists what every band
+  can do, such as `flop` when someone is out. To add a band, write one more of those and name it in `music.ts`. A cue with `{ hush: 1 }` stops the music for a second, which makes a
   knockout or a joke land. Mark cues that should stop with `music: true`.
 
 Every video is brought to about -14 LUFS, so set `gain` for the balance between sounds, not for the volume.
@@ -134,10 +135,11 @@ standings: (state) => state.racers.map((r) => ({ name: r.name, score: r.progress
 
 Effects: `pluck`, `marimba`, `pop`, `shatter`, `chime`, `kick`, `whoosh`. Music: `pad`, `bass`, `keys`, `hat`, `snap`.
 Silly: `voice` (sings a syllable, `say: "doo"`), `meow`, `kazoo`, `tuba`, `trombone`, `recorder`, `accordion`, `honk`, `boing`,
-`slide` (negative `seconds` go down), `wood`, `splash`.
+`slide` (negative `seconds` go down), `wood`, `splash`, `beep`.
 Weapons: `boom`, `bang`, `pump`, `laser`, `charge`, `siren`, `crackle`.
-All are synthesized, so no audio files are needed, and nobody can claim the video for its music. Keep it that way: no meme
-clips and no recordings. Tunes in `@reels/tunes` must be long out of copyright. Add `reverb: 0.3` to a sound to place it in a room.
+All are synthesized. `{ instrument: "tuba", note, seconds }` plays a recorded instrument instead; `Instrument` in
+`packages/core/src/types.ts` lists them. Those are single notes under a free licence (`packages/audio/NOTICES.md`), so nobody can
+claim a video for its music. Keep it that way: no meme clips, and tunes in `@reels/tunes` must be long out of copyright or our own. Add `reverb: 0.3` to a sound to place it in a room.
 `note` is a MIDI number (60 = middle C). For your own samples use `{ file: "sounds/hit.wav" }`, relative to the
 simulation folder; files must be 16-bit, 48 kHz WAV. Playing in the browser (dashboard, `npm run preview`) only
 supports the built-in sounds so far.

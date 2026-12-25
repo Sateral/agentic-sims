@@ -1,9 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SimRun, type SimEvent, type SoundCue } from "@reels/core";
-import { mixEvents, SAMPLE_RATE, SYLLABLES } from "@reels/audio";
+import { readFileSync } from "node:fs";
+import { INSTRUMENTS_FILE, loadInstruments, mixEvents, SAMPLE_RATE } from "@reels/audio";
 import { beat, music, resolve } from "@reels/tunes";
 import { discoverSimulations } from "../src/discover";
+
+loadInstruments(readFileSync(INSTRUMENTS_FILE));
 
 const STYLES = music.unwrap().options;
 type Rule = (ev: SimEvent, index: number, params: Record<string, unknown>) => SoundCue[];
@@ -26,19 +29,27 @@ for (const { def } of (await discoverSimulations()).values()) {
   });
 }
 
-test("bands only sing words that exist, and stay in the range of their instruments", () => {
+test("bands only use sounds that exist, and stay in the range of their instruments", () => {
+  const sounds = new Map<string, SoundCue>();
   for (const style of STYLES) {
     for (let song = 0; song < 40; song++) {
       for (const intensity of [0, 1, 2, 3]) {
-        for (let pulse = 0; pulse < 128; pulse++) {
+        for (let pulse = 0; pulse < 512; pulse++) {
           for (const cue of (beat as Rule)({ type: "beat", time: 0, data: { pulse, intensity, song } }, pulse, { music: style })) {
-            assert.ok("preset" in cue);
-            if (cue.say) assert.ok(cue.say in SYLLABLES, cue.say);
-            assert.ok(cue.note === undefined || (cue.note >= 28 && cue.note <= 110), `${style} ${song}: ${cue.preset} ${cue.note}`);
+            assert.ok(!("hush" in cue || "file" in cue));
+            assert.ok(cue.note === undefined || (cue.note >= 21 && cue.note <= 113), `${style} ${song}: ${JSON.stringify(cue)}`);
+            // One of each instrument and each word is enough.
+            if ("instrument" in cue) sounds.set(cue.instrument, cue);
+            else if (cue.say) sounds.set(cue.say, cue);
           }
         }
       }
     }
+  }
+  assert.ok(sounds.size > 30);
+  for (const cue of sounds.values()) {
+    const mix = mixEvents({ events: [{ type: "sound", time: 0.1 }], sounds: { sound: cue }, durationSeconds: 1 });
+    assert.ok(mix.some((v) => Math.abs(v) > 0.02), `${JSON.stringify(cue)} is silent`);
   }
 });
 
@@ -55,7 +66,7 @@ test("a hush turns the backing music down, and nothing else", () => {
   assert.ok(rms(loud, 1.3, 1.9) > 0.8 * rms(loud, 0.2, 0.9));
 });
 
-test("a band ends on a honk, calm music does not", () => {
-  const honks = (style: string) => (resolve as Rule)({ type: "resolve", time: 0, data: { song: 1 } }, 0, { music: style }).some((c) => "preset" in c && c.preset === "honk");
-  assert.deepEqual(STYLES.map(honks), STYLES.map((s) => s !== "calm"));
+test("made-up bands end on a honk", () => {
+  const ending = (style: string) => (resolve as Rule)({ type: "resolve", time: 0, data: { song: 1 } }, 0, { music: style });
+  for (const style of ["computer", "doowop", "cats", "kazoo", "recorder"]) assert.ok(ending(style).some((c) => "preset" in c && c.preset === "honk"), style);
 });

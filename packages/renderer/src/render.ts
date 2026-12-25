@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { resolveVideo, SimRun, timelineOf } from "@reels/core";
-import { mixEvents, SAMPLE_RATE } from "@reels/audio";
+import { INSTRUMENTS_FILE, loadInstruments, mixEvents, SAMPLE_RATE } from "@reels/audio";
 import { decodeWav, encodeWav } from "@reels/audio/wav";
 import { capture, type CaptureOptions } from "./capture";
 import { getSimulation, REPO_ROOT } from "./discover";
@@ -53,6 +53,7 @@ export async function renderVideo(opts: RenderOptions): Promise<RenderOutput> {
     }
 
     const seconds = frames / video.fps;
+    loadInstruments(readFileSync(INSTRUMENTS_FILE));
     const audio = mixEvents({
       events,
       sounds: def.sounds ?? {},
