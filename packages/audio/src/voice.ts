@@ -137,9 +137,9 @@ export function resonance(f: number, center: number, width: number): number {
   return 1 / Math.hypot(1 - r * r, (r * width) / center);
 }
 
-/** Makes the loudest sample 0.8, so that instruments start out about equally loud. */
-export function normalize(out: Float32Array): Float32Array {
+/** Gives every sound the same loudest sample, so that instruments start out about equally loud. */
+export function normalize(out: Float32Array, loudest = 0.8): Float32Array {
   const peak = out.reduce((m, v) => Math.max(m, Math.abs(v)), 1e-6);
-  for (let i = 0; i < out.length; i++) out[i] *= 0.8 / peak;
+  for (let i = 0; i < out.length; i++) out[i] *= loudest / peak;
   return out;
 }

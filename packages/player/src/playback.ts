@@ -1,5 +1,6 @@
 import { mixEvents, SAMPLE_RATE } from "@reels/audio";
 import { SimRun, type RunOptions, type SimulationDefinition } from "@reels/core";
+import { fetchInstruments } from "./instruments";
 import { createPlayer } from "./player";
 
 export interface PlaybackOptions {
@@ -33,6 +34,7 @@ const CATCH_UP_MS = 40;
  */
 export async function createPlayback(def: SimulationDefinition, options: RunOptions, playback: PlaybackOptions): Promise<Playback> {
   const { audio, output = audio.destination, scale, onTime, onEnd } = playback;
+  await fetchInstruments();
   const whole = new SimRun(def, options).runToEnd();
   const { fps } = whole.video;
   const seconds = (whole.frame + 1) / fps;

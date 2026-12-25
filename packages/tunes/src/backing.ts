@@ -1,5 +1,5 @@
 import type { SimEvent, SoundCue } from "@reels/core";
-import { either, member } from "./silly";
+import { either } from "./music";
 
 const num = (ev: SimEvent, key: string) => Number(ev.data?.[key] ?? 0);
 
@@ -7,11 +7,8 @@ const padOf = (ev: SimEvent) => String(ev.data?.pad ?? "").split(",").map(Number
 
 /** Quiet chord and bass underneath. */
 export const chord = either(calmChord, (ev, band) => [
-  { ...member(band, 1, num(ev, "bass") + 24, 0.3), gain: 0.3, music: true },
-  ...padOf(ev).map((note, i): SoundCue => ({
-    ...(band === "cats" ? { preset: "pluck", note } : band === "kazoo" ? { preset: "accordion", note, seconds: 0.25 } : { preset: "voice", say: "ooh", note, seconds: Math.min(1.6, num(ev, "seconds")) }),
-    gain: 0.09, pan: (i - 1) * 0.5, reverb: 0.25, music: true,
-  })),
+  { ...band.member(1, num(ev, "bass") + 24, 0.3), gain: 0.3, music: true },
+  ...padOf(ev).map((note, i): SoundCue => ({ ...band.pad(note, num(ev, "seconds")), gain: 0.09, pan: (i - 1) * 0.5, reverb: 0.25, music: true })),
 ]);
 
 function calmChord(ev: SimEvent): SoundCue[] {
@@ -27,11 +24,13 @@ function calmChord(ev: SimEvent): SoundCue[] {
 /** The rising run that closes the video; its last note rings out as a chord. */
 export const run = either(calmRun, (ev, band, i) => {
   const pitch = num(ev, "pitch");
-  if (!ev.data?.last) return [{ ...member(band, i, pitch, 0.12), gain: 0.32, reverb: 0.2 }];
+  if (!ev.data?.last) return [{ ...band.member(i, pitch, 0.12), gain: 0.32, reverb: 0.2 }];
+  // The run ends on the home note, between G below C and F# above it.
+  const key = ((pitch + 5) % 12) - 5;
   return [
-    ...[0, -5, -12].map((d, k): SoundCue => ({ ...member(band, 0, pitch + d, 0.9), gain: 0.24, pan: (k - 1) * 0.4, reverb: 0.3 })),
+    ...[0, -5, -12].map((d, k): SoundCue => ({ ...band.member(0, pitch + d, 0.9), gain: 0.24, pan: (k - 1) * 0.4, reverb: 0.3 })),
     { preset: "splash", gain: 0.22 },
-    { preset: "honk", note: 60, gain: 0.4, delay: 0.95 },
+    ...band.tag(key, 0.95),
   ];
 });
 

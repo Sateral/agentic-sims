@@ -1,26 +1,16 @@
 /**
- * Silly music. A band is an arrangement of eight bars or so, written down as sounds per sixteenth note, that repeats
- * a semitone higher every time. Its clock is the shared one of 120 BPM (`track.BEAT`).
+ * Bands of made-up instruments and voices. Each plays an arrangement of eight bars or so, written down as sounds per
+ * sixteenth note, that repeats a semitone higher every time. Its clock is the shared one of 120 BPM (`track.BEAT`).
  */
-import { z } from "zod";
-import { createRng, track, type Rng, type SimEvent, type SoundCue, type SoundRule } from "@reels/core";
+import { createRng, track, type Rng, type SoundCue } from "@reels/core";
+import type { Band } from "./band";
 import { getTune, type Chord, type TuneId } from "./tunes";
 
-const BANDS = ["doowop", "cats", "kazoo", "recorder"] as const;
-export type Band = (typeof BANDS)[number];
+type Silly = "doowop" | "cats" | "kazoo" | "recorder";
 
-/** The "Music" setting. Calm stays the default, because videos made before this setting existed had that. */
-export const music = z.enum(["calm", ...BANDS]).default("calm").meta({
-  title: "Music",
-  labels: { calm: "Calm", doowop: "Doo-wop nonsense", cats: "Cat choir", kazoo: "Kazoo marching band", recorder: "Terrible recorder" },
-});
-export type Music = z.infer<typeof music>;
-
-/** For automatic videos, which are always silly. */
-export const pickBand = (rng: Rng): Band => rng.pick(BANDS);
-
-/** Famous tunes that suit each band. Doo-wop makes up its own. */
-export const TUNES_OF: Record<Exclude<Band, "doowop">, readonly Exclude<TuneId, "original">[]> = {
+/** Famous tunes that suit each band. Doo-wop makes up its own, except for bounces: made-up tunes are nothing to wait for. */
+const TUNES_OF: Record<Silly, readonly Exclude<TuneId, "original">[]> = {
+  doowop: ["ode", "mountain", "cancan"],
   cats: ["ode", "mountain", "cancan"],
   kazoo: ["cancan", "tell", "mountain"],
   recorder: ["ode", "mountain", "tell"],
@@ -41,12 +31,11 @@ const SIXTEENTH = track.BEAT / 4;
 /** Off-beats come late in swing. */
 const SWING = 0.07;
 
-const bandOf = (params: Record<string, unknown>): Band | null => (BANDS.includes(params.music as Band) ? (params.music as Band) : null);
 const up = <T extends SoundCue>(cue: T, semitones: number): T => ("note" in cue && cue.note !== undefined ? { ...cue, note: cue.note + semitones } : cue);
 
 const scores = new Map<string, Score>();
 /** `fast` is the final sprint: the same tune at twice the speed. */
-function scoreOf(band: Band, song: number, fast: boolean): Score {
+function scoreOf(band: Silly, song: number, fast: boolean): Score {
   const id = `${band}:${song}:${fast}`;
   let score = scores.get(id);
   if (!score) {
@@ -151,7 +140,7 @@ function below(note: number, pad: number[]): number {
 
 // ---------------------------------------------------------------- Famous tunes, played badly
 
-function famous(band: Exclude<Band, "doowop">, rng: Rng, fast: boolean): Part[][] {
+function famous(band: Exclude<Silly, "doowop">, rng: Rng, fast: boolean): Part[][] {
   const tune = getTune(rng.pick(TUNES_OF[band]), 0, rng);
   // Tunes with sixteenth notes are fast enough already.
   const speed = fast && Math.min(...tune.notes.map((n) => n.beats)) >= 0.5 ? 2 : 1;
@@ -171,7 +160,7 @@ function famous(band: Exclude<Band, "doowop">, rng: Rng, fast: boolean): Part[][
 
 type Play = (from: number, cue: Pitched, lateSixteenths?: number) => void;
 
-function melody(band: Exclude<Band, "doowop">, rng: Rng, play: Play, pitch: number, seconds: number, first: boolean): void {
+function melody(band: Exclude<Silly, "doowop">, rng: Rng, play: Play, pitch: number, seconds: number, first: boolean): void {
   if (band === "cats") {
     // The big cat leads, and the kitten joins in an octave up.
     play(0, { preset: "meow", note: pitch, seconds: Math.min(0.6, Math.max(0.16, seconds * 0.92)), gain: 0.6, pan: -0.15, reverb: 0.2 });
@@ -198,7 +187,7 @@ function melody(band: Exclude<Band, "doowop">, rng: Rng, play: Play, pitch: numb
   }
 }
 
-function oompah(band: Band, add: (when: number, from: number, cue: Pitched) => void, n: number, { bass, pad }: Chord): void {
+function oompah(band: Silly, add: (when: number, from: number, cue: Pitched) => void, n: number, { bass, pad }: Chord): void {
   const beat = (n / 4) % 4;
   const low = bass > 47 ? bass - 12 : bass;
   // Root, then the fifth below or above it.
@@ -236,90 +225,70 @@ function oompah(band: Band, add: (when: number, from: number, cue: Pitched) => v
 // ---------------------------------------------------------------- Bounces that play a tune
 
 /** Up to four members per band, told apart by voice and octave, so that you can hear who is playing. */
-const MEMBERS: Record<Band, { preset: Pitched["preset"]; say?: string; octave: number }[]> = {
+const MEMBERS: Record<Silly, { preset: Pitched["preset"]; say?: string; octave: number }[]> = {
   doowop: [{ preset: "voice", say: "doo", octave: 0 }, { preset: "voice", say: "bom", octave: -1 }, { preset: "voice", say: "dee", octave: 0 }, { preset: "voice", say: "wah", octave: -1 }],
   cats: [{ preset: "meow", octave: 0 }, { preset: "meow", octave: -1 }, { preset: "meow", octave: 1 }, { preset: "meow", octave: 0 }],
   kazoo: [{ preset: "kazoo", octave: 0 }, { preset: "tuba", octave: -1 }, { preset: "accordion", octave: 0 }, { preset: "trombone", octave: -1 }],
   recorder: [{ preset: "recorder", octave: 0 }, { preset: "trombone", octave: -1 }, { preset: "recorder", octave: 1 }, { preset: "voice", say: "aah", octave: -1 }],
 };
 
-export function member(band: Band, who: number, note: number, seconds: number): Pitched {
-  const { preset, say, octave } = MEMBERS[band][who % 4];
-  return { preset, say, note: note + 12 * octave, seconds };
-}
-
-/** Which note of a famous tune the `i`th bounce plays. Doo-wop borrows one too: made-up tunes are nothing to wait for. */
-export function bounceTune(band: Band, song: number, i: number): number {
-  const rng = createRng(song, "bounce");
-  const { notes } = getTune(rng.pick(band === "doowop" ? TUNES_OF.cats : TUNES_OF[band]), rng.int(-3, 1), rng);
-  return notes[i % notes.length].pitch;
-}
-
-// ---------------------------------------------------------------- Sound rules for simulations with a clock
-
-const num = (ev: SimEvent, key: string) => Number(ev.data?.[key] ?? 0);
-
-/** Uses `calm` when the music setting says so, and `silly` otherwise. */
-export const either =
-  (calm: SoundRule, silly: (ev: SimEvent, band: Band, index: number, params: Record<string, unknown>) => SoundCue[]): SoundRule =>
-  (ev, index, params) => {
-    const band = bandOf(params);
-    if (band) return silly(ev, band, index, params);
-    return typeof calm === "function" ? calm(ev, index, params) : calm;
-  };
-
-/** One sixteenth note of the band, for `beat` events with { pulse, intensity, song } as in `track`. */
-export const beat = either(track.beat, (ev, band) => {
-  const intensity = num(ev, "intensity");
-  const { at, key } = scoreOf(band, num(ev, "song"), intensity >= 3);
-  const pulse = num(ev, "pulse");
-  // Every time around is a semitone higher, up to a point.
-  const higher = Math.min(4, Math.floor(pulse / at.length)) + key;
-  return at[pulse % at.length].filter((p) => p.from <= intensity).map(({ from, ...cue }) => ({ ...up(cue, higher), music: true }));
-});
-
-const keyOf = (ev: SimEvent, band: Band) => scoreOf(band, num(ev, "song"), false).key;
-
 /** Something short in the band's own voice. */
-function shout(band: Band, note: number, seconds: number, gain: number, say = "bah"): SoundCue {
+function shout(band: Silly, note: number, seconds: number, gain: number, say = "bah"): SoundCue {
   if (band === "doowop") return { preset: "voice", say, note, seconds, gain, reverb: 0.2 };
   if (band === "cats") return { preset: "meow", note, seconds: Math.max(0.2, seconds), gain, reverb: 0.2 };
   return { preset: band, note, seconds, gain, reverb: 0.2 };
 }
 
-export const count = either(track.count, (ev, band) => {
-  const note = [67, 69, 71][3 - num(ev, "n")] + keyOf(ev, band);
-  return [shout(band, note, 0.2, 0.45), shout(band, note - 12, 0.2, 0.25), { preset: "kick", gain: 0.35 }];
-});
-
-export const go = either(track.go, (ev, band) => {
-  const key = keyOf(ev, band);
-  return [...[72, 76, 79].map((note) => shout(band, note + key, 0.4, 0.2, "wow")), { preset: "splash", gain: 0.2 }];
-});
-
-/** Someone is out: the band stops to laugh at them. `last` is when only the winner is left. */
-export function flop(band: Band, note: number, last: boolean): SoundCue[] {
-  const thump: SoundCue = { preset: "kick", gain: 0.7, reverb: 0.3 };
-  if (last) return [thump, { preset: "splash", gain: 0.25 }, { preset: "slide", note: note + 24, seconds: 0.45, gain: 0.25 }];
-  const fall = [0, -1, -2, -3];
-  const lengths = [0.2, 0.2, 0.2, 0.65];
-  const say = "wah";
-  const wail = fall.map((d, i): SoundCue => ({
-    ...(band === "doowop" ? { preset: "voice" as const, say: i === 3 ? "no" : say } : { preset: band === "cats" ? ("meow" as const) : ("trombone" as const) }),
-    note: note + d, seconds: lengths[i], gain: 0.42, reverb: 0.2, delay: 0.12 + i * 0.22,
-  }));
-  return [{ hush: 1.45 }, thump, ...wail];
-}
-
-/** The end: everyone lands on the home chord, and someone honks. */
-export const resolve = either(track.resolve, (ev, band) => {
-  const key = keyOf(ev, band);
-  return [
+const silly = (id: Silly, title: string): Band => ({
+  title,
+  tunes: TUNES_OF[id],
+  key: (song) => scoreOf(id, song, false).key,
+  play(song, pulse, intensity) {
+    const { at, key } = scoreOf(id, song, intensity >= 3);
+    // Every time around is a semitone higher, up to a point.
+    const higher = Math.min(4, Math.floor(pulse / at.length)) + key;
+    return at[pulse % at.length].filter((p) => p.from <= intensity).map(({ from, ...cue }) => up(cue, higher));
+  },
+  member(who, note, seconds) {
+    const { preset, say, octave } = MEMBERS[id][who % 4];
+    return { preset, say, note: note + 12 * octave, seconds };
+  },
+  pad(note, seconds) {
+    if (id === "cats") return { preset: "pluck", note };
+    if (id === "kazoo") return { preset: "accordion", note, seconds: 0.25 };
+    return { preset: "voice", say: "ooh", note, seconds: Math.min(1.6, seconds) };
+  },
+  count(key, n) {
+    const note = [67, 69, 71][3 - n] + key;
+    return [shout(id, note, 0.2, 0.45), shout(id, note - 12, 0.2, 0.25), { preset: "kick", gain: 0.35 }];
+  },
+  go: (key) => [...[72, 76, 79].map((note) => shout(id, note + key, 0.4, 0.2, "wow")), { preset: "splash", gain: 0.2 }],
+  lead: (_, pan) => [{ preset: "slide", note: 88, seconds: 0.22, gain: 0.2, pan, reverb: 0.2 }],
+  flop(key, last) {
+    const thump: SoundCue = { preset: "kick", gain: 0.7, reverb: 0.3 };
+    if (last) return [thump, { preset: "splash", gain: 0.25 }, { preset: "slide", note: 86, seconds: 0.45, gain: 0.25 }];
+    const lengths = [0.2, 0.2, 0.2, 0.65];
+    const wail = lengths.map((seconds, i): SoundCue => ({
+      ...(id === "doowop" ? { preset: "voice" as const, say: i === 3 ? "no" : "wah" } : { preset: id === "cats" ? ("meow" as const) : ("trombone" as const) }),
+      note: 62 + key - i, seconds, gain: 0.42, reverb: 0.2, delay: 0.12 + i * 0.22,
+    }));
+    return [{ hush: 1.45 }, thump, ...wail];
+  },
+  finish: (key) => [
     { preset: "tuba", note: 48 + key, seconds: 0.5, gain: 0.3 },
     { preset: "kick", gain: 0.6 },
     { preset: "splash", gain: 0.25, reverb: 0.3 },
-    ...[60, 64, 67, 72].map((note, i) => ({ ...shout(band, note + key, 0.9, 0.22, "yeah"), pan: (i - 1.5) * 0.35 }) as SoundCue),
-    // Shave and a haircut would be too much. One honk is just right.
-    { preset: "honk", note: 60 + key, gain: 0.4, delay: 1.35 },
-  ];
+    ...[60, 64, 67, 72].map((note, i): SoundCue => ({ ...shout(id, note + key, 0.9, 0.22, "yeah"), pan: (i - 1.5) * 0.35 })),
+    ...honk(key, 1.35),
+  ],
+  tag: honk,
 });
+
+const honk = (key: number, delay: number): SoundCue[] => [{ preset: "honk", note: 60 + key, gain: 0.4, delay }];
+
+export const SILLY = {
+  doowop: silly("doowop", "Doo-wop nonsense"),
+  cats: silly("cats", "Cat choir"),
+  kazoo: silly("kazoo", "Kazoo marching band"),
+  recorder: silly("recorder", "Terrible recorder"),
+};

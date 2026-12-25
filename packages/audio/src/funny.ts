@@ -4,7 +4,7 @@ import { midiToHz, SAMPLE_RATE } from "./pitch";
 import type { Preset } from "./synth";
 import { normalize, resonance } from "./voice";
 
-export const FUNNY: ReadonlySet<Preset> = new Set(["kazoo", "tuba", "trombone", "recorder", "accordion", "honk", "boing", "slide", "wood", "splash"]);
+export const FUNNY: ReadonlySet<Preset> = new Set(["kazoo", "tuba", "trombone", "recorder", "accordion", "honk", "boing", "slide", "wood", "splash", "beep"]);
 
 const TAU = 2 * Math.PI;
 const buffer = (seconds: number) => new Float32Array(Math.ceil(seconds * SAMPLE_RATE));
@@ -125,6 +125,10 @@ export function funny(preset: Preset, note: number, seconds: number): Float32Arr
         out[i] = (Math.sin(TAU * phase) + 0.1 * Math.sin(2 * TAU * phase) + 0.12 * air) * swell(t, length, 0.02, 0.05);
       }
       return normalize(out);
+    }
+    case "beep": {
+      // What a computer from 1980 calls music: a square wave, switched on and off.
+      return normalize(reed(seconds, 0.02, () => f, (h) => (Math.round(h / f) % 2) / (1 + (h / 2600) ** 2), (t) => swell(t, seconds, 0.003, 0.02) * (0.6 + 0.4 * Math.exp(-t / 0.06))));
     }
     case "wood": {
       const out = buffer(0.09);

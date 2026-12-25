@@ -1,5 +1,5 @@
 import { maths, type Rng, type SimEvent, type SoundCue } from "@reels/core";
-import { either, member } from "@reels/tunes";
+import { either } from "@reels/tunes";
 import { FREE, type Board } from "../board";
 import { makePaw, PAUSE, PAW, PEEK, SWAT_SECONDS, VISIT_SECONDS, type Swat, type Visit } from "./paw";
 import { collect, defineWeapon, spotOf, type Hit, type Sight, type Spot } from "./weapon";
@@ -83,7 +83,8 @@ const swat = either(calmSwat, (ev, band) => [
   { preset: "whoosh", gain: 0.16, pan: panOf(ev) },
   { preset: "kick", gain: 0.7, reverb: 0.2 },
   { preset: "boing", note: 45, gain: 0.5, pan: panOf(ev) },
-  ...(band === "cats" ? [{ ...member(band, 1, 62, 0.35), gain: 0.4, pan: panOf(ev), delay: 0.12 }] : []),
+  // Someone in the band has an opinion about it, and in a cat choir that is a cat.
+  { ...band.member(1, 62, 0.35), gain: 0.4, pan: panOf(ev), delay: 0.12 },
 ]);
 
 function calmSwat(ev: SimEvent): SoundCue[] {

@@ -1,3 +1,4 @@
 export * from "./tunes";
 export * from "./backing";
-export * from "./silly";
+export * from "./music";
+export type { Band } from "./band";
