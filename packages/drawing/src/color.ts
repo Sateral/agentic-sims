@@ -1,4 +1,24 @@
-import type { Look } from "./look";
+import type { Look } from "@reels/core";
+import { clamp } from "./ease";
+
+/** Text and highlights on a dark background. Pure white glares there. */
+export const CHALK = 0xf2f1ee;
+/** How much of its colour something keeps on a dark background once nothing happens to it any more. */
+export const DIM = 0.42;
+
+/** `t` of colour b over a. */
+export function mix(a: number, b: number, t: number): number {
+  const ch = (s: number) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t) << s;
+  return ch(16) | ch(8) | ch(0);
+}
+
+/** From cold to as hot as it gets. Never white, so that a lot of it does not glare. */
+const HEAT = [0x3a1a16, 0x8c2218, 0xe23d1c, 0xff7a1f, 0xffb52e, 0xffe27a];
+export function heatColor(heat: number): number {
+  const at = clamp(heat) * (HEAT.length - 1);
+  const low = Math.min(HEAT.length - 2, Math.floor(at));
+  return mix(HEAT[low], HEAT[low + 1], at - low);
+}
 
 /** Hue ranges, in degrees, that work as backgrounds: violet to brick red, and green to teal. */
 const HUES = [

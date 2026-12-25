@@ -45,6 +45,7 @@ Imports only point down this list.
 | `packages/audio` | Turns events into sound, with synthesized and recorded instruments (`NOTICES.md` has their licences). Runs in the browser too; only `@reels/audio/wav` needs Node |
 | `simulations/*` | One folder per simulation, found automatically |
 | `packages/tunes` | Melodies and backing music that simulations share |
+| `packages/drawing` | What views share: colours, easing, text, lights, sparks, smoke, confetti. A view that needs something another one has moves it here |
 | `packages/core` | The simulation contract, the fixed-step runner, seeded randomness, maths that is the same on every machine, the worker API's messages. Imports nothing of ours |
 
 The dashboard also runs the simulations' logic, to check settings and predict how long a video will be.
@@ -64,10 +65,13 @@ The sound of the whole run is made first and is the clock; the picture follows i
 ## Code versions
 
 `engineVersions` (`packages/core/src/version.ts`) hashes a simulation's folder together with the code all simulations
-share. The dashboard fixes these hashes when it is built and stores one with every recipe. A worker sends its own hashes
+share, leaving out what only people read (`.md`). The dashboard fixes these hashes when it is built and stores one with every recipe. A worker sends its own hashes
 when it asks for work and is only handed renders that match, so changing one simulation never affects renders of another.
-A render that matches nothing stays queued and its page says why. Retrying makes the recipe again with the dashboard's
-current code.
+A render that matches nothing stays queued and its page says why. Retrying keeps its recipe, for the dashboard's current code.
+
+Code changes and old recipes stay, so a setting that did not exist yet gets the value that videos had before it
+(`restoreRecipe` in `packages/core/src/recipe.ts`). Playing an old video, "Render again" and retrying all go through that, and
+`replay.test.ts` holds real videos against it.
 
 ## Worker API
 

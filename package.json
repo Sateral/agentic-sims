@@ -16,6 +16,7 @@
     "sims": "tsx packages/renderer/src/cli.ts list",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "tsx --test \"packages/*/test/*.test.ts\"",
+    "test:draw": "tsx --test \"packages/*/test/browser/*.test.ts\"",
     "db:generate": "npm run generate -w @reels/db",
     "db:migrate": "npm run migrate -w @reels/db",
     "db:studio": "npm run studio -w @reels/db",

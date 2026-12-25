@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNotNull, isNull, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, isNull, sql, sum, type SQL } from "drizzle-orm";
 import { db, metricSnapshots, posts, renders } from "@reels/db";
 
 export const RANGES = { "7": "Last 7 days", "30": "Last 30 days", "90": "Last 90 days", all: "All time" } as const;
@@ -43,62 +43,68 @@ export async function getAnalytics(f: Filters) {
   if (f.platform) where.push(eq(posts.platform, f.platform));
   if (f.clip) where.push(f.clip === "with" ? isNotNull(renders.clip) : isNull(renders.clip));
 
-  const published = await db()
-    .select({ post: posts, sim: renders.sim, clip: renders.clip, deletedAt: renders.deletedAt })
-    .from(posts)
+  // The newest measurement of each post.
+  const latest = db()
+    .select()
+    .from(metricSnapshots)
+    .where(eq(metricSnapshots.postId, posts.id))
+    .orderBy(desc(metricSnapshots.takenAt))
+    .limit(1)
+    .as("latest");
+  // How much each measurement adds to the one before. Added up in the database, as there are about 90 for every post.
+  const growth = db()
+    .select({
+      day: sql<string>`to_char(${metricSnapshots.takenAt} at time zone 'utc', 'YYYY-MM-DD')`.as("day"),
+      views: sql<number>`${metricSnapshots.views} - lag(${metricSnapshots.views}, 1, 0) over (partition by ${metricSnapshots.postId} order by ${metricSnapshots.takenAt})`.as("grown"),
+    })
+    .from(metricSnapshots)
+    .innerJoin(posts, eq(metricSnapshots.postId, posts.id))
     .innerJoin(renders, eq(posts.renderId, renders.id))
     .where(and(...where))
-    .orderBy(desc(posts.publishedAt));
+    .as("growth");
+  const [rows, grown] = await Promise.all([
+    db()
+      .select({
+        id: posts.id,
+        renderId: posts.renderId,
+        deleted: sql<boolean>`${renders.deletedAt} is not null`,
+        title: posts.title,
+        url: posts.url,
+        platform: posts.platform,
+        sim: renders.sim,
+        clip: sql<boolean>`${renders.clip} is not null`,
+        publishedAt: sql<Date>`${posts.publishedAt}`.mapWith(posts.publishedAt),
+        views: sql<number>`coalesce(${latest.views}, 0)`,
+        likes: sql<number>`coalesce(${latest.likes}, 0)`,
+        comments: sql<number>`coalesce(${latest.comments}, 0)`,
+        shares: sql<number>`coalesce(${latest.shares}, 0)`,
+        avgViewPercent: latest.avgViewPercent,
+        measuredAt: latest.takenAt,
+      })
+      .from(posts)
+      .innerJoin(renders, eq(posts.renderId, renders.id))
+      .leftJoinLateral(latest, sql`true`)
+      .where(and(...where))
+      .orderBy(desc(posts.publishedAt)) satisfies Promise<PostStats[]>,
+    db().select({ day: growth.day, views: sum(growth.views).mapWith(Number) }).from(growth).groupBy(growth.day),
+  ]);
 
-  const ids = published.map((p) => p.post.id);
-  const snapshots = ids.length
-    ? await db()
-        .select()
-        .from(metricSnapshots)
-        .where(inArray(metricSnapshots.postId, ids))
-        .orderBy(metricSnapshots.takenAt)
-    : [];
-
-  // Latest snapshot per post (snapshots are sorted oldest first).
-  const latest = new Map(snapshots.map((s) => [s.postId, s]));
-  const rows: PostStats[] = published.map(({ post, sim, clip, deletedAt }) => {
-    const s = latest.get(post.id);
-    return {
-      id: post.id,
-      renderId: post.renderId,
-      deleted: deletedAt !== null,
-      title: post.title,
-      url: post.url,
-      platform: post.platform,
-      sim,
-      clip: clip !== null,
-      publishedAt: post.publishedAt!,
-      views: s?.views ?? 0,
-      likes: s?.likes ?? 0,
-      comments: s?.comments ?? 0,
-      shares: s?.shares ?? 0,
-      avgViewPercent: s?.avgViewPercent ?? null,
-      measuredAt: s?.takenAt ?? null,
-    };
-  });
-
-  // Total views at the end of each day: every post counts its last known value up to that day.
-  // Start at the first publish in view rather than the range start, so the line has no long flat lead-in.
+  // Total views at the end of each day. Starts at the first publish in view rather than the range start, so the line has
+  // no long flat lead-in.
   const first = Math.min(...rows.map((r) => r.publishedAt.getTime()), Date.now());
-  const today = startOfDay(Date.now());
-  const current = new Map<string, number>();
+  const grownOn = new Map(grown.map((g) => [g.day, g.views]));
   const daily: { day: string; views: number }[] = [];
-  let i = 0;
-  for (let day = startOfDay(first); day <= today; day += DAY) {
-    for (; i < snapshots.length && snapshots[i].takenAt.getTime() < day + DAY; i++) current.set(snapshots[i].postId, snapshots[i].views);
-    daily.push({ day: new Date(day).toISOString().slice(0, 10), views: [...current.values()].reduce((a, b) => a + b, 0) });
+  let views = 0;
+  for (let time = startOfDay(first); time <= Date.now(); time += DAY) {
+    const day = new Date(time).toISOString().slice(0, 10);
+    daily.push({ day, views: (views += grownOn.get(day) ?? 0) });
   }
 
   const groupKey = (r: PostStats) => (f.group === "sim" ? r.sim : f.group === "platform" ? r.platform : r.clip ? "With clip" : "No clip");
   const groups = new Map<string, PostStats[]>();
   for (const r of rows) groups.set(groupKey(r), [...(groups.get(groupKey(r)) ?? []), r]);
   const byGroup = [...groups]
-    .map(([label, items]) => ({ label, posts: items.length, avgViews: Math.round(sum(items, "views") / items.length) }))
+    .map(([label, items]) => ({ label, posts: items.length, avgViews: Math.round(total(items, "views") / items.length) }))
     .sort((a, b) => b.avgViews - a.avgViews);
 
   const retention = rows.filter((r) => r.avgViewPercent !== null);
@@ -108,13 +114,13 @@ export async function getAnalytics(f: Filters) {
     byGroup,
     totals: {
       posts: rows.length,
-      views: sum(rows, "views"),
-      avgViews: rows.length ? Math.round(sum(rows, "views") / rows.length) : 0,
-      avgViewPercent: retention.length ? sum(retention, "avgViewPercent") / retention.length : null,
+      views: total(rows, "views"),
+      avgViews: rows.length ? Math.round(total(rows, "views") / rows.length) : 0,
+      avgViewPercent: retention.length ? total(retention, "avgViewPercent") / retention.length : null,
     },
   };
 }
 
-function sum<K extends keyof PostStats>(rows: PostStats[], key: K) {
-  return rows.reduce((total, r) => total + Number(r[key] ?? 0), 0);
+function total<K extends keyof PostStats>(rows: PostStats[], key: K) {
+  return rows.reduce((so, r) => so + Number(r[key] ?? 0), 0);
 }

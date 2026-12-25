@@ -6,8 +6,11 @@
  * Lengths are in circle radii and seen from the middle of the circle. Times are in seconds since the weapon
  * strikes, and negative before that.
  */
-import { maths, type Rng, type SoundRule, type ViewContext } from "@reels/core";
-import { FREE, type Board } from "../board";
+import { maths, type Rng, type SoundRule } from "@reels/core";
+import type { Layer, Pixi } from "@reels/drawing";
+import type { Board } from "../board";
+
+export { scatter } from "@reels/core";
 
 export interface Spot {
   x: number;
@@ -51,11 +54,11 @@ export interface Moment {
 
 /** What a weapon draws on. In both layers the middle of the circle is at 0, 0. */
 export interface Scene {
-  pixi: ViewContext<unknown>["pixi"];
+  pixi: Pixi;
   /** Lies on the board and shakes with it, below the tiles that fly off. */
-  ground: InstanceType<ViewContext<unknown>["pixi"]["Container"]>;
+  ground: Layer;
   /** Above everything but text. */
-  sky: InstanceType<ViewContext<unknown>["pixi"]["Container"]>;
+  sky: Layer;
   /** Pixels per circle radius. */
   radius: number;
   /** The edges of the screen, in pixels from the middle of the circle. */
@@ -129,13 +132,4 @@ export function placeIn({ board, owner, target }: Sight, reach: number, rng: Rng
     if (near > most) [most, best] = [near, spot];
   }
   return best;
-}
-
-/** Luck that depends on nothing but `k` and `salt`: 0 to 1. For details that no plan needs to know about. */
-export function scatter(k: number, salt = 0): number {
-  // Whole numbers only: a sine differs in its last digits between Node and browsers.
-  let h = Math.imul(k + 1, 0x9e3779b1) ^ Math.imul(Math.round(salt * 1000) + 1, 0x85ebca6b);
-  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
-  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
-  return ((h ^ (h >>> 15)) >>> 0) / 2 ** 32;
 }
