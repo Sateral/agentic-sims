@@ -62,6 +62,11 @@ export const params = z.object({
     description: "Without a safe time, two fighters can get stuck swapping the same square.",
     labels: { safe: "Safe for a moment", open: "Can be taken back at once" },
   }),
+  lines: z.enum(["thin", "thick"]).default("thin").meta({
+    title: "Lines",
+    description: "Thin lines are erratic and cut everything to pieces. Thick ones swell after they strike, and are easier to follow.",
+    labels: { thin: "Thin and erratic", thick: "Thick and clear" },
+  }),
   paint: z.enum(PAINT_STYLES).default("grow").meta({
     title: "Square style",
     description: "How a square takes on a new colour.",
@@ -232,7 +237,7 @@ function findBattle(p: Params, ids: FighterId[], board: Board, rng: Rng): Battle
   const wanted = p.winner === "any" ? -1 : SLOTS.indexOf(p.winner);
   // The first number stands for the seed.
   let turned = rng.range(0, Math.PI * 2);
-  const key = JSON.stringify([turned, ids, wanted, p.size, attacksOf(p), p.cats, p.taken, p.duel]);
+  const key = JSON.stringify([turned, ids, wanted, p.size, attacksOf(p), p.cats, p.taken, p.duel, p.lines]);
   if (latest?.key === key) return latest.battle;
   const middle = (p.size - 1) / 2;
   let best: Battle | null = null;
@@ -250,7 +255,7 @@ function findBattle(p: Params, ids: FighterId[], board: Board, rng: Rng): Battle
       const angle = turned + (k * Math.PI * 2) / ids.length;
       return Math.round(middle + out * maths.sin(angle)) * p.size + Math.round(middle + out * maths.cos(angle));
     });
-    const battle = fight(board, ids, starts, rng.fork(`battle${i}`), i < GIVE_UP ? wanted : -1, { weapons: attacksOf(p), cats: p.cats, safe: p.taken === "safe", surges: p.duel === "surges" });
+    const battle = fight(board, ids, starts, rng.fork(`battle${i}`), i < GIVE_UP ? wanted : -1, { weapons: attacksOf(p), cats: p.cats, safe: p.taken === "safe", surges: p.duel === "surges", thick: p.lines === "thick" });
     if (!battle) continue;
     const s = score(battle, board.tiles.length);
     if (s < least) [least, best] = [s, battle];

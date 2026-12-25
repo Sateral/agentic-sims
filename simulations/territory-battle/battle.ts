@@ -70,6 +70,8 @@ export interface Rules {
   safe: boolean;
   /** The last two take turns painting faster, so that land keeps changing hands. */
   surges: boolean;
+  /** Fighters that draw lines draw thick ones, and leave fewer scraps behind. */
+  thick: boolean;
 }
 
 /** How long a taken square is safe, in turns per tile. */
@@ -80,7 +82,7 @@ const SURGE_TILES = 4;
 /** How likely the next surge goes to the one who is behind. */
 const COMEBACK = 0.7;
 /** How long a tile holds out with one rival on three sides, in turns per tile. Ten times as long in the beginning. */
-const HOLDS_OUT = 0.025;
+const HOLDS_OUT = { thin: 0.025, thick: 0.01 };
 /** With only two fighters the surges wait until there is land to win back. */
 const FIRST_SURGE = 0.3;
 
@@ -99,7 +101,7 @@ export function leaderOf(land: number[], current: number, tiles: number): number
  * its own land, or along the stroke it is drawing. Whoever does not hold more than the bar is out, and its land is free again.
  * With a `wanted` winner (not -1) it gives up as soon as that fighter is out.
  */
-export function fight(board: Board, ids: FighterId[], starts: number[], rng: Rng, wanted: number, { weapons, cats, safe, surges }: Rules): Battle | null {
+export function fight(board: Board, ids: FighterId[], starts: number[], rng: Rng, wanted: number, { weapons, cats, safe, surges, thick }: Rules): Battle | null {
   const { width, next, tiles } = board;
   const owner = new Int8Array(next.length).fill(FREE);
   const center = (next.length - 1) / 2;
@@ -142,7 +144,7 @@ export function fight(board: Board, ids: FighterId[], starts: number[], rng: Rng
       const t = k < 0 ? tile : next[tile][k];
       if (t < 0) continue;
       if (scattered && !besieged[t] && besieger(t) !== FREE) {
-        const holds = (HOLDS_OUT * tiles.length) / Math.min(1, Math.max(0.1, turn / tiles.length));
+        const holds = ((thick ? HOLDS_OUT.thick : HOLDS_OUT.thin) * tiles.length) / Math.min(1, Math.max(0.1, turn / tiles.length));
         besiege(t, turn + Math.ceil(holds * rng.range(0.5, 1.5)));
       }
       if (owner[t] === FREE) continue;
@@ -208,7 +210,7 @@ export function fight(board: Board, ids: FighterId[], starts: number[], rng: Rng
     // Everyone draws a direction, also those who do not need one: it keeps the luck of battles from before.
     const facing = rng.int(0, 3);
     const mind = fighterOf(id).enter({
-      board, start: starts[i], rng, facing,
+      board, start: starts[i], rng, thick, facing,
       ownLuck: () => rng.fork(`strokes${i}`),
       turn: () => turn,
       isFree: (tile) => owner[tile] === FREE,

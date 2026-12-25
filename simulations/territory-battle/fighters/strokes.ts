@@ -14,11 +14,16 @@ export interface Sight {
 /** Plans a stroke: the tiles a pen goes over, in order. It passes over those that it cannot paint. */
 export type Planner = (sight: Sight) => number[];
 
-interface Drawing {
+interface Pens {
   /** How many strokes it draws at the same time. More of them grow slower, as a turn is still one tile. */
   pens: number;
-  /** How far a stroke gets into a rival's land before it ends, as a share of the board's width. All the way if not given. */
+  /** How many tiles of rivals a stroke paints before it ends, as a share of the board's width. No limit if not given. */
   reach?: number;
+}
+
+interface Drawing extends Pens {
+  /** Used instead when lines are thick. Each stroke then has more tiles, so there should be fewer that reach further. */
+  thick?: Pens;
   /** Whether strokes fly over the land of rivals up to the `rival` tile, and leave a trail only where nobody owns any. */
   flies?: boolean;
   /** Called once for each battle. */
@@ -26,13 +31,14 @@ interface Drawing {
 }
 
 /** For fighters that draw shapes, and are recognised by them long before their name is read. */
-export function draws({ pens, reach = Infinity, flies = false, plan }: Drawing): Pick<Fighter, "scatters" | "enter"> {
+export function draws({ flies = false, plan, ...thin }: Drawing): Pick<Fighter, "scatters" | "enter"> {
   return {
     scatters: true,
     enter(field: Field): Mind {
       const { board, isFree, isTarget } = field;
+      const { pens, reach = Infinity } = (field.thick && thin.thick) || thin;
       const open = openTiles(field);
-      const planner = plan(makeCanvas(board, field.start, field.ownLuck()));
+      const planner = plan(makeCanvas(board, field.start, field.ownLuck(), field.thick));
       /** What each pen still has to go over, how many tiles of rivals it may still paint, and until where it flies. */
       const strokes = Array.from({ length: pens }, () => ({ path: [] as number[], at: 0, reach: 0, flight: 0 }));
       let next = 0;
@@ -75,11 +81,13 @@ export function draws({ pens, reach = Infinity, flies = false, plan }: Drawing):
 }
 
 export const TURN = Math.PI * 2;
+/** Half the width of thick lines where they are widest, as a share of the board's width. */
+const HALF = 0.0166;
 
 export type Canvas = ReturnType<typeof makeCanvas>;
 
 /** The board to draw on, in tiles, with the shapes that strokes are made of. Each adds its tiles to a path. */
-function makeCanvas(board: Board, start: number, rng: Rng) {
+function makeCanvas(board: Board, start: number, rng: Rng, thick: boolean) {
   const { width } = board;
   const inside = new Uint8Array(width * width);
   for (const t of board.tiles) inside[t] = 1;
@@ -98,6 +106,28 @@ function makeCanvas(board: Board, start: number, rng: Rng) {
   const line = (path: number[], x0: number, y0: number, x1: number, y1: number) => {
     const steps = Math.max(1, Math.ceil(maths.hypot(x1 - x0, y1 - y0) * 1.5));
     for (let k = 0; k <= steps; k++) dot(path, x0 + ((x1 - x0) * k) / steps, y0 + ((y1 - y0) * k) / steps);
+  };
+  /**
+   * Widens a line from its start to its end, if lines are thick; `halfAt` says how much at each part of it, from 0 to 1.
+   * The thin line stays first in the path, so it strikes and then swells.
+   */
+  const swell = (path: number[], halfAt: (part: number) => number) => {
+    if (!thick) return;
+    const thin = [...path];
+    const drawn = new Set(thin);
+    thin.forEach((t, k) => {
+      const half = width * HALF * halfAt(k / thin.length);
+      const around = Math.floor(half);
+      for (let dy = -around; dy <= around; dy++) {
+        for (let dx = -around; dx <= around; dx++) {
+          const [x, y] = [xOf(t) + dx, yOf(t) + dy];
+          const near = y * width + x;
+          if (maths.hypot(dx, dy) > half || !has(x, y) || drawn.has(near)) continue;
+          drawn.add(near);
+          path.push(near);
+        }
+      }
+    });
   };
   /** A disc, from its edge inwards or from its middle outwards, around the circle from `from`. */
   const disc = (path: number[], x: number, y: number, radius: number, inwards: boolean, from = 0) => {
@@ -118,5 +148,5 @@ function makeCanvas(board: Board, start: number, rng: Rng) {
     const [dx, dy] = [xOf(t) - home.x, yOf(t) - home.y];
     return maths.hypot(dx, dy) < 2 ? rng.range(0, TURN) : maths.atan2(dy, dx);
   };
-  return { board, width, rng, home, xOf, yOf, has, dot, line, disc, outward };
+  return { board, width, rng, thick, home, xOf, yOf, has, dot, line, swell, disc, outward };
 }

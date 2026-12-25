@@ -11,7 +11,7 @@ export const rocket: Fighter = {
   ...draws({
     pens: 3,
     flies: true,
-    plan: ({ width, rng, home, xOf, yOf, dot, disc }) => ({ rival }) => {
+    plan: ({ width, rng, thick, home, xOf, yOf, dot, disc }) => ({ rival }) => {
       const path: number[] = [];
       if (rival < 0) return path;
       const [x, y] = [xOf(rival), yOf(rival)];
@@ -22,7 +22,8 @@ export const rocket: Fighter = {
         const t = k / steps;
         dot(path, (1 - t) ** 2 * home.x + 2 * t * (1 - t) * bx + t * t * x, (1 - t) ** 2 * home.y + 2 * t * (1 - t) * by + t * t * y);
       }
-      disc(path, x, y, Math.max(2, width * rng.range(0.07, 0.12)), false);
+      // The blast has to keep up with what thick lines take.
+      disc(path, x, y, Math.max(2, width * (thick ? rng.range(0.085, 0.14) : rng.range(0.07, 0.12))), false);
       return path;
     },
   }),

@@ -11,10 +11,12 @@ export const lightning: Fighter = {
   ...draws({
     pens: 6,
     reach: 0.07,
+    thick: { pens: 2, reach: 1.4 },
     plan: (canvas) => ({ to }) => {
       const { width, rng, xOf, yOf, outward } = canvas;
       const path: number[] = [];
       bolt(canvas, path, xOf(to), yOf(to), outward(to) + rng.range(-0.6, 0.6), width * rng.range(0.15, 0.45), 2);
+      canvas.swell(path, (part) => 1 - 0.6 * part);
       return path;
     },
   }),

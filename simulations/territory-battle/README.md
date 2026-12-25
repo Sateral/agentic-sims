@@ -54,6 +54,8 @@ export const comet: Fighter = {
 - A fighter only says which square it would like next. The rules decide when it is its turn, what it may paint and when it
   is out, so no fighter can cheat. Everyone paints one square per turn; fast or strong fighters do not exist.
 - One that does not draw shapes gives `enter` instead: see `bfs.ts` and `spiral.ts` for short ones.
+- The "Lines" setting can ask for thick lines. A fighter that draws thin ones says how with `thick: { pens, reach }` and calls
+  `swell` on its path; see `lightning.ts`. Leave thin lines as they are, because videos already made use them.
 - Take all luck from the `rng` it is given, and sines and angles from `maths`.
 - Viewers know a fighter by its colour and the way it moves, so keep both once it has been in a video.
 - A new fighter in automatic videos changes which fighters a seed picks. Videos already made name theirs in their settings

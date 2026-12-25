@@ -15,6 +15,8 @@ export interface Field {
   rng: Rng;
   /** Luck of its own, for things it plans ahead. Ask once. */
   ownLuck: () => Rng;
+  /** Whether those who draw lines draw thick ones, which are easier to follow. */
+  thick: boolean;
   /** A random direction, from 0 to 3. */
   facing: number;
   turn: () => number;

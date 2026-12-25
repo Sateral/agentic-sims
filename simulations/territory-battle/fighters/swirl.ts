@@ -10,9 +10,10 @@ export const swirl: Fighter = {
   automatic: true,
   ...draws({
     pens: 1,
-    plan({ board, width, rng, home, xOf, yOf, dot }) {
+    plan({ board, width, rng, thick, home, xOf, yOf, dot }) {
       const band = Math.max(4, width * 0.1);
-      const gap = band / 4;
+      // The arm goes around so many times before the sweep.
+      const gap = band / (thick ? 2 : 4);
       const middle = (width - 1) / 2;
       const way = rng.sign();
       let inner = 0;
