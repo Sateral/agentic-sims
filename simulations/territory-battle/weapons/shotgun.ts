@@ -1,4 +1,4 @@
-import type { SimEvent } from "@reels/core";
+import { maths, type SimEvent } from "@reels/core";
 import { drawSparks, easeOut, makeLights, ramp, smooth } from "./effects";
 import { collect, defineWeapon, placeIn, scatter, type Scene, type Spot } from "./weapon";
 
@@ -43,8 +43,8 @@ export const shotgun = defineWeapon<Plan>({
     const target = placeIn(sight, 0.35, rng);
     // From any side but the top, where the gun would hide who has how much.
     const ways = Array.from({ length: 12 }, () => -rng.range(0.15, Math.PI - 0.15));
-    const muzzleOf = (angle: number) => ({ x: target.x - RANGE * Math.cos(angle), y: target.y - RANGE * Math.sin(angle) });
-    const outside = (angle: number) => Math.max(IN_VIEW, Math.hypot(muzzleOf(angle).x, muzzleOf(angle).y));
+    const muzzleOf = (angle: number) => ({ x: target.x - RANGE * maths.cos(angle), y: target.y - RANGE * maths.sin(angle) });
+    const outside = (angle: number) => Math.max(IN_VIEW, maths.hypot(muzzleOf(angle).x, muzzleOf(angle).y));
     const angle = ways.reduce((a, b) => (outside(b) < outside(a) ? b : a));
     const muzzle = muzzleOf(angle);
     const shots = SHOTS.map(() =>
@@ -52,7 +52,7 @@ export const shotgun = defineWeapon<Plan>({
         // Evenly spread with some luck, as it is never a line.
         const way = angle + (((k + rng.next()) / PELLETS) * 2 - 1) * SPREAD;
         const far = RANGE * rng.range(0.5, 1.7);
-        return { x: muzzle.x + far * Math.cos(way), y: muzzle.y + far * Math.sin(way), hole: rng.range(0.055, 0.105) };
+        return { x: muzzle.x + far * maths.cos(way), y: muzzle.y + far * maths.sin(way), hole: rng.range(0.055, 0.105) };
       }),
     );
     return { muzzle, angle, shots };
@@ -61,9 +61,9 @@ export const shotgun = defineWeapon<Plan>({
     collect(board, (spot, tile) => {
       for (let shot = 0; shot < shots.length; shot++) {
         for (const pellet of shots[shot]) {
-          const away = Math.hypot(spot.x - pellet.x, spot.y - pellet.y);
+          const away = maths.hypot(spot.x - pellet.x, spot.y - pellet.y);
           if (away > pellet.hole * (0.9 + 0.2 * scatter(tile))) continue;
-          const push = Math.atan2(pellet.y - muzzle.y, pellet.x - muzzle.x) + (scatter(tile, 1) - 0.5) * 1.2;
+          const push = maths.atan2(pellet.y - muzzle.y, pellet.x - muzzle.x) + (scatter(tile, 1) - 0.5) * 1.2;
           return { at: SHOTS[shot] + FLIGHT + 0.04 * (away / pellet.hole), push, burn: BURN * (0.5 + scatter(tile, 2)) };
         }
       }
@@ -109,13 +109,13 @@ function view({ pixi, sky, radius: R, dark }: Scene) {
     if (!plan || !gun.visible) return;
     const { angle, shots } = plan;
     const [mx, my] = [plan.muzzle.x * R, plan.muzzle.y * R];
-    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    const [cos, sin] = [maths.cos(angle), maths.sin(angle)];
 
     // In, kicked back by each shot, and out again.
     let back = 2.6 * R * (1 - easeOut((time + WARNING) / 0.55)) + 2.6 * R * smooth((time - LEAVE) / 0.5);
     let kick = 0;
-    let pumped = Math.sin(Math.PI * ramp(time, -0.55, -0.25)) + Math.sin(Math.PI * ramp(time, SHOTS[0] + 0.3, SHOTS[0] + 0.58));
-    for (const shot of SHOTS) if (time >= shot) kick += Math.exp(-(time - shot) * 9) * Math.min(1, (time - shot) / 0.02);
+    let pumped = maths.sin(Math.PI * ramp(time, -0.55, -0.25)) + maths.sin(Math.PI * ramp(time, SHOTS[0] + 0.3, SHOTS[0] + 0.58));
+    for (const shot of SHOTS) if (time >= shot) kick += maths.exp(-(time - shot) * 9) * Math.min(1, (time - shot) / 0.02);
     back += R * 0.16 * kick;
     pumped = Math.max(0, pumped);
     // It lies on its side, and the right way up whichever way it points.
@@ -137,13 +137,13 @@ function view({ pixi, sky, radius: R, dark }: Scene) {
       pellets.forEach((pellet, i) => {
         const [tx, ty] = [pellet.x * R, pellet.y * R];
         const flown = age / FLIGHT;
-        const way = Math.atan2(ty - my, tx - mx);
+        const way = maths.atan2(ty - my, tx - mx);
         const tail = 1 - ramp(age, FLIGHT, FLIGHT + 0.16);
         if (tail > 0) {
           // A bright line that catches up with the pellet once that has landed.
           const [a, b] = [Math.max(0, ramp(age, FLIGHT * 0.7, FLIGHT + 0.16)), Math.min(1, flown)];
           const [x1, y1, x2, y2] = [mx + (tx - mx) * a, my + (ty - my) * a, mx + (tx - mx) * b, my + (ty - my) * b];
-          const length = Math.hypot(x2 - x1, y2 - y1);
+          const length = maths.hypot(x2 - x1, y2 - y1);
           sparks.add({ x: (x1 + x2) / 2, y: (y1 + y2) / 2, size: 46, stretch: Math.max(1, (length * 1.5) / 46), angle: way, color: 0xffa02e, alpha: 1 });
           sparks.add({ x: (x1 + x2) / 2, y: (y1 + y2) / 2, size: 18, stretch: Math.max(1, (length * 1.4) / 18), angle: way, color: 0xfff0b8, alpha: 1 });
         }
@@ -165,8 +165,8 @@ function drawStar(g: Shape, x: number, y: number, angle: number, size: number, c
   for (let k = 0; k < 18; k++) {
     const way = (k / 18) * Math.PI * 2;
     // Longest straight ahead.
-    const reach = size * (k % 2 ? 0.38 : 0.55 + 0.75 * Math.max(0, Math.cos(way)) ** 3 + 0.2 * scatter(k));
-    points.push(x + reach * Math.cos(way + angle), y + reach * Math.sin(way + angle));
+    const reach = size * (k % 2 ? 0.38 : 0.55 + 0.75 * Math.max(0, maths.cos(way)) ** 3 + 0.2 * scatter(k));
+    points.push(x + reach * maths.cos(way + angle), y + reach * maths.sin(way + angle));
   }
   g.poly(points).fill({ color });
 }
@@ -177,7 +177,7 @@ function drawShell(g: Shape, age: number, mx: number, my: number, cos: number, s
   const x = mx - cos * R * 0.95 + up * sin * 60 - cos * 160 * age;
   const y = my - sin * R * 0.95 - up * cos * 60 - 900 * age + 1500 * age * age;
   const turned = 14 * age;
-  const corner = (dx: number, dy: number) => [x + dx * Math.cos(turned) - dy * Math.sin(turned), y + dx * Math.sin(turned) + dy * Math.cos(turned)];
+  const corner = (dx: number, dy: number) => [x + dx * maths.cos(turned) - dy * maths.sin(turned), y + dx * maths.sin(turned) + dy * maths.cos(turned)];
   const box = (from: number, to: number) => [...corner(from, -13), ...corner(to, -13), ...corner(to, 13), ...corner(from, 13)];
   g.poly(box(-34, 34)).fill({ color: 0xe23d2a }).stroke({ width: 6, color: INK, join: "round" });
   g.poly(box(-34, -14)).fill({ color: 0xf0b93a });

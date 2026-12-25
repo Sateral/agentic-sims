@@ -1,3 +1,4 @@
+import { maths } from "@reels/core";
 import type { State } from "./logic";
 import { clamp, heatColor, makeLights, mix } from "./weapons/effects";
 import { scatter, type Scene } from "./weapons/weapon";
@@ -22,7 +23,7 @@ export function heatOf(s: State, tile: number, time: number): number {
 /** What burning ground looks like. The glow moves over it in slow waves, as thousands of tiles that flicker hurt the eyes. */
 export function groundColor(empty: number, heat: number, tile: number, width: number, time: number): number {
   const [x, y] = [tile % width, Math.floor(tile / width)];
-  const wave = 0.07 * Math.sin(x * 0.31 + time * 2.1) * Math.sin(y * 0.27 - time * 1.7);
+  const wave = 0.07 * maths.sin(x * 0.31 + time * 2.1) * maths.sin(y * 0.27 - time * 1.7);
   return mix(empty, heatColor(heat + wave - 0.22 * scatter(tile)), clamp(heat * 5));
 }
 
@@ -42,7 +43,7 @@ export function makeFlames(pixi: Scene["pixi"], layer: Scene["ground"], dark: bo
       const part = (time * (0.9 + 0.7 * b) + 7 * scatter(tile, 5)) % 1;
       const strong = Math.sqrt(heat);
       lights.add({
-        x: ((tile % width) + 0.5) * size + 9 * Math.sin(time * 5 + 20 * b) * part,
+        x: ((tile % width) + 0.5) * size + 9 * maths.sin(time * 5 + 20 * b) * part,
         y: (Math.floor(tile / width) + 0.5) * size - HIGH * strong * part,
         size: WIDE * strong * (1 - 0.7 * part), color: heatColor(0.85 - 0.5 * part), alpha: 0.85 * Math.min(1, part * 6) * (1 - part), stretch: 1.7, angle: Math.PI / 2,
       });

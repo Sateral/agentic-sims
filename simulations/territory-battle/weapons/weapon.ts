@@ -6,7 +6,7 @@
  * Lengths are in circle radii and seen from the middle of the circle. Times are in seconds since the weapon
  * strikes, and negative before that.
  */
-import type { Rng, SoundRule, ViewContext } from "@reels/core";
+import { maths, type Rng, type SoundRule, type ViewContext } from "@reels/core";
 import { FREE, type Board } from "../board";
 
 export interface Spot {
@@ -123,7 +123,7 @@ export function placeIn({ board, owner, target }: Sight, reach: number, rng: Rng
   let most = -1;
   for (let i = 0; i < TRIES; i++) {
     const spot = spotOf(board, rng.pick(own));
-    const near = looked.filter((other) => Math.hypot(other.x - spot.x, other.y - spot.y) < reach).length;
+    const near = looked.filter((other) => maths.hypot(other.x - spot.x, other.y - spot.y) < reach).length;
     if (near > most) [most, best] = [near, spot];
   }
   return best;

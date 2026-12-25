@@ -1,4 +1,4 @@
-import type { SimEvent } from "@reels/core";
+import { maths, type SimEvent } from "@reels/core";
 import { clamp, drawCloud, drawSparks, drawTarget, easeOut, makeLights, ramp, smooth } from "./effects";
 import { collect, defineWeapon, placeIn, scatter, type Scene, type Spot } from "./weapon";
 
@@ -24,7 +24,7 @@ const CLOUD = 3.5;
 const panOf = (ev: SimEvent) => Number(ev.data?.pan ?? 0);
 
 /** How far from the middle the crater ends in some direction. */
-const rim = (angle: number, salt: number) => CRATER + RAGGED * (0.5 * Math.sin(3 * angle + salt) + 0.3 * Math.sin(7 * angle + 2 * salt) + 0.2 * Math.sin(13 * angle + 3 * salt));
+const rim = (angle: number, salt: number) => CRATER + RAGGED * (0.5 * maths.sin(3 * angle + salt) + 0.3 * maths.sin(7 * angle + 2 * salt) + 0.2 * maths.sin(13 * angle + 3 * salt));
 
 export const nuke = defineWeapon<Plan>({
   name: "Nuke",
@@ -38,8 +38,8 @@ export const nuke = defineWeapon<Plan>({
   aim: (sight, rng) => ({ ...placeIn(sight, CRATER, rng), salt: rng.range(0, 100) }),
   hits: (board, { x, y, salt }) =>
     collect(board, (spot, tile) => {
-      const away = Math.hypot(spot.x - x, spot.y - y);
-      const push = Math.atan2(spot.y - y, spot.x - x);
+      const away = maths.hypot(spot.x - x, spot.y - y);
+      const push = maths.atan2(spot.y - y, spot.x - x);
       const part = away / rim(push, salt);
       if (part > 1) return null;
       return { at: BLAST * part, push, burn: BURNS[0] + (BURNS[1] - BURNS[0]) * clamp(1 - part + 0.3 * (scatter(tile) - 0.5)) };
@@ -90,9 +90,9 @@ function view({ pixi, ground, sky, radius: R, edge, dark }: Scene) {
       const from = edge.top - R * 0.4;
       bomb.visible = true;
       bomb.position.set(x, from + (y - from) * down);
-      bomb.rotation = 0.07 * Math.sin(time * 22);
+      bomb.rotation = 0.07 * maths.sin(time * 22);
       for (let k = 0; k < 9; k++) {
-        glow.add({ x: x + 8 * Math.sin(time * 40 + k), y: bomb.y - R * (0.17 + 0.05 * k), size: R * (0.2 - 0.016 * k), color: k < 3 ? 0xffc23d : 0xff5a24, alpha: 0.7 - 0.07 * k });
+        glow.add({ x: x + 8 * maths.sin(time * 40 + k), y: bomb.y - R * (0.17 + 0.05 * k), size: R * (0.2 - 0.016 * k), color: k < 3 ? 0xffc23d : 0xff5a24, alpha: 0.7 - 0.07 * k });
       }
       return;
     }
@@ -138,7 +138,7 @@ function mushroom(time: number, x: number, y: number, R: number, salt: number) {
   // The stem, narrow in the middle.
   for (let k = 0; k <= 9; k++) {
     const up = k / 9;
-    const wobble = R * 0.018 * Math.sin(k * 2.1 + time * 5);
+    const wobble = R * 0.018 * maths.sin(k * 2.1 + time * 5);
     add(20 + k, x + wobble, y + (top - y) * up, R * (0.085 + 0.07 * (2 * up - 1) ** 2) * easeOut(time / 0.3), 1.5);
   }
   // The cap: a dome, with a rim in front of it that keeps rolling over.

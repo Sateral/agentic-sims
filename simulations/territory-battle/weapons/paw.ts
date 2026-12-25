@@ -1,3 +1,4 @@
+import { maths } from "@reels/core";
 import type { Scene, Spot } from "./weapon";
 
 /**
@@ -25,7 +26,7 @@ export const PAUSE = 0.1;
 /** Seconds the battle waits for both swats. */
 export const VISIT_SECONDS = 1;
 /** How far along a swat the paw is after a share `t` of its time. */
-export const swatProgress = (t: number) => (1 - Math.cos(Math.PI * t)) / 2;
+export const swatProgress = (t: number) => (1 - maths.cos(Math.PI * t)) / 2;
 
 const FUR = 0x9a918b;
 const STRIPE = 0x7d746e;
@@ -93,9 +94,9 @@ export function makePaw(pixi: Scene["pixi"], sky: Scene["sky"], radius: number, 
       const angle = -Math.PI / 2 - 0.22;
       // Held up high it is closer to the viewer, and a little lower down.
       const away = (3.4 * (1 - up + gone) + 0.35 * lifted) * radius;
-      cat.position.set(-away * Math.cos(angle), -away * Math.sin(angle));
+      cat.position.set(-away * maths.cos(angle), -away * maths.sin(angle));
       cat.rotation = shadow.rotation = angle;
-      const squash = 0.06 * Math.exp(-Math.max(0, time) * 9) * Math.cos(Math.max(0, time) * 30) * down;
+      const squash = 0.06 * maths.exp(-Math.max(0, time) * 9) * maths.cos(Math.max(0, time) * 30) * down;
       cat.scale.set(HUGE * (1 + 0.22 * lifted - squash));
       shadow.scale.set(HUGE);
       shadow.position.set(cat.x + 16 + 60 * lifted, cat.y + 20 + 90 * lifted);
@@ -107,7 +108,7 @@ export function makePaw(pixi: Scene["pixi"], sky: Scene["sky"], radius: number, 
       const [one, two] = visit.swats;
       let { reach, from: angle } = one;
       // Where the arm crosses the edge of the screen, seen from the middle of the circle.
-      const side = Math.hypot(visit.shoulder.x, visit.shoulder.y);
+      const side = maths.hypot(visit.shoulder.x, visit.shoulder.y);
       const edge = Math.min((edges.right / radius) * (side / Math.abs(visit.shoulder.x)), (edges.bottom / radius) * (side / Math.abs(visit.shoulder.y)));
       const peeking = reach - (side - edge) - PEEKING;
       let back = 0;
@@ -117,7 +118,7 @@ export function makePaw(pixi: Scene["pixi"], sky: Scene["sky"], radius: number, 
         const lunge = smooth((time + LUNGE) / LUNGE);
         back = AWAY + (peeking - AWAY) * peek - peeking * lunge;
         // Wiggles before it strikes, as cats do.
-        angle += 0.035 * Math.sin((time + PEEK) * 16) * peek * (1 - lunge);
+        angle += 0.035 * maths.sin((time + PEEK) * 16) * peek * (1 - lunge);
         lifted = 1 - lunge ** 4;
       } else if (time < SWAT_SECONDS) angle += (one.to - one.from) * swatProgress(time / SWAT_SECONDS);
       else {
@@ -127,10 +128,10 @@ export function makePaw(pixi: Scene["pixi"], sky: Scene["sky"], radius: number, 
         angle = one.to + (two.from - one.to) * between + (two.to - two.from) * swat;
         const leave = smooth((time - 2 * SWAT_SECONDS - PAUSE) / LEAVE);
         back = AWAY * leave;
-        lifted = Math.max(leave, Math.sin(Math.PI * between));
+        lifted = Math.max(leave, maths.sin(Math.PI * between));
       }
       const along = (reach - back) * radius;
-      cat.position.set(visit.shoulder.x * radius + along * Math.cos(angle), visit.shoulder.y * radius + along * Math.sin(angle));
+      cat.position.set(visit.shoulder.x * radius + along * maths.cos(angle), visit.shoulder.y * radius + along * maths.sin(angle));
       cat.rotation = shadow.rotation = angle;
       cat.scale.set(1 + 0.08 * lifted);
       shadow.position.set(cat.x + 10 + 22 * lifted, cat.y + 14 + 34 * lifted);

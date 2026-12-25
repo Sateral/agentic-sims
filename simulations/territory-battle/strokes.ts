@@ -1,4 +1,4 @@
-import type { Rng } from "@reels/core";
+import { maths, type Rng } from "@reels/core";
 import type { Board } from "./board";
 
 /** Fighters that draw. Each is recognised by the shapes it makes, long before its name is read. */
@@ -56,7 +56,7 @@ function makePath(id: DrawerId, board: Board, start: number, rng: Rng): (sight: 
     if (inside[t] && path[path.length - 1] !== t) path.push(t);
   };
   const line = (path: number[], x0: number, y0: number, x1: number, y1: number) => {
-    const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 1.5));
+    const steps = Math.max(1, Math.ceil(maths.hypot(x1 - x0, y1 - y0) * 1.5));
     for (let k = 0; k <= steps; k++) dot(path, x0 + ((x1 - x0) * k) / steps, y0 + ((y1 - y0) * k) / steps);
   };
   /** A disc, from its edge inwards or from its middle outwards, around the circle from `from`. */
@@ -64,17 +64,17 @@ function makePath(id: DrawerId, board: Board, start: number, rng: Rng): (sight: 
     const spots: { t: number; ring: number; angle: number }[] = [];
     for (let dy = -Math.ceil(radius); dy <= radius; dy++) {
       for (let dx = -Math.ceil(radius); dx <= radius; dx++) {
-        const ring = Math.round(Math.hypot(dx, dy));
+        const ring = Math.round(maths.hypot(dx, dy));
         const [cx, cy] = [Math.round(x) + dx, Math.round(y) + dy];
         if (ring > radius || cx < 0 || cy < 0 || cx >= width || cy >= width || !inside[cy * width + cx]) continue;
-        spots.push({ t: cy * width + cx, ring, angle: (Math.atan2(dy, dx) - from + 2 * TURN) % TURN });
+        spots.push({ t: cy * width + cx, ring, angle: (maths.atan2(dy, dx) - from + 2 * TURN) % TURN });
       }
     }
     spots.sort((a, b) => (inwards ? b.ring - a.ring : a.ring - b.ring) || a.angle - b.angle);
     for (const { t } of spots) path.push(t);
   };
   /** Away from where it started, or anywhere at all in the beginning. */
-  const outward = (t: number) => (Math.hypot(xOf(t) - sx, yOf(t) - sy) < 2 ? rng.range(0, TURN) : Math.atan2(yOf(t) - sy, xOf(t) - sx));
+  const outward = (t: number) => (maths.hypot(xOf(t) - sx, yOf(t) - sy) < 2 ? rng.range(0, TURN) : maths.atan2(yOf(t) - sy, xOf(t) - sx));
 
   /** A crooked bolt with a few shorter ones forking off. */
   const bolt = (path: number[], x: number, y: number, angle: number, length: number, forks: number) => {
@@ -82,7 +82,7 @@ function makePath(id: DrawerId, board: Board, start: number, rng: Rng): (sight: 
     for (let gone = 0; gone < length; ) {
       const part = rng.range(0.02, 0.05) * width;
       const turned = angle + rng.range(-0.9, 0.9);
-      const [nx, ny] = [x + part * Math.cos(turned), y + part * Math.sin(turned)];
+      const [nx, ny] = [x + part * maths.cos(turned), y + part * maths.sin(turned)];
       line(path, x, y, nx, ny);
       corners.push([(x = nx), (y = ny)]);
       gone += part;
@@ -106,7 +106,7 @@ function makePath(id: DrawerId, board: Board, start: number, rng: Rng): (sight: 
         const path: number[] = [];
         const radius = Math.max(2, width * rng.range(0.035, 0.1));
         const angle = outward(to) + rng.range(-1, 1);
-        disc(path, xOf(to) + radius * Math.cos(angle), yOf(to) + radius * Math.sin(angle), radius, true, angle + Math.PI);
+        disc(path, xOf(to) + radius * maths.cos(angle), yOf(to) + radius * maths.sin(angle), radius, true, angle + Math.PI);
         return path;
       };
 
@@ -118,7 +118,7 @@ function makePath(id: DrawerId, board: Board, start: number, rng: Rng): (sight: 
         // The first ones go all around, the others fill up what is left between them.
         const angle = drawn < 24 ? first + GOLDEN * drawn++ : outward(to);
         const from = drawn < 24 ? start : to;
-        line(path, xOf(from), yOf(from), xOf(from) + 2 * width * Math.cos(angle), yOf(from) + 2 * width * Math.sin(angle));
+        line(path, xOf(from), yOf(from), xOf(from) + 2 * width * maths.cos(angle), yOf(from) + 2 * width * maths.sin(angle));
         return path;
       };
     }
@@ -133,7 +133,7 @@ function makePath(id: DrawerId, board: Board, start: number, rng: Rng): (sight: 
       const curve = Array.from({ length: cells * cells }, (_, k) => hilbert(cells, k))
         .map(([x, y]) => [shift + CELL * x + 1, shift + CELL * y + 1])
         .filter(([x, y]) => x >= 0 && y >= 0 && x < width && y < width && inside[y * width + x]);
-      const away = ([x, y]: number[]) => Math.hypot(x - sx, y - sy);
+      const away = ([x, y]: number[]) => maths.hypot(x - sx, y - sy);
       const home = curve.reduce((best, spot, k) => (away(spot) < away(curve[best]) ? k : best), 0);
       const way = rng.sign();
       let at = home;
@@ -161,15 +161,15 @@ function makePath(id: DrawerId, board: Board, start: number, rng: Rng): (sight: 
         const path: number[] = [];
         for (let r = inner; r < inner + band; ) {
           // Along the edge of the circle where it would leave.
-          const [x, y] = [sx + r * Math.cos(angle) - middle, sy + r * Math.sin(angle) - middle];
-          const shrink = Math.min(1, (middle - 0.5) / Math.hypot(x, y));
+          const [x, y] = [sx + r * maths.cos(angle) - middle, sy + r * maths.sin(angle) - middle];
+          const shrink = Math.min(1, (middle - 0.5) / maths.hypot(x, y));
           dot(path, middle + x * shrink, middle + y * shrink);
           const turn = 0.7 / Math.max(1, r);
           angle += way * turn;
           r += (gap * turn) / TURN;
         }
         const rest = board.tiles
-          .map((t) => ({ t, r: Math.hypot(xOf(t) - sx, yOf(t) - sy), a: (way * (Math.atan2(yOf(t) - sy, xOf(t) - sx) - angle) + 1e3 * TURN) % TURN }))
+          .map((t) => ({ t, r: maths.hypot(xOf(t) - sx, yOf(t) - sy), a: (way * (maths.atan2(yOf(t) - sy, xOf(t) - sx) - angle) + 1e3 * TURN) % TURN }))
           .filter(({ r }) => r >= inner - 1 && r < inner + band);
         for (const { t } of rest.sort((a, b) => a.a - b.a)) path.push(t);
         inner = rest.length ? inner + band : 0;
@@ -185,7 +185,7 @@ function makePath(id: DrawerId, board: Board, start: number, rng: Rng): (sight: 
         const [x, y] = [xOf(rival), yOf(rival)];
         const bend = rng.sign() * rng.range(0.15, 0.4);
         const [bx, by] = [(sx + x) / 2 - (y - sy) * bend, (sy + y) / 2 + (x - sx) * bend];
-        const steps = Math.ceil(2 * Math.hypot(x - sx, y - sy)) + 1;
+        const steps = Math.ceil(2 * maths.hypot(x - sx, y - sy)) + 1;
         for (let k = 0; k <= steps; k++) {
           const t = k / steps;
           dot(path, (1 - t) ** 2 * sx + 2 * t * (1 - t) * bx + t * t * x, (1 - t) ** 2 * sy + 2 * t * (1 - t) * by + t * t * y);

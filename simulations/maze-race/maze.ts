@@ -1,4 +1,4 @@
-import type { Rng } from "@reels/core";
+import { maths, type Rng } from "@reels/core";
 
 /**
  * A maze stored as a tile grid of (2 cols + 1) x (2 rows + 1): odd coordinates
@@ -39,8 +39,8 @@ function outline(shape: Shape, rng: Rng): Outline {
       // A new outline every time: a circle bent by a few random waves.
       const waves = [2, 3, 4, 5].map((k) => ({ k, size: rng.range(0.03, 0.34 / k), phase: rng.range(0, Math.PI * 2) }));
       return (u, v) => {
-        const angle = Math.atan2(v, u);
-        return Math.hypot(u, v) <= waves.reduce((r, w) => r + w.size * Math.cos(w.k * angle + w.phase), 0.93);
+        const angle = maths.atan2(v, u);
+        return maths.hypot(u, v) <= waves.reduce((r, w) => r + w.size * maths.cos(w.k * angle + w.phase), 0.93);
       };
     }
   }

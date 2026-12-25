@@ -1,4 +1,4 @@
-import type { Rng } from "@reels/core";
+import { maths, type Rng } from "@reels/core";
 
 /** Marble radius. */
 export const RADIUS = 34;
@@ -52,7 +52,7 @@ export function scatterPosts(width: number, from: number, to: number, count: num
     return near.every((o) => {
       const apart = o.radius + post.radius + room;
       // Most are far enough by height alone, which is much quicker to see.
-      return Math.abs(o.y - post.y) >= apart || Math.hypot(o.x - post.x, o.y - post.y) >= apart;
+      return Math.abs(o.y - post.y) >= apart || maths.hypot(o.x - post.x, o.y - post.y) >= apart;
     });
   };
 
@@ -105,7 +105,7 @@ function mostCrowded(posts: Post[]): Post | undefined {
   for (const p of posts) {
     for (const o of posts) {
       if (o === p || Math.abs(o.y - p.y) - o.radius - p.radius >= closest) continue;
-      const distance = Math.hypot(o.x - p.x, o.y - p.y) - o.radius - p.radius;
+      const distance = maths.hypot(o.x - p.x, o.y - p.y) - o.radius - p.radius;
       if (distance < closest) [best, closest] = [p, distance];
     }
   }

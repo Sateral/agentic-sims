@@ -1,4 +1,4 @@
-import type { SimEvent } from "@reels/core";
+import { maths, type SimEvent } from "@reels/core";
 import { clamp, drawSparks, drawTarget, easeOut, makeLights, ramp, smooth } from "./effects";
 import { collect, defineWeapon, placeIn, scatter, type Scene, type Spot } from "./weapon";
 
@@ -50,23 +50,23 @@ export const orbital = defineWeapon<Plan>({
   aim(sight, rng) {
     const middle = placeIn(sight, LENGTH / 3, rng);
     // Across the middle of the circle rather than out of it.
-    const inward = Math.hypot(middle.x, middle.y) < 0.15 ? rng.range(0, Math.PI * 2) : Math.atan2(-middle.y, -middle.x);
+    const inward = maths.hypot(middle.x, middle.y) < 0.15 ? rng.range(0, Math.PI * 2) : maths.atan2(-middle.y, -middle.x);
     const angle = inward + rng.range(-0.9, 0.9);
     const bend = rng.sign() * rng.range(0.6, 1.5);
     const path = Array.from({ length: STEPS + 1 }, (_, k) => {
       const along = (k / STEPS - 0.35) * LENGTH;
-      const aside = 0.16 * Math.sin((k / STEPS) * Math.PI * 2) * bend;
-      const [x, y] = [middle.x + along * Math.cos(angle) - aside * Math.sin(angle), middle.y + along * Math.sin(angle) + aside * Math.cos(angle)];
-      const shrink = Math.min(1, INSIDE / Math.hypot(x, y));
+      const aside = 0.16 * maths.sin((k / STEPS) * Math.PI * 2) * bend;
+      const [x, y] = [middle.x + along * maths.cos(angle) - aside * maths.sin(angle), middle.y + along * maths.sin(angle) + aside * maths.cos(angle)];
+      const shrink = Math.min(1, INSIDE / maths.hypot(x, y));
       return { x: x * shrink, y: y * shrink };
     });
     return { path };
   },
   hits: (board, { path }) =>
     collect(board, (spot, tile) => {
-      const first = path.findIndex((p) => Math.hypot(p.x - spot.x, p.y - spot.y) < HALF * (0.93 + 0.14 * scatter(tile)));
+      const first = path.findIndex((p) => maths.hypot(p.x - spot.x, p.y - spot.y) < HALF * (0.93 + 0.14 * scatter(tile)));
       if (first < 0) return null;
-      return { at: timeAt(first / STEPS), push: Math.atan2(spot.y - path[first].y, spot.x - path[first].x), burn: BURN * (0.7 + 0.6 * scatter(tile, 1)) };
+      return { at: timeAt(first / STEPS), push: maths.atan2(spot.y - path[first].y, spot.x - path[first].x), burn: BURN * (0.7 + 0.6 * scatter(tile, 1)) };
     }),
   moments: ({ path }) => [
     { at: -WARNING, sound: "charge", pan: path[0].x * 0.5 },
@@ -118,7 +118,7 @@ function view({ pixi, ground, sky, radius: R, edge, dark }: Scene) {
         const t = (closing * 2.4 + scatter(k, 1)) % 1;
         const angle = scatter(k, 2) * Math.PI * 2 + t;
         const away = R * 0.5 * (1 - t) ** 1.5;
-        glow.add({ x: x + away * Math.cos(angle), y: y + away * Math.sin(angle), size: 26 * closing * (0.4 + t), color: k % 3 ? COLORS.beam : COLORS.rim, alpha: closing * t, stretch: 2.4, angle });
+        glow.add({ x: x + away * maths.cos(angle), y: y + away * maths.sin(angle), size: 26 * closing * (0.4 + t), color: k % 3 ? COLORS.beam : COLORS.rim, alpha: closing * t, stretch: 2.4, angle });
       }
       return;
     }
@@ -126,7 +126,7 @@ function view({ pixi, ground, sky, radius: R, edge, dark }: Scene) {
     const open = easeOut(time / 0.09) * (1 - smooth((time - end) / OUT));
     if (open > 0) {
       // It hums: the width trembles a little, the brightness does not.
-      const half = R * HALF * open * (1 + 0.05 * Math.sin(time * 70));
+      const half = R * HALF * open * (1 + 0.05 * maths.sin(time * 70));
       const column = (width: number, color: number, alpha: number) =>
         beam.poly([x - width * FAR, top, x + width * FAR, top, x + width, y, x - width, y]).fill({ color, alpha });
       for (const [size, color, alpha] of [[6, COLORS.rim, 0.3], [3.6, COLORS.glow, 0.5]]) {

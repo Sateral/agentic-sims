@@ -1,3 +1,5 @@
+import { maths } from "@reels/core";
+
 /** Fire, light and smoke that weapons share. Nothing here remembers anything: every picture is drawn from scratch. */
 import { scatter, type Scene } from "./weapon";
 
@@ -113,13 +115,13 @@ export function drawSparks(lights: Lights, from: Puff, age: number, { count, lif
     const left = 1 - age / lasts;
     const way = angle + (a * 2 - 1) * spread;
     // Air slows them down.
-    const far = (speed * (0.25 + 0.75 * b) * (1 - Math.exp(-4 * age))) / 4;
-    const now = speed * (0.25 + 0.75 * b) * Math.exp(-4 * age);
-    const [vx, vy] = [Math.cos(way) * now, Math.sin(way) * now + fall * age];
+    const far = (speed * (0.25 + 0.75 * b) * (1 - maths.exp(-4 * age))) / 4;
+    const now = speed * (0.25 + 0.75 * b) * maths.exp(-4 * age);
+    const [vx, vy] = [maths.cos(way) * now, maths.sin(way) * now + fall * age];
     lights.add({
-      x: from.x + Math.cos(way) * (from.r + far), y: from.y + Math.sin(way) * (from.r + far) + (fall * age * age) / 2,
+      x: from.x + maths.cos(way) * (from.r + far), y: from.y + maths.sin(way) * (from.r + far) + (fall * age * age) / 2,
       size: (10 + 16 * c) * (0.4 + 0.6 * left), color: colors[k % colors.length], alpha: Math.min(1, 2 * left),
-      stretch: 1 + Math.hypot(vx, vy) / 260, angle: Math.atan2(vy, vx),
+      stretch: 1 + maths.hypot(vx, vy) / 260, angle: maths.atan2(vy, vx),
     });
   }
 }
@@ -133,8 +135,8 @@ export function drawTarget(g: Shape, { x, y, r }: Puff, closing: number, color: 
   for (const [width, paint] of [[17, INK], [9, color]]) {
     for (let k = 0; k < 4; k++) {
       const at = turned + (k * Math.PI) / 2;
-      g.moveTo(x + size * Math.cos(at + 0.22), y + size * Math.sin(at + 0.22)).arc(x, y, size, at + 0.22, at + Math.PI / 2 - 0.22);
-      g.moveTo(x + size * 0.72 * Math.cos(at), y + size * 0.72 * Math.sin(at)).lineTo(x + size * 1.18 * Math.cos(at), y + size * 1.18 * Math.sin(at));
+      g.moveTo(x + size * maths.cos(at + 0.22), y + size * maths.sin(at + 0.22)).arc(x, y, size, at + 0.22, at + Math.PI / 2 - 0.22);
+      g.moveTo(x + size * 0.72 * maths.cos(at), y + size * 0.72 * maths.sin(at)).lineTo(x + size * 1.18 * maths.cos(at), y + size * 1.18 * maths.sin(at));
     }
     g.stroke({ width, color: paint, cap: "round" });
   }
