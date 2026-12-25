@@ -1,9 +1,9 @@
 import { defineSimulation } from "@reels/core";
 import { beat, count, go, resolve } from "@reels/tunes";
-import { ALGORITHM_NAMES } from "./battle";
+import { fighterOf, wears } from "./fighters";
 import { attacksOf, fit, init, isFinished, params, step, vary } from "./logic";
 import * as sounds from "./sounds";
-import { LOOKS, view, wears } from "./view";
+import { view } from "./view";
 import { weaponOf, weaponSounds } from "./weapons";
 
 export default defineSimulation({
@@ -19,14 +19,14 @@ export default defineSimulation({
   isFinished,
   standings: (s) => {
     const worn = wears(s.fighters.map((f) => f.id));
-    return s.fighters.map((f, i) => ({ name: f.name, color: LOOKS[worn[i]].color, score: f.land / s.board.tiles.length, out: f.outAt >= 0 }));
+    return s.fighters.map((f, i) => ({ name: f.name, color: fighterOf(worn[i]).colors.bright, score: f.land / s.board.tiles.length, out: f.outAt >= 0 }));
   },
   view,
   finishWindow: [34, 50],
   casting: { dull: 0.3, keep: ["fighters"] },
   ownsHook: true,
   hooks: (p) => {
-    const names = [p.first, p.second, p.third, p.fourth].slice(0, p.fighters).map((id) => ALGORITHM_NAMES[id]);
+    const names = [p.first, p.second, p.third, p.fourth].slice(0, p.fighters).map((id) => fighterOf(id).name);
     if (p.cats) return ["Wait for the cat", "The cat picks on the leader", "Who survives the cat?", ...names.map((n) => `Can ${n} survive the cat?`)];
     // Only what really happens is promised.
     const weapons = attacksOf(p);

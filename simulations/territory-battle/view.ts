@@ -1,6 +1,6 @@
 import { CHALK, DIM, track, type SimView, type ViewContext } from "@reels/core";
-import { ALGORITHMS, type AlgorithmId } from "./battle";
 import { FREE } from "./board";
+import { FIGHTER_IDS, fighterOf, wears } from "./fighters";
 import { groundColor, heatOf, makeFlames } from "./fire";
 import { bar, GLOAT, HOLD, INTRO, isFinished, standing, upcoming, type Params, type State } from "./logic";
 import { weaponOf, type WeaponId } from "./weapons";
@@ -8,35 +8,6 @@ import { clamp, easeOut, mix, ramp } from "./weapons/effects";
 import { makePaw } from "./weapons/paw";
 import { scatter, type Scene } from "./weapons/weapon";
 
-/** Each algorithm keeps its colour and character across videos. */
-export const LOOKS: Record<AlgorithmId, { color: number; style: string; darkText?: boolean }> = {
-  bfs: { color: 0x1f9e8f, style: "Spreads evenly" },
-  dfs: { color: 0xe4572e, style: "Snakes around" },
-  random: { color: 0x7a4e9f, style: "Just guesses" },
-  hunter: { color: 0xf2b33d, style: "Invades leaders", darkText: true },
-  spiral: { color: 0xe58fb0, style: "Keeps turning" },
-  rim: { color: 0x36495a, style: "Loves the edge" },
-  lightning: { color: 0x59636f, style: "Strikes far" },
-  bubbles: { color: 0x2f7dc4, style: "Blows bubbles" },
-  rays: { color: 0xf2b33d, style: "Shines through", darkText: true },
-  snake: { color: 0x7fa62b, style: "Winds around" },
-  swirl: { color: 0xe58fb0, style: "Spins outward" },
-  rocket: { color: 0xe4572e, style: "Bombs leaders" },
-};
-/** Fighters with the colour of another. */
-const TWINS: Partial<Record<AlgorithmId, AlgorithmId>> = { dfs: "rocket", hunter: "rays", spiral: "swirl", rim: "bubbles" };
-
-/** Whose colour each fighter wears: its own, unless its twin fights too. */
-export function wears(ids: AlgorithmId[]): AlgorithmId[] {
-  const taken = new Set(ids.map((id) => TWINS[id] ?? id));
-  return ids.map((id) => {
-    const twin = TWINS[id];
-    if (!twin || !ids.includes(twin)) return id;
-    const spare = ALGORITHMS.find((other) => !TWINS[other] && !taken.has(other))!;
-    taken.add(spare);
-    return spare;
-  });
-}
 const INK = 0x2a2522;
 const WHITE = 0xffffff;
 interface Theme {
@@ -50,20 +21,12 @@ interface Theme {
   gaps: number;
   /** How much of its colour land keeps where nobody fights over it, if it goes dim. */
   dim?: number;
-  /** Fighters whose usual colour does not work here. */
-  colors: Partial<Record<AlgorithmId, number>>;
 }
 const THEMES: Record<Params["look"], Theme> = {
-  embers: {
-    dark: true, paper: 0x111214, empty: 0x1d1f22, ink: CHALK, soft: 0x9d9ea3, gaps: 0.6, dim: DIM,
-    colors: { bfs: 0x3fcfa4, dfs: 0xff7a55, random: 0x9672f5, hunter: 0xffcf5a, spiral: 0xffb4da, rim: 0x62b6fa, lightning: 0xcddcff, bubbles: 0x62b6fa, rays: 0xffcf5a, snake: 0xb2de4e, swirl: 0xff9ccf, rocket: 0xff6f4e },
-  },
-  graphite: {
-    dark: true, paper: 0x1b1c1f, empty: 0x2a2c30, ink: 0xeceae6, soft: 0xa9a8a6, gaps: 0.45,
-    colors: { bfs: 0x5fc4a3, dfs: 0xee7a5f, random: 0x9680e2, hunter: 0xf5d67f, spiral: 0xf9c3da, rim: 0x6cb2f2, lightning: 0xb9c7e4, bubbles: 0x6cb2f2, rays: 0xf5d67f, snake: 0xa9cf5e, swirl: 0xf3a6cb, rocket: 0xee6f58 },
-  },
-  bright: { dark: false, paper: 0xf6f0e4, empty: 0xe6ddcc, ink: INK, soft: INK, gaps: 1, colors: {} },
-  dark: { dark: true, paper: 0x161210, empty: 0x2c2622, ink: 0xf0e6d6, soft: 0xf0e6d6, gaps: 1, colors: { random: 0x9a6fc6, rim: 0xb5cbe0, lightning: 0xb5cbe0 } },
+  embers: { dark: true, paper: 0x111214, empty: 0x1d1f22, ink: CHALK, soft: 0x9d9ea3, gaps: 0.6, dim: DIM },
+  graphite: { dark: true, paper: 0x1b1c1f, empty: 0x2a2c30, ink: 0xeceae6, soft: 0xa9a8a6, gaps: 0.45 },
+  bright: { dark: false, paper: 0xf6f0e4, empty: 0xe6ddcc, ink: INK, soft: INK, gaps: 1 },
+  dark: { dark: true, paper: 0x161210, empty: 0x2c2622, ink: 0xf0e6d6, soft: 0xf0e6d6, gaps: 1 },
 };
 const FONT = "Bricolage Grotesque, Arial, sans-serif";
 const MARGIN = 36;
@@ -95,7 +58,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   const { pixi, stage, width, height, params, hook, rng } = ctx;
   const { Graphics, Text, Container } = pixi;
   const theme = THEMES[params.look];
-  const colorOf = (id: AlgorithmId) => theme.colors[id] ?? LOOKS[id].color;
+  const colorOf = (id: (typeof FIGHTER_IDS)[number]) => fighterOf(id).colors[params.look];
   const worn = wears([params.first, params.second, params.third, params.fourth].slice(0, params.fighters));
   const colors = worn.map(colorOf);
   type Label = InstanceType<typeof Text>;
@@ -165,7 +128,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     tile = (2 * RADIUS) / s.board.width;
     const column = (width - 2 * MARGIN) / s.fighters.length;
     s.fighters.forEach((f, i) => {
-      const look = LOOKS[f.id];
+      const look = fighterOf(f.id);
       const color = colors[i];
       const box = new Container();
       box.position.set(MARGIN + column * (i + 0.5), 350);
@@ -186,7 +149,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       const ring = new Graphics().circle(0, 0, 21).fill({ color: theme.dark ? theme.ink : WHITE }).stroke({ width: 6.5, color: theme.dark ? theme.paper : INK });
       // The name shows who starts where, and leaves once the fight is on.
       const tag = new Container();
-      const text = label(f.name, 44, LOOKS[worn[i]].darkText || theme.dark ? INK : WHITE);
+      const text = label(f.name, 44, fighterOf(worn[i]).darkText || theme.dark ? INK : WHITE);
       tag.addChild(new Graphics().roundRect(-text.width / 2 - 20, -34, text.width + 40, 68, 34).fill({ color }), text);
       ring.position.set(x, y);
       tag.position.set(x, y - 72);
@@ -331,7 +294,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       const speed = rng.range(300, 1300);
       confetti.push({
         x: width / 2, y: CENTER_Y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 500,
-        size: rng.range(14, 30), color: rng.pick([color, color, theme.ink, ...ALGORITHMS.map(colorOf)]),
+        size: rng.range(14, 30), color: rng.pick([color, color, theme.ink, ...FIGHTER_IDS.map(colorOf)]),
       });
     }
   }

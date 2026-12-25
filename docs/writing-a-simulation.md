@@ -2,7 +2,7 @@
 
 A simulation is a folder in `simulations/` with an `index.ts` that default-exports `defineSimulation`.
 Nothing else needs registering. `simulations/ring-escape` is a complete example.
-The territory battle takes weapons as plug-ins of its own; see `simulations/territory-battle/README.md`.
+The territory battle takes fighters and weapons as plug-ins of its own; see `simulations/territory-battle/README.md`.
 
 ```ts
 import { z } from "zod";

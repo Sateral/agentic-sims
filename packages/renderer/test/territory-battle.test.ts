@@ -5,6 +5,7 @@ import { createRng, SimRun } from "@reels/core";
 import { mixEvents } from "@reels/audio";
 import { discoverSimulations } from "../src/discover";
 import { makeBoard } from "../../../simulations/territory-battle/board";
+import { FIGHTER_IDS, fighterOf, wears } from "../../../simulations/territory-battle/fighters";
 import { WEAPON_IDS, weaponOf } from "../../../simulations/territory-battle/weapons";
 
 const { def } = (await discoverSimulations()).get("territory-battle")!;
@@ -184,4 +185,21 @@ test("territory-battle: which weapon comes when is luck, and a video from before
   assert.equal(first.size, WEAPON_IDS.length);
   assert.ok(Math.max(...times) - Math.min(...times) > 0.15);
   assert.equal(new SimRun(def, { seed: 1, params: { size, cats: 2 } }).params.attack1, "none");
+});
+
+test("territory-battle: every fighter can fight and be told apart", () => {
+  for (const id of FIGHTER_IDS) {
+    const { name, twin } = fighterOf(id);
+    if (twin) assert.ok((FIGHTER_IDS as string[]).includes(twin), `${name} has the colour of ${twin}, who does not exist`);
+    const second = FIGHTER_IDS.find((other) => other !== id)!;
+    const { state } = new SimRun(def, { seed: 3, params: { size, fighters: 2, first: id, second, attack1: "none", attack2: "none", attack3: "none", attack4: "none" } });
+    const painted = state.moves.filter((m: { fighter: number; tile: number }) => m.fighter === 0 && m.tile >= 0).length;
+    assert.ok(painted > state.board.tiles.length * 0.2, `${name} painted only ${painted} squares`);
+  }
+  for (const a of FIGHTER_IDS) for (const b of FIGHTER_IDS) {
+    if (a === b) continue;
+    const [one, other] = wears([a, b]).map((id) => fighterOf(id).colors);
+    // In the first dark look, which no new video uses, Lightning and Rim always had the same colour.
+    for (const look of ["embers", "graphite", "bright"] as const) assert.notEqual(one[look], other[look], `${a} and ${b} look the same in ${look}`);
+  }
 });

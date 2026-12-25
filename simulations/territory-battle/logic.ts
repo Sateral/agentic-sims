@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { maths, track, type InitContext, type Rng, type StepContext } from "@reels/core";
 import { music, pickBand } from "@reels/tunes";
-import { ALGORITHM_NAMES, ALGORITHMS, barAt, fight, leaderOf, STRUCK, type AlgorithmId, type Battle, type Move, type Strike } from "./battle";
+import { barAt, fight, leaderOf, STRUCK, type Battle, type Move, type Strike } from "./battle";
 import { distance, FREE, makeBoard, type Board } from "./board";
-import { DRAWERS } from "./strokes";
+import { FIGHTER_IDS, fighterOf, FIGHTERS, type FighterId } from "./fighters";
 import { WEAPON_IDS, weaponOf, WEAPONS, type WeaponId } from "./weapons";
 import type { Schedule } from "./weapons/schedule";
 import type { Hit } from "./weapons/weapon";
@@ -12,10 +12,10 @@ const SLOTS = ["first", "second", "third", "fourth"] as const;
 /** The settings that say which weapons strike, in this order. */
 export const ATTACKS = ["attack1", "attack2", "attack3", "attack4"] as const;
 const PAINT_STYLES = ["grow", "fade", "instant"] as const;
-/** Who fights in automatic videos: those that anyone can tell apart by how they move. */
-const CAST: AlgorithmId[] = [...DRAWERS, "bfs", "random"];
+const CAST = FIGHTER_IDS.filter((id) => fighterOf(id).automatic);
 export const THEMES = ["embers", "graphite", "bright", "dark"] as const;
-const fighter = (value: AlgorithmId, title: string) => z.enum(ALGORITHMS).default(value).meta({ title, labels: ALGORITHM_NAMES });
+const fighter = (value: FighterId, title: string) =>
+  z.enum(FIGHTER_IDS).default(value).meta({ title, labels: Object.fromEntries(FIGHTER_IDS.map((id) => [id, FIGHTERS[id].name])) });
 
 const attack = (title: string, description?: string) =>
   z.enum(["none", ...WEAPON_IDS]).default("none").meta({
@@ -103,7 +103,7 @@ const GIVE_UP = 300;
 
 export interface State {
   board: Board;
-  fighters: { id: AlgorithmId; name: string; start: number; land: number; outAt: number }[];
+  fighters: { id: FighterId; name: string; start: number; land: number; outAt: number }[];
   /** Who owns each tile, FREE if nobody does, and since when. */
   owner: Int8Array;
   since: Float32Array;
@@ -190,13 +190,13 @@ export function fit(params: Params, keep: ReadonlySet<string>): Params {
     else if (!keep.has("fighters")) p.fighters = SLOTS.indexOf(p.winner) + 1;
     else throw new Error("The winner has to be one of the fighters");
   }
-  // Kept fighters claim their algorithm first; the others make way.
+  // Kept fighters claim their place first; the others make way.
   const slots = activeSlots(p);
-  const taken = new Set<AlgorithmId>();
+  const taken = new Set<FighterId>();
   for (const slot of [...slots.filter((s) => keep.has(s)), ...slots.filter((s) => !keep.has(s))]) {
     if (taken.has(p[slot])) {
       if (keep.has(slot)) throw new Error("Every fighter needs its own algorithm");
-      p[slot] = ALGORITHMS.find((id) => !taken.has(id) && !slots.some((s) => keep.has(s) && p[s] === id))!;
+      p[slot] = FIGHTER_IDS.find((id) => !taken.has(id) && !slots.some((s) => keep.has(s) && p[s] === id))!;
     }
     taken.add(p[slot]);
   }
@@ -224,7 +224,7 @@ function score(b: Battle, tiles: number): number {
 /** The last battle that was looked for. The dashboard plays the same one several times, and finding it takes seconds. */
 let latest: { key: string; battle: Battle } | null = null;
 
-function findBattle(p: Params, ids: AlgorithmId[], board: Board, rng: Rng): Battle {
+function findBattle(p: Params, ids: FighterId[], board: Board, rng: Rng): Battle {
   const wanted = p.winner === "any" ? -1 : SLOTS.indexOf(p.winner);
   // The first number stands for the seed.
   let turned = rng.range(0, Math.PI * 2);
@@ -262,7 +262,7 @@ export function init(p: Params, { rng }: InitContext): State {
   const decided = best.knockouts[best.knockouts.length - 1];
   const state: State = {
     board,
-    fighters: ids.map((id, i) => ({ id, name: ALGORITHM_NAMES[id], start: best.starts[i], land: 0, outAt: -1 })),
+    fighters: ids.map((id, i) => ({ id, name: fighterOf(id).name, start: best.starts[i], land: 0, outAt: -1 })),
     owner: new Int8Array(board.next.length).fill(FREE),
     since: new Float32Array(board.next.length),
     before: new Int8Array(board.next.length).fill(FREE),

@@ -15,8 +15,11 @@ All luck comes from the seed, so the same seed and settings always give the same
 
 | File | Job |
 | --- | --- |
-| `battle.ts`, `board.ts`, `border.ts` | The rules, the circle, and a fast way to find where a fighter can paint next |
-| `strokes.ts` | The shapes that fighters draw: bolts, bubbles, beams |
+| `battle.ts`, `board.ts` | The rules and the circle |
+| `fighters/fighter.ts` | What a fighter has to say about itself |
+| `fighters/index.ts` | The list of fighters |
+| `fighters/strokes.ts`, `walk.ts`, `nearest.ts` | Three ways to move that fighters share: drawing shapes, going on from a tile, taking the nearest |
+| `fighters/border.ts` | A fast way to find the nearest tile |
 | `logic.ts` | The settings and the clock |
 | `view.ts`, `fire.ts` | The picture, and ground that burns |
 | `weapons/weapon.ts` | What a weapon has to say about itself |
@@ -24,6 +27,37 @@ All luck comes from the seed, so the same seed and settings always give the same
 | `weapons/cat.ts`, `nuke.ts`, ... | One file for each weapon (the cat's paw is drawn in `paw.ts`) |
 | `weapons/effects.ts` | Glow, sparks, smoke and target marks for weapons to share |
 | `weapons/schedule.ts` | When weapons strike |
+
+## Adding a fighter
+
+Write `fighters/comet.ts` and add it at the end of the list in `fighters/index.ts`. That is all: the settings in the
+dashboard, automatic videos, colours, names, captions and tests follow from the list.
+
+```ts
+export const comet: Fighter = {
+  name: "Comet",
+  style: "Falls from above",       // two words below its name
+  colors: { embers: 0x7ff0e0, graphite: 0x74d6ca, bright: 0x1b8f86, dark: 0x1b8f86 },
+  automatic: true,                 // fights in automatic videos
+  ...draws({
+    pens: 3,                       // strokes it draws at the same time
+    reach: 0.07,                   // how far they get into a rival's land
+    plan: ({ width, xOf, yOf, line }) => ({ to }) => {
+      const path: number[] = [];
+      line(path, xOf(to), 0, xOf(to), yOf(to));   // the squares it goes over, in order
+      return path;
+    },
+  }),
+};
+```
+
+- A fighter only says which square it would like next. The rules decide when it is its turn, what it may paint and when it
+  is out, so no fighter can cheat. Everyone paints one square per turn; fast or strong fighters do not exist.
+- One that does not draw shapes gives `enter` instead: see `bfs.ts` and `spiral.ts` for short ones.
+- Take all luck from the `rng` it is given, and sines and angles from `maths`.
+- Viewers know a fighter by its colour and the way it moves, so keep both once it has been in a video.
+- A new fighter in automatic videos changes which fighters a seed picks. Videos already made name theirs in their settings
+  and stay as they are.
 
 ## Adding a weapon
 
