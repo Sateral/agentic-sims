@@ -1,7 +1,8 @@
 # Territory battle
 
 Fighters paint a circle square by square and over each other. Whoever holds too little of it is out, until one owns it all.
-Now and then a weapon strikes: automatic videos have usually one or two, sometimes none or three.
+Now and then a weapon strikes: automatic videos have usually one or two, sometimes none or three. And now and then a fighter
+goes on a rampage and paints four times as fast, so that somebody is ahead early on.
 
 ## How a video comes about
 
@@ -20,8 +21,9 @@ All luck comes from the seed, so the same seed and settings always give the same
 | `fighters/index.ts` | The list of fighters |
 | `fighters/strokes.ts`, `walk.ts`, `nearest.ts` | Three ways to move that fighters share: drawing shapes, going on from a tile, taking the nearest |
 | `fighters/border.ts` | A fast way to find the nearest tile |
+| `rampage.ts` | Who goes on a rampage, and when: luck |
 | `logic.ts` | The settings and the clock |
-| `view.ts`, `fire.ts` | The picture, and ground that burns |
+| `view.ts`, `fire.ts`, `glow.ts` | The picture, ground that burns, and light on new land |
 | `weapons/weapon.ts` | What a weapon has to say about itself |
 | `weapons/index.ts` | The list of weapons |
 | `weapons/cat.ts`, `nuke.ts`, ... | One file for each weapon (the cat's paw is drawn in `paw.ts`) |
@@ -52,7 +54,8 @@ export const comet: Fighter = {
 ```
 
 - A fighter only says which square it would like next. The rules decide when it is its turn, what it may paint and when it
-  is out, so no fighter can cheat. Everyone paints one square per turn; fast or strong fighters do not exist.
+  is out, so no fighter can cheat. Everyone paints one square per turn, and rampages come to everyone alike; fast or strong
+  fighters do not exist.
 - One that does not draw shapes gives `enter` instead: see `bfs.ts` and `spiral.ts` for short ones.
 - The "Lines" setting can ask for thick lines. A fighter that draws thin ones says how with `thick: { pens, reach }` and calls
   `swell` on its path; see `lightning.ts`. Leave thin lines as they are, because videos already made use them.

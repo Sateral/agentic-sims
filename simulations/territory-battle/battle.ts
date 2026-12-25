@@ -2,6 +2,7 @@ import type { Rng } from "@reels/core";
 import { distance, FREE, type Board } from "./board";
 import { fighterOf, type FighterId } from "./fighters";
 import type { Mind } from "./fighters/fighter";
+import { makeRampages, RAMPAGE_TILES, type Rampage } from "./rampage";
 import { weaponOf, type WeaponId } from "./weapons";
 import { barTurn, oldCats, planStrikes, type Schedule } from "./weapons/schedule";
 
@@ -33,6 +34,7 @@ export interface Battle {
   /** When weapons were due, and those that struck before the battle was over. */
   schedule: Schedule;
   strikes: Strike[];
+  rampages: Rampage[];
   winner: number;
   /** Turn of each knockout. */
   knockouts: number[];
@@ -70,6 +72,8 @@ export interface Rules {
   safe: boolean;
   /** The last two take turns painting faster, so that land keeps changing hands. */
   surges: boolean;
+  /** Before that, a fighter now and then goes on a rampage. */
+  rampages: boolean;
   /** Fighters that draw lines draw thick ones, and leave fewer scraps behind. */
   thick: boolean;
 }
@@ -101,7 +105,7 @@ export function leaderOf(land: number[], current: number, tiles: number): number
  * its own land, or along the stroke it is drawing. Whoever does not hold more than the bar is out, and its land is free again.
  * With a `wanted` winner (not -1) it gives up as soon as that fighter is out.
  */
-export function fight(board: Board, ids: FighterId[], starts: number[], rng: Rng, wanted: number, { weapons, cats, safe, surges, thick }: Rules): Battle | null {
+export function fight(board: Board, ids: FighterId[], starts: number[], rng: Rng, wanted: number, { weapons, cats, safe, surges, rampages, thick }: Rules): Battle | null {
   const { width, next, tiles } = board;
   const owner = new Int8Array(next.length).fill(FREE);
   const center = (next.length - 1) / 2;
@@ -164,6 +168,8 @@ export function fight(board: Board, ids: FighterId[], starts: number[], rng: Rng
   const knockouts: number[] = [];
   const strikes: Strike[] = [];
   const schedule = weapons.length ? planStrikes(weapons, tiles.length, rng.fork("schedule")) : oldCats(cats, tiles.length);
+  const rampaged: Rampage[] = [];
+  const rampager = rampages ? makeRampages(tiles.length, rampaged, rng.fork("rampages")) : null;
   let turn = 0;
 
   const paint = (i: number, tile: number) => {
@@ -282,13 +288,16 @@ export function fight(board: Board, ids: FighterId[], starts: number[], rng: Rng
       const j = rng.int(0, k);
       [order[k], order[j]] = [order[j], order[k]];
     }
-    const duel = surges && turn > FIRST_SURGE * tiles.length ? order.filter((i) => fighters[i].alive) : [];
+    const left = order.filter((i) => fighters[i].alive);
+    const wild = rampager && left.length > 2 ? rampager(turn, left) : -1;
+    const duel = surges && turn > FIRST_SURGE * tiles.length ? left : [];
     if (duel.length === 2 && turn >= surge.until) {
       const [behind, ahead] = duel.sort((a, b) => fighters[a].land - fighters[b].land);
       surge = { fighter: rng.next() < COMEBACK ? behind : ahead, until: turn + Math.round(SURGE * tiles.length * rng.range(0.7, 1.3)) };
     }
     for (const i of order) {
-      for (let n = duel.length === 2 && i === surge.fighter ? SURGE_TILES : 1; n > 0; n--) {
+      const count = i === wild ? RAMPAGE_TILES : duel.length === 2 && i === surge.fighter ? SURGE_TILES : 1;
+      for (let n = count; n > 0; n--) {
         if (!fighters[i].alive || !fighters[i].land || fighters[i].land === tiles.length) break;
         const tile = fighters[i].mind.choose();
         if (tile < 0) break;
@@ -301,7 +310,7 @@ export function fight(board: Board, ids: FighterId[], starts: number[], rng: Rng
     if (alive.length === 1) {
       if (alive[0].land < tiles.length) continue;
       const winner = fighters.indexOf(alive[0]);
-      return { starts, moves, schedule, strikes, winner, knockouts, turns: turn, leadChanges, deficit: Math.max(...landAtFirstOut) - landAtFirstOut[winner] };
+      return { starts, moves, schedule, strikes, rampages: rampaged, winner, knockouts, turns: turn, leadChanges, deficit: Math.max(...landAtFirstOut) - landAtFirstOut[winner] };
     }
     // In this turn's shuffled order, so chance decides between equals.
     const least = order.map((i) => fighters[i]).filter((f) => f.alive).reduce((a, b) => (b.land < a.land ? b : a));

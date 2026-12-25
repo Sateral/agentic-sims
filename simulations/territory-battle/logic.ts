@@ -4,6 +4,7 @@ import { music, pickBand } from "@reels/tunes";
 import { barAt, fight, leaderOf, STRUCK, type Battle, type Move, type Strike } from "./battle";
 import { distance, FREE, makeBoard, type Board } from "./board";
 import { FIGHTER_IDS, fighterOf, FIGHTERS, type FighterId } from "./fighters";
+import type { Rampage } from "./rampage";
 import { WEAPON_IDS, weaponOf, WEAPONS, type WeaponId } from "./weapons";
 import type { Schedule } from "./weapons/schedule";
 import type { Hit } from "./weapons/weapon";
@@ -56,6 +57,11 @@ export const params = z.object({
     title: "Final duel",
     description: "With surges, the last two take turns painting faster, so land swings back and forth.",
     labels: { surges: "Surges", even: "Even" },
+  }),
+  rampages: z.enum(["on", "off"]).default("on").meta({
+    title: "Rampages",
+    description: "Now and then a fighter goes wild and paints four times as fast. Who and when is luck.",
+    labels: { on: "Now and then", off: "Never" },
   }),
   taken: z.enum(["safe", "open"]).default("safe").meta({
     title: "Taken squares",
@@ -123,6 +129,9 @@ export interface State {
   /** All of them, known from the start so that they can be seen coming, and how many of their moments have been played. */
   planned: (Strike & { played: number })[];
   schedule: Schedule;
+  /** All rampages of the battle, and how many have begun. */
+  rampages: Rampage[];
+  rampaged: number;
   /** For each tile, the turn until which it burns. */
   burnsUntil: Int32Array;
   /** For each tile, how many seconds it takes to cool down since a weapon melted it, or 0. */
@@ -237,7 +246,7 @@ function findBattle(p: Params, ids: FighterId[], board: Board, rng: Rng): Battle
   const wanted = p.winner === "any" ? -1 : SLOTS.indexOf(p.winner);
   // The first number stands for the seed.
   let turned = rng.range(0, Math.PI * 2);
-  const key = JSON.stringify([turned, ids, wanted, p.size, attacksOf(p), p.cats, p.taken, p.duel, p.lines]);
+  const key = JSON.stringify([turned, ids, wanted, p.size, attacksOf(p), p.cats, p.taken, p.duel, p.lines, p.rampages]);
   if (latest?.key === key) return latest.battle;
   const middle = (p.size - 1) / 2;
   let best: Battle | null = null;
@@ -255,7 +264,7 @@ function findBattle(p: Params, ids: FighterId[], board: Board, rng: Rng): Battle
       const angle = turned + (k * Math.PI * 2) / ids.length;
       return Math.round(middle + out * maths.sin(angle)) * p.size + Math.round(middle + out * maths.cos(angle));
     });
-    const battle = fight(board, ids, starts, rng.fork(`battle${i}`), i < GIVE_UP ? wanted : -1, { weapons: attacksOf(p), cats: p.cats, safe: p.taken === "safe", surges: p.duel === "surges", thick: p.lines === "thick" });
+    const battle = fight(board, ids, starts, rng.fork(`battle${i}`), i < GIVE_UP ? wanted : -1, { weapons: attacksOf(p), cats: p.cats, safe: p.taken === "safe", surges: p.duel === "surges", rampages: p.rampages === "on", thick: p.lines === "thick" });
     if (!battle) continue;
     const s = score(battle, board.tiles.length);
     if (s < least) [least, best] = [s, battle];
@@ -279,6 +288,8 @@ export function init(p: Params, { rng }: InitContext): State {
     strikes: [],
     planned: best.strikes.map((strike) => ({ ...strike, played: 0 })),
     schedule: best.schedule,
+    rampages: best.rampages,
+    rampaged: 0,
     burnsUntil: new Int32Array(board.next.length),
     cools: new Float32Array(board.next.length),
     ending: p.ending,
@@ -345,6 +356,9 @@ function showMoves(s: State, emit: StepContext["emit"]): void {
     return;
   }
 }
+
+/** Who is on a rampage right now, or -1. */
+export const rampager = (s: State) => s.rampages.find((r) => r.from <= s.turn && s.turn < r.until && s.fighters[r.fighter].outAt < 0)?.fighter ?? -1;
 
 /** The weapon that strikes next, and the seconds until then. */
 export function upcoming(s: State): { strike: Strike; seconds: number } | null {
@@ -423,6 +437,10 @@ export function step(s: State, { dt, time, emit }: StepContext): void {
   else {
     s.turn += dt * (left > 1 ? s.rate : s.lapRate);
     showMoves(s, emit);
+    for (; s.rampages[s.rampaged]?.from <= s.turn; s.rampaged++) {
+      const { start } = s.fighters[s.rampages[s.rampaged].fighter];
+      emit("rampage", { pan: (start % s.board.width) / s.board.width - 0.5, pulse: s.pulse, song: s.song });
+    }
     const leader = leaderOf(s.fighters.map((f) => f.land), s.leader, s.board.tiles.length);
     if (leader !== s.leader && s.leader >= 0 && s.fighters[s.leader].outAt < 0) s.pendingLead = leader;
     s.leader = leader;

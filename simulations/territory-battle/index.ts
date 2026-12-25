@@ -38,6 +38,7 @@ export default defineSimulation({
     go,
     beat,
     lead: sounds.lead,
+    rampage: sounds.rampage,
     out: sounds.out,
     clatter: sounds.clatter,
     resolve,

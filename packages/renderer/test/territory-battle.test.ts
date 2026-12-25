@@ -170,7 +170,7 @@ for (const id of WEAPON_IDS) {
 }
 
 test("territory-battle: weapons do not share names of sounds", () => {
-  const names = [...WEAPON_IDS.flatMap((id) => Object.keys(weaponOf(id).sounds)), "count", "go", "beat", "lead", "out", "clatter", "resolve"];
+  const names = [...WEAPON_IDS.flatMap((id) => Object.keys(weaponOf(id).sounds)), "count", "go", "beat", "lead", "rampage", "out", "clatter", "resolve"];
   assert.equal(new Set(names).size, names.length);
 });
 
@@ -226,4 +226,32 @@ test("territory-battle: thick lines leave land in pieces that a viewer can follo
   });
   const average = shares.reduce((a, b) => a + b) / shares.length;
   assert.ok(average < 0.35, `${Math.round(average * 100)}% of the land is a border`);
+});
+
+test("territory-battle: rampages come to everyone by luck, and open up a gap early on", () => {
+  const none = { size, attack1: "none", attack2: "none", attack3: "none", attack4: "none" };
+  const taken = [0, 0, 0, 0];
+  /** The gap between first and last after a fifth of the battle, as a share of the circle, on average. */
+  const gapOf = (rampages: string) => {
+    let sum = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const { state } = new SimRun(def, { seed, params: { ...none, fighters: 4, rampages } });
+      const { tiles } = state.board;
+      const out = state.moves.find((m: { tile: number }) => m.tile === -1).turn;
+      for (const [k, { fighter, from, until }] of state.rampages.entries()) {
+        taken[fighter]++;
+        assert.ok(from >= (state.rampages[k - 1]?.until ?? 0) && until >= from, `seed ${seed}: two rampages at once`);
+        if (k) assert.notEqual(fighter, state.rampages[k - 1].fighter, `seed ${seed}: twice in a row`);
+      }
+      const owner = new Map<number, number>();
+      for (const { turn, fighter, tile } of state.moves) if (turn < Math.min(out, 0.2 * tiles.length)) owner.set(tile, fighter);
+      const land = [0, 1, 2, 3].map((i) => [...owner.values()].filter((o) => o === i).length / tiles.length);
+      sum += Math.max(...land) - Math.min(...land);
+    }
+    return sum / 30;
+  };
+  const [without, withThem] = [gapOf("off"), gapOf("on")];
+  assert.ok(withThem > 1.5 * without, `gap of ${withThem} with rampages, ${without} without`);
+  const total = taken.reduce((a, b) => a + b);
+  assert.ok(taken.every((n) => n > 0.15 * total && n < 0.35 * total), `rampages of each fighter: ${taken}`);
 });
