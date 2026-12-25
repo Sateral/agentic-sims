@@ -51,7 +51,7 @@ export function makeBody({ pixi, picture }: Pick<Scene, "pixi" | "picture">, lay
     paint.clear().circle(x, y, RING).stroke({ color: 0x050506, width: 10, alpha: 0.8 });
     const top = -Math.PI / 2;
     const start = along(bot, top, RING);
-    paint.moveTo(start.x, start.y).arc(x, y, RING, top, top + 2 * Math.PI * Math.max(0.002, health / full)).stroke({ color, width: 9, cap: "round" });
+    paint.moveTo(start.x, start.y).arc(x, y, RING, top, top + 2 * Math.PI * Math.max(0.002, health / full)).stroke({ color, width: 9, cap: "round", join: "round" });
     const eyes = { x: x + maths.cos(look) * 11, y: y + maths.sin(look) * 11 };
     for (const side of [1, -1]) {
       const placed = (shape: number[][]) => shape.flatMap(([ex, ey]) => [eyes.x + side * ex, eyes.y + ey]);
