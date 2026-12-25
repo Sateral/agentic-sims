@@ -41,11 +41,9 @@ export function view({ pixi, stage, width, height, rng, hook }: ViewContext<Para
     pen.scale(SHARP, SHARP);
     pen.translate(w / 2, h / 2);
     paint(pen);
-    const sprite = new pixi.Sprite(pixi.Texture.from(canvas));
+    const texture = pixi.Texture.from(new pixi.CanvasSource({ resource: canvas, resolution: SHARP }));
+    const sprite = new pixi.Sprite(texture);
     sprite.anchor.set(0.5);
-    // Scaled from outside, a sprite would lose this, so it goes into a texture of the right size.
-    sprite.texture.source.resolution = SHARP;
-    sprite.texture.source.update();
     return sprite;
   };
 

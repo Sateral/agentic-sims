@@ -24,7 +24,7 @@ export interface Bot<Own = unknown> extends Body {
   spin: number;
   /** Where its eyes point. */
   look: number;
-  /** 1 right after a hit, then fades. */
+  /** Up to 1 right after a hit, then fades. */
   hurt: number;
   /** When each of the others last hit it. */
   hitAt: number[];
@@ -109,9 +109,10 @@ export function strike(fight: Fight, me: Bot, target: Bot, { x, y, damage, push:
   if (fight.winner || target.health <= 0) return;
   const dealt = damage * (1 + Math.max(0, fight.time - LATE) / 8);
   target.health = Math.max(0, target.health - dealt);
-  target.hurt = 1;
   push(target, angle, speed);
   const force = damage > 14 ? "huge" : damage > 5 ? "heavy" : "light";
+  // A burst of bullets makes a bot glow, not blink.
+  target.hurt = Math.max(target.hurt, force === "light" ? 0.35 : 1);
   fight.freeze = Math.max(fight.freeze, FREEZE[force]);
   fight.emit("hit", { x, y, damage: dealt, force, by: me.index, bot: target.index });
   if (target.health > 0) return;
