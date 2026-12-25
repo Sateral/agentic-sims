@@ -1,17 +1,28 @@
 import { z } from "zod";
 import { track, type InitContext, type Rng, type StepContext } from "@reels/core";
 import { music, pickBand } from "@reels/tunes";
-import { ALGORITHM_NAMES, ALGORITHMS, barAt, CAT, fight, leaderOf, type AlgorithmId, type Battle, type Move } from "./battle";
+import { ALGORITHM_NAMES, ALGORITHMS, barAt, fight, leaderOf, STRUCK, type AlgorithmId, type Battle, type Move, type Strike } from "./battle";
 import { distance, FREE, makeBoard, type Board } from "./board";
 import { DRAWERS } from "./strokes";
-import { swatted, VISIT_SECONDS, type Hit, type Visit } from "./cat";
+import { WEAPON_IDS, weaponOf, WEAPONS, type WeaponId } from "./weapons";
+import type { Schedule } from "./weapons/schedule";
+import type { Hit } from "./weapons/weapon";
 
 const SLOTS = ["first", "second", "third", "fourth"] as const;
+/** The settings that say which weapons strike, in this order. */
+export const ATTACKS = ["attack1", "attack2", "attack3", "attack4"] as const;
 const PAINT_STYLES = ["grow", "fade", "instant"] as const;
 /** Who fights in automatic videos: those that anyone can tell apart by how they move. */
 const CAST: AlgorithmId[] = [...DRAWERS, "bfs", "random"];
 export const THEMES = ["embers", "graphite", "bright", "dark"] as const;
 const fighter = (value: AlgorithmId, title: string) => z.enum(ALGORITHMS).default(value).meta({ title, labels: ALGORITHM_NAMES });
+
+const attack = (title: string, description?: string) =>
+  z.enum(["none", ...WEAPON_IDS]).default("none").meta({
+    title,
+    description,
+    labels: { none: "Nothing", ...Object.fromEntries(WEAPON_IDS.map((id) => [id, WEAPONS[id].name])) },
+  });
 
 export const params = z.object({
   fighters: z.number().int().min(2).max(4).default(4).meta({ title: "Fighters" }),
@@ -28,10 +39,12 @@ export const params = z.object({
   size: z.number().int().min(17).max(241).default(181).meta({ title: "Board size", description: "Squares across the circle." }),
   /** Seconds from GO until only one fighter is left, without the pauses at knockouts. */
   battleSeconds: z.number().min(10).max(48).default(36).meta({ title: "Battle length", unit: "s" }),
-  cats: z.number().int().min(0).max(2).default(0).meta({
-    title: "Cat attacks",
-    description: "How often a giant cat paw swats tiles off the leader's land. The battle carries on from what is left.",
-  }),
+  attack1: attack("Attack 1", "Weapons strike in this order. When, and who gets hit, is luck."),
+  attack2: attack("Attack 2"),
+  attack3: attack("Attack 3"),
+  attack4: attack("Attack 4"),
+  /** Only for videos from before there were weapons, which had a cat that always came at the same times. */
+  cats: z.number().int().min(0).max(2).default(0).meta({ title: "Cat attacks", hidden: true }),
   ending: z.enum(["cat", "plain"]).default("plain").meta({
     title: "Ending",
     description: "The cat can have the last word: once the winner owns the circle, a giant paw comes down on it.",
@@ -77,11 +90,11 @@ const VICTORY_LAP = { cat: 1.3, plain: 2.4 };
 /** Seconds the winner has the circle to itself before the cat comes down on it, and that the shock takes to the edge. */
 export const GLOAT = 0.6;
 const SHOCK = 0.3;
-/** One in so many tiles that the cat knocks off is heard. On a fine board it has more to knock off, so fewer. */
+/** One in so many tiles that a weapon knocks off is heard. On a fine board it has more to knock off, so fewer. */
 const clatter = (tiles: number) => Math.max(14, Math.round(tiles / 78));
 /**
- * Starting spots to try when looking for a good battle on a coarse board. On a fine one a battle takes far longer,
- * so there is one for each seed, and `casting` skips the dull ones.
+ * Starting spots to try when looking for a good battle on a coarse board without weapons, as in the oldest videos.
+ * Everywhere else there is one battle for each seed, and `casting` skips the dull ones.
  */
 const ATTEMPTS = 60;
 const FINE = 4000;
@@ -98,11 +111,13 @@ export interface State {
   before: Int8Array;
   /** Land lost at each knockout, for the view to clear away. */
   fallen: { fighter: number; tiles: number[]; at: number }[];
-  /** The cat's visits so far, with when each began; the board clears as the paw reaches each tile. */
-  visits: { visit: Visit; at: number; hits: (Hit & { owner: number })[]; gone: number }[];
-  /** All its visits, known from the start so that the paw can be seen coming. */
-  planned: Visit[];
-  cats: number;
+  /** Weapons that struck so far, with when each did; tiles go one after another. `knocked` counts those that someone owned. */
+  strikes: (Strike & { at: number; hits: (Hit & { owner: number })[]; gone: number; knocked: number })[];
+  /** All of them, known from the start so that they can be seen coming, and how many of their moments have been played. */
+  planned: (Strike & { played: number })[];
+  schedule: Schedule;
+  /** For each tile, the turn until which it burns. */
+  burnsUntil: Int32Array;
   ending: Params["ending"];
   /** When the winner had every tile, or -1. */
   filledAt: number;
@@ -115,7 +130,7 @@ export interface State {
   /** Turns per second while fighting and on the victory lap. */
   rate: number;
   lapRate: number;
-  /** Seconds left of the pause after a knockout or for the cat. */
+  /** Seconds left of the pause after a knockout or for a weapon. */
   hold: number;
   leader: number;
   /** A lead change waiting for the next sixteenth note, or -1. */
@@ -128,6 +143,8 @@ export interface State {
   time: number;
 }
 
+/** The weapons of a video, in order. */
+export const attacksOf = (p: Params) => ATTACKS.map((key) => p[key]).filter((id): id is WeaponId => id !== "none");
 const activeSlots = (p: Params) => SLOTS.slice(0, p.fighters);
 
 export function vary(rng: Rng): Partial<Params> {
@@ -146,15 +163,28 @@ export function vary(rng: Rng): Partial<Params> {
     battleSeconds: rng.range(33, 39),
     song: rng.int(0, 999),
     paint: rng.pick(PAINT_STYLES),
-    cats: 2,
     music: pickBand(rng),
+    ...varyAttacks(rng),
   };
+}
+
+/** Three or four weapons, all different while there are enough of them. */
+function varyAttacks(rng: Rng): Partial<Params> {
+  const count = rng.int(3, 4);
+  let bag: WeaponId[] = [];
+  return Object.fromEntries(ATTACKS.map((key, k) => {
+    if (k >= count) return [key, "none"];
+    if (!bag.length) bag = [...WEAPON_IDS];
+    return [key, bag.splice(rng.int(0, bag.length - 1), 1)[0]];
+  }));
 }
 
 export function fit(params: Params, keep: ReadonlySet<string>): Params {
   const p = { ...params };
-  // Without a cat in the battle, one at the end would come from nowhere.
-  if (!p.cats && p.ending === "cat" && !keep.has("ending")) p.ending = "plain";
+  // A video from before there were weapons gets none when it is made again. Without a cat in the battle, one at
+  // the end would come from nowhere.
+  if (keep.has("cats")) for (const key of ATTACKS) if (!keep.has(key)) p[key] = "none";
+  if (!p.cats && !attacksOf(p).includes("cat") && p.ending === "cat" && !keep.has("ending")) p.ending = "plain";
   if (p.winner !== "any" && SLOTS.indexOf(p.winner) >= p.fighters) {
     if (!keep.has("winner")) p.winner = "any";
     else if (!keep.has("fighters")) p.fighters = SLOTS.indexOf(p.winner) + 1;
@@ -174,7 +204,7 @@ export function fit(params: Params, keep: ReadonlySet<string>): Params {
 }
 
 /** Lower is better, 0 is a battle with everything. Every number comes from the battle itself. */
-function score(b: Battle, tiles: number, cats: number): number {
+function score(b: Battle, tiles: number): number {
   const end = b.knockouts[b.knockouts.length - 1];
   const gaps = b.knockouts.map((t, i) => (t - (b.knockouts[i - 1] ?? 0)) / end);
   // The knockouts should come one at a time, with a real duel before the last one.
@@ -182,9 +212,9 @@ function score(b: Battle, tiles: number, cats: number): number {
   s += 0.3 * Math.max(0, 2 - b.leadChanges);
   // The winner should have been behind.
   s += 8 * Math.max(0, 0.04 - b.deficit / tiles);
-  // The cat should find a real battle every time, and not come right on top of a knockout.
-  s += 2 * (cats - b.visits.length);
-  for (const { turn, lost } of b.visits) {
+  // Every weapon should find a real battle, and not come right on top of a knockout.
+  s += 2 * (b.schedule.length - b.strikes.length);
+  for (const { turn, lost } of b.strikes) {
     s += 6 * Math.max(0, 0.06 - Math.min(...b.knockouts.map((t) => Math.abs(t - turn))) / end);
     s += 5 * Math.max(0, 0.1 - lost / tiles);
   }
@@ -198,12 +228,12 @@ function findBattle(p: Params, ids: AlgorithmId[], board: Board, rng: Rng): Batt
   const wanted = p.winner === "any" ? -1 : SLOTS.indexOf(p.winner);
   // The first number stands for the seed.
   let turned = rng.range(0, Math.PI * 2);
-  const key = JSON.stringify([turned, ids, wanted, p.size, p.cats, p.taken, p.duel]);
+  const key = JSON.stringify([turned, ids, wanted, p.size, attacksOf(p), p.cats, p.taken, p.duel]);
   if (latest?.key === key) return latest.battle;
   const middle = (p.size - 1) / 2;
   let best: Battle | null = null;
   let least = Infinity;
-  const attempts = board.tiles.length < FINE ? ATTEMPTS : 1;
+  const attempts = board.tiles.length < FINE && !attacksOf(p).length ? ATTEMPTS : 1;
   for (let i = 0; !best || (i < attempts && least > 0.25); i++) {
     if (i > 0) turned = rng.range(0, Math.PI * 2);
     const places = ids.map((_, k) => k);
@@ -216,9 +246,9 @@ function findBattle(p: Params, ids: AlgorithmId[], board: Board, rng: Rng): Batt
       const angle = turned + (k * Math.PI * 2) / ids.length;
       return Math.round(middle + out * Math.sin(angle)) * p.size + Math.round(middle + out * Math.cos(angle));
     });
-    const battle = fight(board, ids, starts, rng.fork(`battle${i}`), i < GIVE_UP ? wanted : -1, { cats: p.cats, safe: p.taken === "safe", surges: p.duel === "surges" });
+    const battle = fight(board, ids, starts, rng.fork(`battle${i}`), i < GIVE_UP ? wanted : -1, { weapons: attacksOf(p), cats: p.cats, safe: p.taken === "safe", surges: p.duel === "surges" });
     if (!battle) continue;
-    const s = score(battle, board.tiles.length, p.cats);
+    const s = score(battle, board.tiles.length);
     if (s < least) [least, best] = [s, battle];
   }
   latest = { key, battle: best };
@@ -237,9 +267,10 @@ export function init(p: Params, { rng }: InitContext): State {
     since: new Float32Array(board.next.length),
     before: new Int8Array(board.next.length).fill(FREE),
     fallen: [],
-    visits: [],
-    planned: best.visits,
-    cats: p.cats,
+    strikes: [],
+    planned: best.strikes.map((strike) => ({ ...strike, played: 0 })),
+    schedule: best.schedule,
+    burnsUntil: new Int32Array(board.next.length),
     ending: p.ending,
     filledAt: -1,
     slam: null,
@@ -262,7 +293,7 @@ export function init(p: Params, { rng }: InitContext): State {
 }
 
 /** Share of the circle a fighter needs right now to stay in. */
-export const bar = (s: State) => barAt(s.turn, s.board.tiles.length, s.cats);
+export const bar = (s: State) => barAt(s.turn, s.board.tiles.length, s.schedule);
 
 export const standing = (s: State) => s.fighters.filter((f) => f.outAt < 0);
 
@@ -270,7 +301,7 @@ export function isFinished(s: State): boolean {
   return s.shown === s.moves.length;
 }
 
-/** Plays the moves that are due. Stops at a knockout, to hold the picture, and for the cat. */
+/** Plays the moves that are due. Stops at a knockout, to hold the picture, and for a weapon. */
 function showMoves(s: State, emit: StepContext["emit"]): void {
   while (!isFinished(s) && s.moves[s.shown].turn <= s.turn) {
     const { turn, fighter: i, tile } = s.moves[s.shown++];
@@ -283,12 +314,13 @@ function showMoves(s: State, emit: StepContext["emit"]): void {
       f.land++;
       continue;
     }
-    if (tile === CAT) {
-      const visit = s.planned[s.visits.length];
-      const hits = swatted(s.board, visit).flatMap((hit) => (s.owner[hit.tile] === FREE ? [] : [{ ...hit, owner: s.owner[hit.tile] }]));
-      s.visits.push({ visit, at: s.time, hits, gone: 0 });
+    if (tile === STRUCK) {
+      const { played, ...strike } = s.planned[s.strikes.length];
+      const weapon = weaponOf(strike.weapon);
+      const hits = weapon.hits(s.board, strike.plan).map((hit) => ({ ...hit, owner: s.owner[hit.tile] }));
+      s.strikes.push({ ...strike, at: s.time, hits, gone: 0, knocked: 0 });
       s.turn = turn;
-      s.hold = VISIT_SECONDS;
+      s.hold = weapon.seconds;
       return;
     }
     const tiles = s.board.tiles.filter((t) => s.owner[t] === i);
@@ -304,20 +336,37 @@ function showMoves(s: State, emit: StepContext["emit"]): void {
   }
 }
 
-/** Takes the tiles off the board that the paw has reached. */
-function swat(s: State, emit: StepContext["emit"]): void {
-  const now = s.visits[s.visits.length - 1];
-  if (!now) return;
-  while (now.gone < now.hits.length && now.hits[now.gone].at <= s.time - now.at) {
-    const { tile, swat, owner } = now.hits[now.gone];
-    if (now.hits[now.gone - 1]?.swat !== swat) {
-      const { shoulder, swats } = now.visit;
-      emit("swat", { swat, pan: Math.max(-0.6, Math.min(0.6, shoulder.x + swats[swat].reach * Math.cos(swats[swat].from))), pulse: s.pulse, song: s.song });
+/** The weapon that strikes next, and the seconds until then. */
+export function upcoming(s: State): { strike: Strike; seconds: number } | null {
+  const strike = s.planned[s.strikes.length];
+  return strike ? { strike, seconds: (strike.turn - s.turn) / s.rate } : null;
+}
+
+/** Plays the moments of each weapon that are due, some of them before it strikes. */
+function playMoments(s: State, emit: StepContext["emit"]): void {
+  const next = upcoming(s);
+  s.planned.forEach((strike, k) => {
+    const time = k < s.strikes.length ? s.time - s.strikes[k].at : k === s.strikes.length ? -next!.seconds : -Infinity;
+    const moments = weaponOf(strike.weapon).moments(strike.plan);
+    for (; strike.played < moments.length && moments[strike.played].at <= time; strike.played++) {
+      const { sound, pan = 0 } = moments[strike.played];
+      if (sound) emit(sound, { pan, pulse: s.pulse, song: s.song });
     }
-    if (now.gone % clatter(s.board.tiles.length) === 0) emit("clatter", { pan: ((tile % s.board.width) / s.board.width - 0.5) * 0.8, pulse: s.pulse, song: s.song });
+  });
+}
+
+/** Takes the tiles off the board that a weapon has reached. */
+function clear(s: State, emit: StepContext["emit"]): void {
+  const now = s.strikes[s.strikes.length - 1];
+  if (!now) return;
+  for (; now.gone < now.hits.length && now.hits[now.gone].at <= s.time - now.at; now.gone++) {
+    const { tile, owner, burn = 0 } = now.hits[now.gone];
+    s.since[tile] = s.time;
+    if (burn) s.burnsUntil[tile] = now.turn + Math.round(burn * s.board.tiles.length);
+    if (owner === FREE) continue;
+    if (now.knocked++ % clatter(s.board.tiles.length) === 0) emit("clatter", { pan: ((tile % s.board.width) / s.board.width - 0.5) * 0.8, pulse: s.pulse, song: s.song });
     s.owner[tile] = FREE;
     s.fighters[owner].land--;
-    now.gone++;
   }
 }
 
@@ -356,7 +405,8 @@ export function step(s: State, { dt, time, emit }: StepContext): void {
   }
 
   const left = standing(s).length;
-  swat(s, emit);
+  playMoments(s, emit);
+  clear(s, emit);
   if (s.hold > 0) s.hold -= dt;
   else {
     s.turn += dt * (left > 1 ? s.rate : s.lapRate);

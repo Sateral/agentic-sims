@@ -1,8 +1,12 @@
 import { CHALK, DIM, track, type SimView, type ViewContext } from "@reels/core";
 import { ALGORITHMS, type AlgorithmId } from "./battle";
 import { FREE } from "./board";
-import { bar, GLOAT, HOLD, INTRO, isFinished, standing, type Params, type State } from "./logic";
-import { makePaw, PEEK } from "./paw";
+import { groundColor, heatOf, makeFlames } from "./fire";
+import { bar, GLOAT, HOLD, INTRO, isFinished, standing, upcoming, type Params, type State } from "./logic";
+import { weaponOf, type WeaponId } from "./weapons";
+import { clamp, easeOut, mix, ramp } from "./weapons/effects";
+import { makePaw } from "./weapons/paw";
+import { scatter, type Scene } from "./weapons/weapon";
 
 /** Each algorithm keeps its colour and character across videos. */
 export const LOOKS: Record<AlgorithmId, { color: number; style: string; darkText?: boolean }> = {
@@ -71,21 +75,21 @@ const GAP = 2.5;
 const GAP_SHARE = 0.12;
 /** Seconds new land glows before it goes dim. */
 const GLOW = 0.9;
-/** The paw throws about so many pieces at most, however many tiles it hits, and none smaller than this. */
+/** A weapon throws about so many pieces at most, however many tiles it hits, and none smaller than this. */
 const PIECES = 400;
 const PIECE = 13;
+/** Colour of a piece that a hot weapon has just knocked off, and seconds until it has its own again. */
+const MOLTEN = 0xffd45e;
+const COOLS = 0.6;
+/** How fast the circle stops shaking. */
+const CALMS = 9;
 /** How close to the bar, as a share of the circle, a fighter counts as in danger. */
 const DANGER = 0.03;
 /** Seconds a headline stays before it goes back to the question everybody is waiting on. */
 const NEWS = 2.4;
 
-const clamp = (t: number) => Math.max(0, Math.min(1, t));
-/** `t` of colour b over a. */
-function mix(a: number, b: number, t: number): number {
-  const ch = (s: number) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t) << s;
-  return ch(16) | ch(8) | ch(0);
-}
-const easeOut = (t: number) => 1 - (1 - clamp(t)) ** 3;
+/** How far something that was hit has moved after a while, in shares of the blow. */
+const jolt = (age: number) => (age < 0 ? 0 : Math.exp(-age * CALMS) * Math.cos(age * 55));
 
 export function view(ctx: ViewContext<Params>): SimView<State> {
   const { pixi, stage, width, height, params, hook, rng } = ctx;
@@ -119,9 +123,19 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   const countdown = new Container();
   countdown.position.set(width / 2, CENTER_Y);
   countdown.addChild(new Graphics().circle(0, 0, 120).fill({ color: theme.dark ? theme.paper : WHITE }).stroke({ width: 12, color: theme.ink }), digit);
-  arena.addChild(land, falling, marks, flying);
-  stage.addChild(background, arena);
-  const paw = makePaw(ctx, width / 2, CENTER_Y, RADIUS, theme.dark ? "dark" : "bright");
+  const scene: Scene = {
+    pixi, ground: new Container(), sky: new Container(), radius: RADIUS, dark: theme.dark,
+    edge: { left: -width / 2, right: width / 2, top: -CENTER_Y, bottom: height - CENTER_Y },
+  };
+  scene.ground.position.set(RADIUS);
+  scene.sky.position.set(width / 2, CENTER_Y);
+  const flames = new Container();
+  arena.addChild(land, falling, flames, scene.ground, marks, flying);
+  stage.addChild(background, arena, scene.sky);
+  /** The cat's last word. */
+  const paw = makePaw(pixi, scene.sky, RADIUS, scene.edge, theme.dark);
+  const weapons = new Map<WeaponId, ReturnType<ReturnType<typeof weaponOf>["view"]>>();
+  let burn: ReturnType<typeof makeFlames>;
   // On top, so that the numbers stay readable while tiles fly past.
   stage.addChild(headline, rule, confettiGfx, countdown);
 
@@ -138,6 +152,8 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   let message = hook;
   let messageAt = -1;
   let celebrated = false;
+  /** Weapons that were announced. */
+  let announced = 0;
 
   const say = (text: string, time: number) => {
     message = headline.text = text;
@@ -178,6 +194,8 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       cards.push({ box, share, tag, ring, strike });
     });
     addBoard(s);
+    burn = makeFlames(pixi, flames, theme.dark, tile);
+    for (const { weapon } of s.planned) if (!weapons.has(weapon)) weapons.set(weapon, weaponOf(weapon).view(scene));
   }
 
   /** The board as a picture with one pixel for each tile: thousands of shapes would take too long to draw. */
@@ -210,7 +228,10 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   /** What a tile looks like. In a theme with dim land, new land and borders are lit. */
   function tileColor(s: State, t: number, time: number, colors: number[], dimmed: number[]): number {
     const owner = s.owner[t];
-    if (owner === FREE) return theme.empty;
+    if (owner === FREE) {
+      const heat = heatOf(s, t, time);
+      return heat > 0 ? groundColor(theme.empty, heat, t, s.board.width, time) : theme.empty;
+    }
     if (!theme.dim || s.board.next[t].some((n) => n >= 0 && s.owner[n] !== owner)) return colors[owner];
     return mix(dimmed[owner], colors[owner], clamp(1 - (time - s.since[t]) / GLOW));
   }
@@ -251,29 +272,27 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     }
   }
 
-  /** Tiles the paw has hit fly off the way it swats, spin, and drop out of the picture. */
+  /** Tiles that a weapon has hit fly off, spin, and drop out of the picture. */
   function drawFlying(s: State, time: number) {
     const w = s.board.width;
     flying.clear();
-    for (const { visit, at, hits, gone } of s.visits) {
+    for (const { weapon, at, hits, gone } of s.strikes) {
       if (time > at + 3) continue;
+      const { hot } = weaponOf(weapon);
       const every = Math.ceil(hits.length / PIECES);
       for (let k = 0; k < gone; k += every) {
         const hit = hits[k];
+        if (hit.owner === FREE) continue;
         const age = time - at - hit.at;
-        const [a, b, c] = scatter(hit.tile);
+        const [a, b, c] = luckOf(hit.tile);
         const x = ((hit.tile % w) + 0.5) * tile;
         const y = (Math.floor(hit.tile / w) + 0.5) * tile;
-        const { from, to } = visit.swats[hit.swat];
-        const way = Math.sign(to - from);
-        const [dx, dy] = [x / RADIUS - 1 - visit.shoulder.x, y / RADIUS - 1 - visit.shoulder.y];
-        const reach = Math.hypot(dx, dy);
         const speed = 500 + 900 * a;
-        const px = x + ((-dy / reach) * way * speed + 500 * (b - 0.5)) * age;
-        const py = y + ((dx / reach) * way * speed - 500 * c - 200) * age + 1300 * age * age;
+        const px = x + (Math.cos(hit.push) * speed + 500 * (b - 0.5)) * age;
+        const py = y + (Math.sin(hit.push) * speed - 500 * c - 200) * age + 1300 * age * age;
         if (py > height) continue;
         drawPiece(px, py, age, (b - 0.5) * 18 * age);
-        flying.fill({ color: colors[hit.owner] });
+        flying.fill({ color: hot ? mix(MOLTEN, colors[hit.owner], ramp(age, 0.1, COOLS)) : colors[hit.owner] });
       }
     }
   }
@@ -286,7 +305,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
     const age = time - s.slam.at;
     for (let k = 0; k < s.slam.gone; k += every) {
       const t = s.slam.tiles[k];
-      const [a, b, c] = scatter(t);
+      const [a, b, c] = luckOf(t);
       const [x, y] = [((t % w) + 0.5) * tile, (Math.floor(t / w) + 0.5) * tile];
       const angle = Math.atan2(y - RADIUS, x - RADIUS) + (b - 0.5) * 0.7;
       const speed = 500 + 1300 * a;
@@ -296,7 +315,7 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
   }
 
   /** Scatter that looks random and is the same every time. */
-  const scatter = (t: number) => [12.9898, 78.233, 37.719].map((k) => Math.abs(Math.sin(t * k) * 43758.5453) % 1);
+  const luckOf = (t: number) => [1, 2, 3].map((salt) => scatter(t, salt));
 
   function drawPiece(px: number, py: number, age: number, turned: number) {
     if (py > height) return;
@@ -326,16 +345,20 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
       const left = standing(s);
       const needed = bar(s);
 
-      const visited = s.visits[s.visits.length - 1];
       drawLand(s, f.time);
       drawFalling(s, f.time);
       drawFlying(s, f.time);
       drawBurst(s, f.time);
-      const coming = s.planned[s.visits.length];
-      const wait = coming && left.length > 1 ? (coming.turn - s.turn) / s.rate : Infinity;
-      if (s.ending === "cat" && s.filledAt >= 0) paw.slam(f.time - s.filledAt - GLOAT);
-      else if (wait < PEEK) paw.show(coming, -wait);
-      else paw.show(visited?.visit ?? null, visited ? f.time - visited.at : 0);
+      burn(s, f.time);
+      const struck = s.strikes[s.strikes.length - 1];
+      const next = upcoming(s);
+      const coming = next && next.seconds < weaponOf(next.strike.weapon).warning ? next : null;
+      for (const [id, draw] of weapons) {
+        const last = s.strikes.findLast((strike) => strike.weapon === id);
+        if (coming?.strike.weapon === id) draw(coming.strike.plan, -coming.seconds);
+        else draw(last?.plan ?? null, last ? f.time - last.at : 0);
+      }
+      paw.slam(s.ending === "cat" && s.filledAt >= 0 ? f.time - s.filledAt - GLOAT : -Infinity);
 
       s.fighters.forEach((fighter, i) => {
         const { box, share, tag, ring, strike } = cards[i];
@@ -352,9 +375,10 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
         tag.alpha = 1 - clamp((f.time - INTRO - 0.6) / 0.4);
       });
 
-      // The whole circle jumps when the paw lands.
-      const jolt = s.slam ? 22 * Math.exp(-(f.time - s.slam.at) * 9) * Math.cos((f.time - s.slam.at) * 55) : 0;
-      arena.position.set(width / 2 - RADIUS, CENTER_Y - RADIUS + jolt);
+      // The whole circle jumps when something hits it.
+      let jump = s.slam ? 22 * jolt(f.time - s.slam.at) : 0;
+      if (struck) for (const { at, shake = 0 } of weaponOf(struck.weapon).moments(struck.plan)) jump += shake * jolt(f.time - struck.at - at);
+      arena.position.set(width / 2 - RADIUS, CENTER_Y - RADIUS + jump);
 
       const latest = s.fallen[s.fallen.length - 1];
       if (left.length === 1) {
@@ -363,7 +387,12 @@ export function view(ctx: ViewContext<Params>): SimView<State> {
           if (s.slam.at > messageAt) say("The cat wins!", s.slam.at);
         } else if (message !== text && f.time > latest.at + HOLD) say(text, f.time);
       } else if (latest && latest.at > messageAt) say(`${s.fighters[latest.fighter].name} is out!`, latest.at);
-      else if (visited && visited.at > messageAt) say(`The cat hates ${s.fighters[visited.visit.target].name}!`, visited.at);
+      else if (struck && struck.at > messageAt) say(weaponOf(struck.weapon).news(s.fighters[struck.target].name), struck.at);
+      else if (coming && announced <= s.strikes.length) {
+        announced = s.strikes.length + 1;
+        const { alert } = weaponOf(coming.strike.weapon);
+        if (alert) say(alert, f.time);
+      }
       else if (messageAt >= 0 && f.time > messageAt + NEWS) {
         const question = left.length > 2 ? "Who is next?" : `${left[0].name} or ${left[1].name}?`;
         if (message !== question) say(question, f.time);

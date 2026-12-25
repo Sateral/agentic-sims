@@ -2,6 +2,7 @@
 
 A simulation is a folder in `simulations/` with an `index.ts` that default-exports `defineSimulation`.
 Nothing else needs registering. `simulations/ring-escape` is a complete example.
+The territory battle takes weapons as plug-ins of its own; see `simulations/territory-battle/README.md`.
 
 ```ts
 import { z } from "zod";
@@ -122,6 +123,7 @@ standings: (state) => state.racers.map((r) => ({ name: r.name, score: r.progress
 Effects: `pluck`, `marimba`, `pop`, `shatter`, `chime`, `kick`, `whoosh`. Music: `pad`, `bass`, `keys`, `hat`, `snap`.
 Silly: `voice` (sings a syllable, `say: "doo"`), `meow`, `kazoo`, `tuba`, `trombone`, `recorder`, `accordion`, `honk`, `boing`,
 `slide` (negative `seconds` go down), `wood`, `splash`.
+Weapons: `boom`, `bang`, `pump`, `laser`, `charge`, `siren`, `crackle`.
 All are synthesized, so no audio files are needed, and nobody can claim the video for its music. Keep it that way: no meme
 clips and no recordings. Tunes in `@reels/tunes` must be long out of copyright. Add `reverb: 0.3` to a sound to place it in a room.
 `note` is a MIDI number (60 = middle C). For your own samples use `{ file: "sounds/hit.wav" }`, relative to the

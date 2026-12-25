@@ -100,10 +100,11 @@ export type SoundCue =
         | "pluck" | "marimba" | "pop" | "shatter" | "chime" | "kick" | "whoosh"
         | "pad" | "bass" | "keys" | "hat" | "snap"
         | "voice" | "meow" | "kazoo" | "tuba" | "trombone" | "recorder" | "accordion"
-        | "honk" | "boing" | "slide" | "wood" | "splash";
+        | "honk" | "boing" | "slide" | "wood" | "splash"
+        | "boom" | "bang" | "pump" | "laser" | "charge" | "siren" | "crackle";
       /** MIDI note number (60 = middle C). Ignored by unpitched presets. */
       note?: number;
-      /** How long to hold the note, for instruments that can: everything from "voice" to "accordion", and "slide". */
+      /** How long to hold the note, for instruments that can: everything from "voice" to "accordion", "slide", and the weapons but "bang" and "pump". */
       seconds?: number;
       /** What a "voice" sings, one syllable such as "doo". See `SYLLABLES` in `@reels/audio`. */
       say?: string;
