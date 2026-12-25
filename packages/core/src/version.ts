@@ -5,7 +5,6 @@ import { join } from "node:path";
 /** Code every simulation's picture and sound depends on. The renderer only encodes, so it is not part of this. */
 export const SHARED = ["packages/core/src", "packages/audio/src", "packages/drawing/src", "packages/player/src", "packages/player/index.html", "packages/tunes/src"];
 
-
 /**
  * A version for each simulation: a hash of its folder and the shared code. The dashboard stores it with a
  * recipe and the worker compares it with its own, so a video is never made by other code than was previewed.
