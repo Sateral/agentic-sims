@@ -1,8 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
-import { SimRun } from "@reels/core";
+import { createRng, SimRun } from "@reels/core";
+import { mixEvents } from "@reels/audio";
 import { discoverSimulations } from "../src/discover";
+import { makeBoard } from "../../../simulations/territory-battle/board";
+import { FIGHTER_IDS, fighterOf, wears } from "../../../simulations/territory-battle/fighters";
+import { WEAPON_IDS, weaponOf } from "../../../simulations/territory-battle/weapons";
 
 const { def } = (await discoverSimulations()).get("territory-battle")!;
 /** The rules are the same on every board, and a small one is much quicker. */
@@ -60,21 +64,21 @@ test("territory-battle: the cat takes land from the leader, and nobody goes out 
     const lead: number[] = [];
     let land: number[] = [];
     while (!run.done) {
-      const before = state.visits.length;
+      const before = state.strikes.length;
       land = state.fighters.map((f: { land: number }) => f.land);
       run.advanceFrame();
-      if (state.visits.length > before) lead.push(Math.max(...land));
-      const now = state.visits.at(-1);
+      if (state.strikes.length > before) lead.push(Math.max(...land));
+      const now = state.strikes.at(-1);
       if (now && now.gone === now.hits.length) {
         // The land counted while playing is the land the battle was decided on.
         const counted = state.fighters.map((_: unknown, i: number) => state.board.tiles.filter((t: number) => state.owner[t] === i).length);
         assert.deepEqual(state.fighters.map((f: { land: number }) => f.land), counted, `seed ${seed}`);
       }
     }
-    assert.equal(state.visits.length, 2, `seed ${seed}: the cat did not come twice`);
-    state.visits.forEach(({ visit, hits, at }: { visit: { target: number; lost: number }; hits: { owner: number }[]; at: number }, k: number) => {
-      const lost = hits.filter((h) => h.owner === visit.target).length;
-      assert.equal(lost, visit.lost);
+    assert.equal(state.strikes.length, 2, `seed ${seed}: the cat did not come twice`);
+    state.strikes.forEach(({ target, lost: counted, hits, at }: { target: number; lost: number; hits: { owner: number }[]; at: number }, k: number) => {
+      const lost = hits.filter((h) => h.owner === target).length;
+      assert.equal(lost, counted);
       assert.ok(lost > 0.15 * lead[k], `seed ${seed}: the leader lost only ${lost} of ${lead[k]}`);
       assert.ok(state.fighters.every((f: { outAt: number }) => f.outAt < at || f.outAt > at + 1), `seed ${seed}: someone went out during a visit`);
     });
@@ -121,13 +125,96 @@ test("territory-battle: no two fighters wear the same colour", () => {
   }
 });
 
+/** Every weapon is checked, also those that are added later. */
+for (const id of WEAPON_IDS) {
+  const weapon = weaponOf(id);
+
+  test(`territory-battle: ${id} keeps to what a weapon promises`, () => {
+    const board = makeBoard(size);
+    // Two fighters with half the circle each.
+    const owner = new Int8Array(board.next.length).fill(-1);
+    for (const tile of board.tiles) owner[tile] = tile % size < size / 2 ? 0 : 1;
+    const land = [0, 1].map((i) => board.tiles.filter((tile) => owner[tile] === i).length);
+    for (let seed = 1; seed <= 30; seed++) {
+      const sight = { board, owner, land, target: seed % 2, needed: 0 };
+      const plan = weapon.aim(sight, createRng(seed));
+      assert.deepEqual(weapon.aim(sight, createRng(seed)), plan, "luck from somewhere else");
+      const hits = weapon.hits(board, plan);
+      assert.ok(hits.some(({ tile }) => owner[tile] === sight.target), `seed ${seed}: missed its target`);
+      assert.equal(new Set(hits.map((hit) => hit.tile)).size, hits.length, "a tile goes only once");
+      for (const [k, { at, push, burn = 0 }] of hits.entries()) {
+        assert.ok(at >= (hits[k - 1]?.at ?? 0) && at <= weapon.seconds, `seed ${seed}: a tile goes at ${at}`);
+        assert.ok(Number.isFinite(push) && burn >= 0 && burn < 0.5);
+      }
+      for (const [k, { at, sound }] of weapon.moments(plan).entries()) {
+        assert.ok(at >= (weapon.moments(plan)[k - 1]?.at ?? -weapon.warning) && at <= weapon.seconds, `a moment at ${at}`);
+        assert.ok(!sound || sound in weapon.sounds, `no sound called ${sound}`);
+      }
+    }
+    const events = Object.keys(weapon.sounds).map((type) => ({ type, time: 0, data: { pan: 0 } }));
+    assert.ok(mixEvents({ events, sounds: weapon.sounds, durationSeconds: 3 }).every((v) => Math.abs(v) <= 1));
+  });
+
+  test(`territory-battle: ${id} strikes in a battle, and burning ground stays empty`, () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const run = new SimRun(def, { seed, params: { size, attack1: id, attack2: id, attack3: "none", attack4: "none" } });
+      const { state } = run;
+      while (!run.done) {
+        run.advanceFrame();
+        for (const tile of state.board.tiles) assert.ok(state.owner[tile] < 0 || state.burnsUntil[tile] <= state.turn, `seed ${seed}: someone painted fire`);
+      }
+      assert.ok(state.strikes.length > 0 && state.strikes.every((s: { weapon: string }) => s.weapon === id));
+      assert.ok(run.finishTime !== null, `seed ${seed} never ends`);
+    }
+  });
+}
+
+test("territory-battle: weapons do not share names of sounds", () => {
+  const names = [...WEAPON_IDS.flatMap((id) => Object.keys(weaponOf(id).sounds)), "count", "go", "beat", "lead", "out", "clatter", "resolve"];
+  assert.equal(new Set(names).size, names.length);
+});
+
+test("territory-battle: which weapon comes when is luck, and a video from before weapons gets none", () => {
+  const first = new Set<string>();
+  const times: number[] = [];
+  const counts = [0, 0, 0, 0, 0];
+  for (let seed = 1; seed <= 60; seed++) {
+    const { state, params } = new SimRun(def, { seed, params: { size } });
+    counts[state.schedule.length]++;
+    if (!state.schedule.length) continue;
+    first.add(params.attack1);
+    times.push(state.schedule[0].turn / state.board.tiles.length);
+  }
+  assert.equal(first.size, WEAPON_IDS.length);
+  assert.ok(counts[0] > 0 && counts[3] > 0 && counts[4] === 0 && counts[1] + counts[2] > 30, `videos with 0 to 4 weapons: ${counts}`);
+  assert.ok(Math.max(...times) - Math.min(...times) > 0.15);
+  assert.equal(new SimRun(def, { seed: 1, params: { size, cats: 2 } }).params.attack1, "none");
+});
+
+test("territory-battle: every fighter can fight and be told apart", () => {
+  for (const id of FIGHTER_IDS) {
+    const { name, twin } = fighterOf(id);
+    if (twin) assert.ok((FIGHTER_IDS as string[]).includes(twin), `${name} has the colour of ${twin}, who does not exist`);
+    const second = FIGHTER_IDS.find((other) => other !== id)!;
+    const { state } = new SimRun(def, { seed: 3, params: { size, fighters: 2, first: id, second, attack1: "none", attack2: "none", attack3: "none", attack4: "none" } });
+    const painted = state.moves.filter((m: { fighter: number; tile: number }) => m.fighter === 0 && m.tile >= 0).length;
+    assert.ok(painted > state.board.tiles.length * 0.2, `${name} painted only ${painted} squares`);
+  }
+  for (const a of FIGHTER_IDS) for (const b of FIGHTER_IDS) {
+    if (a === b) continue;
+    const [one, other] = wears([a, b]).map((id) => fighterOf(id).colors);
+    // In the first dark look, which no new video uses, Lightning and Rim always had the same colour.
+    for (const look of ["embers", "graphite", "bright"] as const) assert.notEqual(one[look], other[look], `${a} and ${b} look the same in ${look}`);
+  }
+});
+
 test("territory-battle: thick lines leave land in pieces that a viewer can follow", () => {
   // The four that cut through each other the most, halfway through battles on the full board.
-  const params = { fighters: 4, first: "lightning", second: "rays", third: "snake", fourth: "swirl", cats: 0, lines: "thick" };
+  const params = { fighters: 4, first: "lightning", second: "rays", third: "snake", fourth: "swirl", cats: 0, attack1: "none", attack2: "none", attack3: "none", attack4: "none", lines: "thick" };
   const shares = [1, 2, 3, 4].map((seed) => {
     const { state } = new SimRun(def, { seed, params });
     const { next, tiles } = state.board;
-    const end = state.moves.findLast((m: { tile: number }) => m.tile < 0).turn;
+    const end = state.moves.findLast((m: { tile: number }) => m.tile === -1).turn;
     const owner = new Map<number, number>();
     for (const { turn, fighter, tile } of state.moves) {
       if (turn > end / 2) break;

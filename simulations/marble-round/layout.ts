@@ -1,4 +1,4 @@
-import type { Rng } from "@reels/core";
+import { maths, type Rng } from "@reels/core";
 import { BEAT, type Tune } from "@reels/tunes";
 
 export const GRAVITY = 1100;
@@ -99,7 +99,7 @@ function tryLayout(tune: Tune, marbles: number, marble: number, bounds: Bounds, 
         let k = arcs.length - 1;
         while (k > 0 && arcs[k].t > then) k--;
         const q = along(arcs[k], then);
-        if (Math.hypot(p.x - q.x, p.y - q.y) < 2 * marble + 4) return true;
+        if (maths.hypot(p.x - q.x, p.y - q.y) < 2 * marble + 4) return true;
       }
       return false;
     });
@@ -134,7 +134,7 @@ function tryLayout(tune: Tune, marbles: number, marble: number, bounds: Bounds, 
         outY = (goalY - p.y) / flight - (GRAVITY * flight) / 2;
       }
       // The post pushes along the change in velocity, so that is where it must sit.
-      const push = Math.hypot(outX - inX, outY - inY);
+      const push = maths.hypot(outX - inX, outY - inY);
       const nx = (outX - inX) / push;
       const ny = (outY - inY) / push;
       const hit = -(inX * nx + inY * ny);
@@ -143,9 +143,9 @@ function tryLayout(tune: Tune, marbles: number, marble: number, bounds: Bounds, 
 
       const post: Post = { x: p.x - nx * reach, y: p.y - ny * reach, radius, pitch: pitches[k] };
       if (post.x < bounds.left - 20 || post.x > bounds.right + 20) continue;
-      if (posts.some((o) => Math.hypot(o.x - post.x, o.y - post.y) < o.radius + radius + 8)) continue;
+      if (posts.some((o) => maths.hypot(o.x - post.x, o.y - post.y) < o.radius + radius + 8)) continue;
       const touches = (o: Post, q: { x: number; y: number }, gap: number) =>
-        Math.hypot(o.x - q.x, o.y - q.y) < o.radius + marble + gap;
+        maths.hypot(o.x - q.x, o.y - q.y) < o.radius + marble + gap;
       // The two arcs that belong to this post may touch it; all others keep clear.
       if (paths.some((path, i) => path.some((q) => touches(post, q, i === k ? -1.5 : 5)))) continue;
 

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { music, pickBand } from "@reels/tunes";
-import { PHYSICS_HZ, type InitContext, type Rng, type StepContext } from "@reels/core";
+import { maths, PHYSICS_HZ, type InitContext, type Rng, type StepContext } from "@reels/core";
 
 export const params = z.object({
   balls: z.number().int().min(1).max(8).default(1).meta({ title: "Balls" }),
@@ -69,7 +69,7 @@ const needed = (p: Params) => 2 * p.ballRadius + p.ringWidth + 2;
 /** Balls start up to 36 px from the centre and must be inside the first ring. */
 const smallestInner = (p: Params) => 38 + p.ballRadius + p.ringWidth / 2;
 /** The ball as seen from the centre at the first ring, plus some slack. */
-const smallestGap = (p: Params) => (2 * Math.asin(p.ballRadius / p.innerRadius) * 180) / Math.PI + 8;
+const smallestGap = (p: Params) => (2 * maths.asin(p.ballRadius / p.innerRadius) * 180) / Math.PI + 8;
 /** Any faster and a ball could jump over a ring within one physics step. */
 const fastest = (p: Params) => PHYSICS_HZ * (2 * p.ballRadius + p.ringWidth);
 
@@ -91,7 +91,7 @@ export function fit(params: Params, keep: ReadonlySet<string>): Params {
   if (p.innerRadius < smallestInner(p) && free("innerRadius")) p.innerRadius = Math.ceil(smallestInner(p));
   if (p.innerRadius < smallestInner(p) && free("ballRadius")) p.ballRadius = half(p.innerRadius - 38 - p.ringWidth / 2);
   if (p.gapDeg < smallestGap(p) && !free("gapDeg") && free("ballRadius")) {
-    p.ballRadius = Math.max(3, half(p.innerRadius * Math.sin(((p.gapDeg - 8) * Math.PI) / 360)));
+    p.ballRadius = Math.max(3, half(p.innerRadius * maths.sin(((p.gapDeg - 8) * Math.PI) / 360)));
   }
 
   // Too tight: a smaller ball first, then fewer rings, thinner ones, and a wider spread.
@@ -164,7 +164,7 @@ export function step(s: State, { dt, time, emit }: StepContext): void {
 
   for (const b of s.balls) {
     b.vy += p.gravity * dt;
-    const sp = Math.hypot(b.vx, b.vy);
+    const sp = maths.hypot(b.vx, b.vy);
     if (sp > p.maxSpeed) {
       b.vx *= p.maxSpeed / sp;
       b.vy *= p.maxSpeed / sp;
@@ -182,7 +182,7 @@ export function step(s: State, { dt, time, emit }: StepContext): void {
     const ring = s.rings[b.layer];
     const dx = b.x - s.cx;
     const dy = b.y - s.cy;
-    const d = Math.hypot(dx, dy);
+    const d = maths.hypot(dx, dy);
     const inner = ring.radius - p.ringWidth / 2;
 
     if (d - p.ballRadius > ring.radius + p.ringWidth / 2) {
@@ -202,8 +202,8 @@ export function step(s: State, { dt, time, emit }: StepContext): void {
     }
 
     // Touching the ring: pass if the ball fits inside the gap, otherwise bounce.
-    const rel = wrap(Math.atan2(dy, dx) - ring.angle);
-    const ballHalfAngle = Math.asin(Math.min(1, p.ballRadius / Math.max(d, p.ballRadius)));
+    const rel = wrap(maths.atan2(dy, dx) - ring.angle);
+    const ballHalfAngle = maths.asin(Math.min(1, p.ballRadius / Math.max(d, p.ballRadius)));
     if (Math.abs(rel) < ring.gap / 2 - ballHalfAngle) {
       b.passing = true;
       continue;
@@ -222,7 +222,7 @@ export function step(s: State, { dt, time, emit }: StepContext): void {
       const wall = ring.speed * ring.radius * 0.15;
       b.vx += tx * wall;
       b.vy += ty * wall;
-      const out = Math.hypot(b.vx, b.vy);
+      const out = maths.hypot(b.vx, b.vy);
       if (out < p.minBounceSpeed) {
         b.vx *= p.minBounceSpeed / out;
         b.vy *= p.minBounceSpeed / out;

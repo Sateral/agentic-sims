@@ -1,3 +1,5 @@
+import { maths } from "@reels/core";
+
 export const FREE = -1;
 
 /** A round board of square tiles; index = y * width + x. */
@@ -24,4 +26,4 @@ export function makeBoard(width: number): Board {
 }
 
 export const distance = (width: number, a: number, b: number) =>
-  Math.hypot((a % width) - (b % width), Math.floor(a / width) - Math.floor(b / width));
+  maths.hypot((a % width) - (b % width), Math.floor(a / width) - Math.floor(b / width));

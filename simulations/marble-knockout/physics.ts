@@ -1,3 +1,4 @@
+import { maths } from "@reels/core";
 import { RADIUS, type Post } from "./course";
 
 /** Pixels per second squared; the same for every marble, all the time. */
@@ -32,7 +33,7 @@ export function move(m: Body, posts: Post[], width: number, dt: number, hit: (po
     const dx = m.x - post.x;
     const dy = m.y - post.y;
     const reach = post.radius + RADIUS;
-    const distance = Math.hypot(dx, dy);
+    const distance = maths.hypot(dx, dy);
     if (distance >= reach) continue;
     const nx = dx / distance;
     const ny = dy / distance;
@@ -59,7 +60,7 @@ export function bounce(m: Body, nx: number, ny: number, sx = 0, sy = 0): number 
 export function collide(a: Body, b: Body): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
-  const distance = Math.hypot(dx, dy);
+  const distance = maths.hypot(dx, dy);
   if (distance >= 2 * RADIUS || distance === 0) return 0;
   const nx = dx / distance;
   const ny = dy / distance;

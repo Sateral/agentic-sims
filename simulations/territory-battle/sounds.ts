@@ -1,5 +1,6 @@
+/** What the battle itself sounds like. Weapons bring their own sounds. */
 import { track, type SimEvent, type SoundCue } from "@reels/core";
-import { either, flop, member } from "@reels/tunes";
+import { either, flop } from "@reels/tunes";
 
 const panOf = (ev: SimEvent) => Number(ev.data?.pan ?? 0);
 
@@ -9,23 +10,6 @@ export const lead = either(calmLead, (ev) => [{ preset: "slide", note: 88, secon
 function calmLead(ev: SimEvent): SoundCue[] {
   const chord = track.chordAt(track.songOf(ev), track.pulseOf(ev)).notes;
   return [chord[1], chord[2]].map((note) => ({ preset: "keys", note: note + 12, gain: 0.17, pan: Number(ev.data?.pan ?? 0), reverb: 0.5 }));
-}
-
-/** The paw hits the board. */
-export const swat = either(calmSwat, (ev, band) => [
-  // The band stops dead when the paw comes down.
-  { hush: 0.4 },
-  { preset: "whoosh", gain: 0.16, pan: panOf(ev) },
-  { preset: "kick", gain: 0.7, reverb: 0.2 },
-  { preset: "boing", note: 45, gain: 0.5, pan: panOf(ev) },
-  ...(band === "cats" ? [{ ...member(band, 1, 62, 0.35), gain: 0.4, pan: panOf(ev), delay: 0.12 }] : []),
-]);
-
-function calmSwat(ev: SimEvent): SoundCue[] {
-  return [
-    { preset: "whoosh", gain: 0.45, pan: Number(ev.data?.pan ?? 0) },
-    { preset: "kick", gain: 0.7, reverb: 0.2 },
-  ];
 }
 
 /** Tiles clatter off, down the chord that is playing. */

@@ -45,7 +45,7 @@ Imports only point down this list.
 | `packages/audio` | Turns events into sound. Runs in the browser too; only `@reels/audio/wav` needs Node |
 | `simulations/*` | One folder per simulation, found automatically |
 | `packages/tunes` | Melodies and backing music that simulations share |
-| `packages/core` | The simulation contract, the fixed-step runner, seeded randomness, the worker API's messages. Imports nothing of ours |
+| `packages/core` | The simulation contract, the fixed-step runner, seeded randomness, maths that is the same on every machine, the worker API's messages. Imports nothing of ours |
 
 The dashboard also runs the simulations' logic, to check settings and predict how long a video will be.
 
