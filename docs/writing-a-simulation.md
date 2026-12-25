@@ -59,6 +59,8 @@ The dashboard builds its form from `params`, and plays the simulation through be
 - Give every number `.min()` and `.max()` (they become the ends of a slider) and, after `.default()`, a label:
   `.meta({ title: "Ball size", unit: "px", step: 0.5, description: "..." })`.
 - For a choice, name the options with `labels: { bfs: "BFS" }`. `hidden: true` keeps a technical value out of the form.
+- Videos that are already posted must stay the way they are. When a new setting changes how a video plays out or looks, say what
+  it was like before with `before: "none"` in its `meta`. Without that, old videos get the default.
 - If some values only work together, add `fit(params, keep)`. It changes the parameters *not* in `keep` until
   everything works, and throws only when the kept ones contradict each other. See `ring-escape/logic.ts`.
 - `finishWindow: [25, 55]` is the length to aim for. With `pace: { param: "gapDeg", values: [14, 20, ...] }`,
@@ -81,10 +83,18 @@ falls below it (`npm run scan -- my-sim --count 200` lists the scores), and chec
 out as without it. `keep` lists parameters that a skip must not change; use it for anything that decides what kind of video
 it is. After 6 dull runs in a row the least dull one is taken.
 
-## Text
+## Drawing
 
-"Bricolage Grotesque" (weights 600 and 800) is bundled and loaded before the view starts. The hook caption is drawn
-for you; set `ownsHook: true` to draw `ctx.hook` yourself.
+`@reels/drawing` has what views need again and again. Look there before writing a helper, and move one there rather than
+copying it from another simulation:
+
+- `label(pixi, text, size, color)` in the bundled font "Bricolage Grotesque" (weights 600 and 800), and `fitted(text, width)`
+  for a headline that must not run off the screen.
+- `clamp`, `ramp`, `easeOut`, `smooth` for motion, and `mix`, `heatColor`, `driftingColor` for colour.
+- `makeLights` for glow, `drawSparks`, `drawCloud` for fire and smoke, and `makeConfetti` for the winner.
+
+The hook caption is drawn for you; set `ownsHook: true` to draw `ctx.hook` yourself. `npm run test:draw` makes a small video of
+every simulation, which is the only check that runs a view.
 
 ## Dark and bright
 
@@ -92,7 +102,7 @@ Most people scroll at night, so videos are dark unless asked otherwise. To offer
 `params` and read `params.look` in the view. Only the view: the same seed must play out the same in both looks.
 A simulation with looks of its own, like the territory battle, lists them in its own `look` setting under the same rule.
 
-- Dark is a neutral near-black with `CHALK` instead of white. No large white areas, and no flashes.
+- Dark is a neutral near-black with `CHALK` (from `@reels/drawing`) instead of white. No large white areas, and no flashes.
 - Light up what is happening now and let the rest fade to `DIM`, like embers. It shows people where to look.
 - Deep colours vanish on it, so give those a lighter stand-in and check that no two look alike.
 

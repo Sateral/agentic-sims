@@ -1,10 +1,7 @@
 /** Light for the dark looks: what was painted just now shines, and settled land keeps a deep colour instead of going grey. */
-import type { ViewContext } from "@reels/core";
+import { mix, type Layer, type Pixi } from "@reels/drawing";
 import { FREE, type Board } from "./board";
 import type { State } from "./logic";
-import { mix } from "./weapons/effects";
-
-type Pixi = ViewContext<unknown>["pixi"];
 
 /** Tiles along each side of a patch of light. */
 const PATCH = 4;
@@ -31,7 +28,7 @@ export function settled(paper: number, color: number, share: number): number {
  * Lays soft light over new land, which fades within `seconds`. It is a tiny picture, a pixel for each patch of tiles,
  * that is blurred by hand and stretched over the board, so it costs next to nothing.
  */
-export function makeGlow(pixi: Pixi, layer: InstanceType<Pixi["Container"]>, board: Board, size: number, seconds: number, colors: number[]) {
+export function makeGlow(pixi: Pixi, layer: Layer, board: Board, size: number, seconds: number, colors: number[]) {
   const lights = colors.map(richer);
   // A patch of nothing all around, for the light that spills over the edge.
   const width = Math.ceil(board.width / PATCH) + 2;

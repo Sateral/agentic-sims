@@ -1,7 +1,6 @@
-import { maths } from "@reels/core";
+import { maths, scatter } from "@reels/core";
+import { clamp, heatColor, makeLights, mix, type Layer, type Pixi } from "@reels/drawing";
 import type { State } from "./logic";
-import { clamp, heatColor, makeLights, mix } from "./weapons/effects";
-import { scatter, type Scene } from "./weapons/weapon";
 
 /** Turns per tile that ground burns for when it is as hot as it gets. */
 const HOTTEST = 0.15;
@@ -38,7 +37,7 @@ export function emberColor(empty: number, cooled: number, tile: number): number 
 }
 
 /** Flames on burning ground. The board starts at 0, 0 and `size` is that of a tile. */
-export function makeFlames(pixi: Scene["pixi"], layer: Scene["ground"], dark: boolean, size: number) {
+export function makeFlames(pixi: Pixi, layer: Layer, dark: boolean, size: number) {
   const lights = makeLights(pixi, layer, dark);
   return (s: State, time: number) => {
     lights.clear();

@@ -1,6 +1,5 @@
 import {
   DEFAULT_FINISH_WINDOW,
-  PHYSICS_HZ,
   resolveParams,
   resolveVideo,
   SimRun,

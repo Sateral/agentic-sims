@@ -16,19 +16,22 @@ All luck comes from the seed, so the same seed and settings always give the same
 
 | File | Job |
 | --- | --- |
-| `battle.ts`, `board.ts` | The rules and the circle |
+| `settings.ts` | What can be chosen, and what a seed chooses |
+| `search.ts` | Finds the battle for the settings: where everyone starts |
+| `battle.ts` | The rules: whose turn it is, when weapons strike and who is out |
+| `ground.ts`, `board.ts` | Who holds which square and what can be painted, on the circle |
 | `fighters/fighter.ts` | What a fighter has to say about itself |
 | `fighters/index.ts` | The list of fighters |
 | `fighters/strokes.ts`, `walk.ts`, `nearest.ts` | Three ways to move that fighters share: drawing shapes, going on from a tile, taking the nearest |
 | `fighters/border.ts` | A fast way to find the nearest tile |
 | `rampage.ts` | Who goes on a rampage, and when: luck |
-| `logic.ts` | The settings and the clock |
+| `logic.ts` | The clock |
 | `view.ts`, `fire.ts`, `glow.ts` | The picture, ground that burns, and light on new land |
 | `flood.ts` | The ending of a battle without the cat: the winner breaks out of the circle and covers the screen |
 | `weapons/weapon.ts` | What a weapon has to say about itself |
 | `weapons/index.ts` | The list of weapons |
 | `weapons/cat.ts`, `nuke.ts`, ... | One file for each weapon (the cat's paw is drawn in `paw.ts`) |
-| `weapons/effects.ts` | Glow, sparks, smoke and target marks for weapons to share |
+| `weapons/effects.ts` | Glow, sparks and smoke from `@reels/drawing`, and target marks for weapons to share |
 | `weapons/schedule.ts` | When weapons strike |
 
 ## Adding a fighter

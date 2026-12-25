@@ -18,6 +18,7 @@ packages/platforms      YouTube uploads and view counts
 packages/storage        the Cloudflare R2 bucket where videos wait until they are posted
 packages/services       every rule: renders, posts, accounts, metrics, handing out jobs
 packages/tunes          melodies and backing music that simulations share
+packages/drawing        colours, text, light, sparks and confetti that views share
 packages/worker         runs on your PC: renders queued videos and stores them
 apps/web                Next.js dashboard: start renders, watch progress, play videos
 ```

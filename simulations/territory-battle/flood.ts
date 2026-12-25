@@ -1,9 +1,6 @@
 /** The winner's own ending: it breaks out of the circle, and its colour runs over the whole screen. */
-import { maths, type ViewContext } from "@reels/core";
-import { easeOut, mix } from "./weapons/effects";
-import { scatter } from "./weapons/weapon";
-
-type Pixi = ViewContext<unknown>["pixi"];
+import { maths, scatter } from "@reels/core";
+import { easeOut, mix, type Layer, type Pixi } from "@reels/drawing";
 
 /** Seconds from the breakout until the last corner is covered. */
 const SPREADS = 0.95;
@@ -28,7 +25,7 @@ interface Area {
  * Draws the flood `age` seconds after the breakout, over everything in `layer`. The squares are those of the board,
  * carried on to the edges of the screen; a pixel of the picture is a square.
  */
-export function makeFlood(pixi: Pixi, layer: InstanceType<Pixi["Container"]>, { width, height, x, y, radius, tile }: Area) {
+export function makeFlood(pixi: Pixi, layer: Layer, { width, height, x, y, radius, tile }: Area) {
   // The board has a square around its middle, so counting from there makes both grids meet.
   const left = Math.ceil(x / tile);
   const above = Math.ceil(y / tile);
