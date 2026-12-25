@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
-import { db, posts, renders, storageUsage } from "@reels/db";
+import { db, metricSnapshots, posts, renders, storageUsage } from "@reels/db";
 import type { Publisher } from "@reels/platforms";
 import * as services from "../src/index";
 
@@ -343,4 +343,26 @@ test("a cut-off upload is settled by asking, and one that never began is started
   assert.equal((await postRow(never.id)).status, "published");
   assert.equal((await postRow(running.id)).status, "uploading", "one that is under way is left alone");
   assert.equal(calls.filter((c) => c.startsWith("send")).length, 1);
+});
+
+test("analytics count each post's newest measurement, and add up to it day by day", { skip }, async () => {
+  const HOUR = 3_600_000;
+  const day = (back: number, hour: number) => new Date(Math.floor(Date.now() / (24 * HOUR)) * 24 * HOUR - back * 24 * HOUR + hour * HOUR);
+  const published = async (sim: string, at: Date, counts: [at: Date, views: number][]) => {
+    const [render] = await db().insert(renders).values({ sim, status: "done" }).returning();
+    const [row] = await db().insert(posts).values({ renderId: render.id, platform: "youtube", status: "published", title: sim, publishedAt: at }).returning();
+    if (counts.length) await db().insert(metricSnapshots).values(counts.map(([takenAt, views]) => ({ postId: row.id, takenAt, views, likes: views / 10 })));
+  };
+  await published("maze-race", day(3, 1), [[day(3, 2), 100], [day(3, 23), 200], [day(1, 5), 150]]); // platforms take views back at times
+  await published("ring-escape", day(2, 1), [[day(2, 3), 50], [day(1, 0), 70]]);
+  await published("ring-escape", day(2, 2), []);
+  await published("maze-race", day(40, 0), [[day(39, 0), 9990]]);
+
+  const all = await services.getAnalytics({ range: "30", group: "sim" });
+  assert.deepEqual(all.rows.map((r) => [r.sim, r.views, r.likes, r.measuredAt]), [["ring-escape", 0, 0, null], ["ring-escape", 70, 7, day(1, 0)], ["maze-race", 150, 15, day(1, 5)]]);
+  assert.deepEqual(all.daily.map((d) => d.views), [200, 250, 220, 220]);
+  assert.deepEqual(all.byGroup, [{ label: "maze-race", posts: 1, avgViews: 150 }, { label: "ring-escape", posts: 2, avgViews: 35 }]);
+  assert.equal(all.totals.views, 220);
+  const one = await services.getAnalytics({ range: "30", group: "sim", sim: "ring-escape" });
+  assert.deepEqual(one.daily.map((d) => d.views), [50, 70, 70]);
 });
