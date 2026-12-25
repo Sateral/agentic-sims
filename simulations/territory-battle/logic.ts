@@ -118,6 +118,8 @@ export interface State {
   schedule: Schedule;
   /** For each tile, the turn until which it burns. */
   burnsUntil: Int32Array;
+  /** For each tile, how many seconds it takes to cool down since a weapon melted it, or 0. */
+  cools: Float32Array;
   ending: Params["ending"];
   /** When the winner had every tile, or -1. */
   filledAt: number;
@@ -271,6 +273,7 @@ export function init(p: Params, { rng }: InitContext): State {
     planned: best.strikes.map((strike) => ({ ...strike, played: 0 })),
     schedule: best.schedule,
     burnsUntil: new Int32Array(board.next.length),
+    cools: new Float32Array(board.next.length),
     ending: p.ending,
     filledAt: -1,
     slam: null,
@@ -359,9 +362,11 @@ function playMoments(s: State, emit: StepContext["emit"]): void {
 function clear(s: State, emit: StepContext["emit"]): void {
   const now = s.strikes[s.strikes.length - 1];
   if (!now) return;
+  const { cools = 0 } = weaponOf(now.weapon);
   for (; now.gone < now.hits.length && now.hits[now.gone].at <= s.time - now.at; now.gone++) {
     const { tile, owner, burn = 0 } = now.hits[now.gone];
     s.since[tile] = s.time;
+    s.cools[tile] = cools;
     if (burn) s.burnsUntil[tile] = now.turn + Math.round(burn * s.board.tiles.length);
     if (owner === FREE) continue;
     if (now.knocked++ % clatter(s.board.tiles.length) === 0) emit("clatter", { pan: ((tile % s.board.width) / s.board.width - 0.5) * 0.8, pulse: s.pulse, song: s.song });

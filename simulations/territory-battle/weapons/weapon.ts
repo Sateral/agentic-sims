@@ -74,6 +74,8 @@ export interface Weapon<Plan = any> {
   warning: number;
   /** Whether what it knocks off glows. */
   hot?: boolean;
+  /** For a weapon that leaves the ground molten: the seconds until it has gone dark. */
+  cools?: number;
   /** Headline while it is coming, if any, and once it strikes. */
   alert?: string;
   news(target: string): string;
