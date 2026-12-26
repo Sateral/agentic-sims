@@ -1,7 +1,8 @@
 /** The clock: plays a battle back over the length of the video, holds it when something big happens, and says what is heard. */
 import { track, type InitContext, type StepContext } from "@reels/core";
-import { barAt, leaderOf, STRUCK, type Move, type Strike } from "./battle";
-import { distance, FREE, makeBoard, type Board } from "./board";
+import { barAt, BROKE, leaderOf, STRUCK, type Move, type Strike } from "./battle";
+import { distance, FREE, sideOf, type Board } from "./board";
+import { BURST, CRACKS, WARNING, type Breakout } from "./breakout";
 import { fighterOf, type FighterId } from "./fighters";
 import type { Rampage } from "./rampage";
 import { findBattle } from "./search";
@@ -24,7 +25,14 @@ const BREATH = 0.35;
 /** One in so many tiles that a weapon knocks off is heard. On a fine board it has more to knock off, so fewer. */
 const clatter = (tiles: number) => Math.max(14, Math.round(tiles / 78));
 export interface State {
+  /** What is fought over: the circle, until it breaks open. */
   board: Board;
+  /** What it opens up to, and when and how, if it does in this battle. */
+  open: Board | null;
+  breakout: Breakout | null;
+  /** When it did, or -1, and how often the wall has cracked so far. */
+  brokeAt: number;
+  cracked: number;
   fighters: { id: FighterId; name: string; start: number; land: number; outAt: number }[];
   /** Who owns each tile, FREE if nobody does, and since when. */
   owner: Int8Array;
@@ -72,12 +80,15 @@ export interface State {
   time: number;
 }
 
-export function init(p: Params, { rng }: InitContext): State {
-  const board = makeBoard(p.size);
-  const best = findBattle(p, board, rng);
+export function init(p: Params, { rng, width, height }: InitContext): State {
+  const { battle: best, board, open } = findBattle(p, { width, height }, rng);
   const decided = best.knockouts[best.knockouts.length - 1];
   const state: State = {
     board,
+    open: best.breakout && open,
+    breakout: best.breakout,
+    brokeAt: -1,
+    cracked: 0,
     fighters: castOf(p).map((id, i) => ({ id, name: fighterOf(id).name, start: best.starts[i], land: 0, outAt: -1 })),
     owner: new Int8Array(board.next.length).fill(FREE),
     since: new Float32Array(board.next.length),
@@ -112,8 +123,8 @@ export function init(p: Params, { rng }: InitContext): State {
   return state;
 }
 
-/** Share of the circle a fighter needs right now to stay in. */
-export const bar = (s: State) => barAt(s.turn, s.board.tiles.length, s.schedule);
+/** Share of the board a fighter needs right now to stay in. */
+export const bar = (s: State) => barAt(s.turn, s.board, s.schedule, s.brokeAt < 0 ? -1 : s.breakout!.turn);
 
 export const standing = (s: State) => s.fighters.filter((f) => f.outAt < 0);
 
@@ -121,10 +132,18 @@ export function isFinished(s: State): boolean {
   return s.shown === s.moves.length;
 }
 
-/** Plays the moves that are due. Stops at a knockout, to hold the picture, and for a weapon. */
+/** Plays the moves that are due. Stops at a knockout, to hold the picture, for a weapon, and when the circle breaks. */
 function showMoves(s: State, emit: StepContext["emit"]): void {
   while (!isFinished(s) && s.moves[s.shown].turn <= s.turn) {
     const { turn, fighter: i, tile } = s.moves[s.shown++];
+    if (tile === BROKE) {
+      s.board = s.open!;
+      s.brokeAt = s.time;
+      s.turn = turn;
+      s.hold = BURST;
+      emit("breakout", { pulse: s.pulse, song: s.song });
+      return;
+    }
     const f = s.fighters[i];
     if (tile >= 0) {
       if (s.owner[tile] !== FREE) s.fighters[s.owner[tile]].land--;
@@ -144,7 +163,7 @@ function showMoves(s: State, emit: StepContext["emit"]): void {
       return;
     }
     const tiles = s.board.tiles.filter((t) => s.owner[t] === i);
-    tiles.sort((a, b) => distance(s.board.width, a, f.start) - distance(s.board.width, b, f.start));
+    tiles.sort((a, b) => distance(s.board, a, f.start) - distance(s.board, b, f.start));
     for (const t of tiles) s.owner[t] = FREE;
     s.fallen.push({ fighter: i, tiles, at: s.time });
     f.land = 0;
@@ -163,6 +182,13 @@ export const rampager = (s: State) => s.rampages.find((r) => r.from <= s.turn &&
 export function upcoming(s: State): { strike: Strike; seconds: number } | null {
   const strike = s.planned[s.strikes.length];
   return strike ? { strike, seconds: (strike.turn - s.turn) / s.rate } : null;
+}
+
+/** Seconds since the circle broke open, or negative before that, once it can be seen coming. Null if there is nothing to see. */
+export function breaking(s: State): number | null {
+  if (!s.breakout) return null;
+  const since = s.brokeAt >= 0 ? s.time - s.brokeAt : (s.turn - s.breakout.turn) / s.rate;
+  return since > -WARNING ? since : null;
 }
 
 /** Plays the moments of each weapon that are due, some of them before it strikes. */
@@ -187,9 +213,9 @@ function clear(s: State, emit: StepContext["emit"]): void {
     const { tile, owner, burn = 0 } = now.hits[now.gone];
     s.since[tile] = s.time;
     s.cools[tile] = cools;
-    if (burn) s.burnsUntil[tile] = now.turn + Math.round(burn * s.board.tiles.length);
+    if (burn) s.burnsUntil[tile] = now.turn + Math.round(burn * s.board.area);
     if (owner === FREE) continue;
-    if (now.knocked++ % clatter(s.board.tiles.length) === 0) emit("clatter", { pan: ((tile % s.board.width) / s.board.width - 0.5) * 0.8, pulse: s.pulse, song: s.song });
+    if (now.knocked++ % clatter(s.board.area) === 0) emit("clatter", { pan: sideOf(s.board, tile) * 0.8, pulse: s.pulse, song: s.song });
     s.owner[tile] = FREE;
     s.fighters[owner].land--;
   }
@@ -199,10 +225,10 @@ function clear(s: State, emit: StepContext["emit"]): void {
 function slam(s: State, emit: StepContext["emit"]): void {
   const at = s.filledAt + GLOAT;
   if (s.ending !== "cat" || s.time < at) return;
-  const { width, tiles } = s.board;
+  const { tiles } = s.board;
   const center = (s.board.next.length - 1) / 2;
   if (!s.slam) {
-    const away = Float64Array.from(s.board.next, (_, t) => distance(width, t, center));
+    const away = Float64Array.from(s.board.next, (_, t) => distance(s.board, t, center));
     s.slam = { at, tiles: [...tiles].sort((a, b) => away[a] - away[b]), gone: 0 };
     emit("swat", { swat: 0, pan: 0, pulse: s.pulse, song: s.song });
   }
@@ -221,7 +247,7 @@ export function step(s: State, { dt, time, emit }: StepContext): void {
   // The video runs on for a moment after the battle.
   if (isFinished(s)) {
     slam(s, emit);
-    if (s.ending === "flood" && s.floodAt < 0 && s.time >= s.filledAt + BREATH) {
+    if (s.ending === "flood" && s.brokeAt < 0 && s.floodAt < 0 && s.time >= s.filledAt + BREATH) {
       s.floodAt = s.time;
       emit("flood", { pulse: s.pulse, song: s.song });
     }
@@ -238,6 +264,7 @@ export function step(s: State, { dt, time, emit }: StepContext): void {
 
   const left = standing(s).length;
   playMoments(s, emit);
+  for (const time = breaking(s) ?? -Infinity; CRACKS[s.cracked] <= time; s.cracked++) emit("crack", { crack: s.cracked + 1 });
   clear(s, emit);
   if (s.hold > 0) s.hold -= dt;
   else {
@@ -245,7 +272,7 @@ export function step(s: State, { dt, time, emit }: StepContext): void {
     showMoves(s, emit);
     for (; s.rampages[s.rampaged]?.from <= s.turn; s.rampaged++) {
       const { start } = s.fighters[s.rampages[s.rampaged].fighter];
-      emit("rampage", { pan: (start % s.board.width) / s.board.width - 0.5, pulse: s.pulse, song: s.song });
+      emit("rampage", { pan: sideOf(s.board, start), pulse: s.pulse, song: s.song });
     }
     const leader = leaderOf(s.fighters.map((f) => f.land), s.leader, s.board.tiles.length);
     if (leader !== s.leader && s.leader >= 0 && s.fighters[s.leader].outAt < 0) s.pendingLead = leader;
@@ -262,8 +289,7 @@ export function step(s: State, { dt, time, emit }: StepContext): void {
     if (s.pulse % 16 === 0) s.intensity = left > 2 ? Math.min(2, 1 + s.fallen.length) : 3;
     emit("beat", { pulse: s.pulse, intensity: s.intensity, song: s.song });
     if (s.pendingLead >= 0) {
-      const start = s.fighters[s.pendingLead].start % s.board.width;
-      emit("lead", { pan: start / s.board.width - 0.5, pulse: s.pulse, song: s.song });
+      emit("lead", { pan: sideOf(s.board, s.fighters[s.pendingLead].start), pulse: s.pulse, song: s.song });
     }
     s.pendingLead = -1;
     s.pulse++;

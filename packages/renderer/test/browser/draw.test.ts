@@ -36,6 +36,10 @@ for (let from = 0; from < WEAPON_IDS.length; from += ATTACKS.length) {
   });
 }
 
+test("territory-battle: a circle that breaks open can be drawn", async () => {
+  await render({ sim: "territory-battle", seed: 1, params: { size: 121, walls: "break" } });
+});
+
 test("a render ends with the reason when ffmpeg quits, instead of waiting forever", { timeout: 60_000 }, async () => {
   await assert.rejects(render({ sim: "marble-round", seed: 1, preset: "no-such-preset" }), /ffmpeg exited/);
 });

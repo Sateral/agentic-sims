@@ -37,7 +37,7 @@ export interface Hit {
   at: number;
   /** The direction it flies off to, as an angle. */
   push: number;
-  /** For how long the ground then burns, in turns per tile of the board. Nobody can paint burning ground. */
+  /** For how long the ground then burns, in turns per tile of the circle. Nobody can paint burning ground. */
   burn?: number;
 }
 
@@ -101,8 +101,9 @@ export const defineWeapon = <Plan>(weapon: Weapon<Plan>): Weapon<Plan> => weapon
 
 /** Where a tile is. */
 export function spotOf(board: Board, tile: number): Spot {
-  const radius = board.width / 2;
-  return { x: ((tile % board.width) + 0.5) / radius - 1, y: (Math.floor(tile / board.width) + 0.5) / radius - 1 };
+  const { width, columns, rows } = board;
+  const radius = width / 2;
+  return { x: ((tile % columns) - (columns - width) / 2 + 0.5) / radius - 1, y: (Math.floor(tile / columns) - (rows - width) / 2 + 0.5) / radius - 1 };
 }
 
 /** Every tile for which `hit` has an answer, in order of time. */
@@ -120,7 +121,10 @@ const TRIES = 8;
 
 /** A place in the target's land, by luck: of a few, the one with the most of that land within `reach`. */
 export function placeIn({ board, owner, target }: Sight, reach: number, rng: Rng): Spot {
-  const own = board.tiles.filter((tile) => owner[tile] === target);
+  const all = board.tiles.filter((tile) => owner[tile] === target);
+  // Once the circle has broken open: not above it, where the numbers are, or below it, where weapons stand.
+  const seen = all.filter((tile) => Math.abs(spotOf(board, tile).y) < 1);
+  const own = seen.length ? seen : all;
   if (!own.length) return { x: 0, y: 0 };
   // A sample is enough to compare places.
   const looked = own.filter((_, k) => k % Math.ceil(own.length / 400) === 0).map((tile) => spotOf(board, tile));

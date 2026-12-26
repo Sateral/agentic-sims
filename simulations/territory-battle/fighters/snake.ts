@@ -14,12 +14,12 @@ export const snake: Fighter = {
   automatic: true,
   ...draws({
     pens: 1,
-    plan({ width, rng, home, has, dot, line }) {
+    plan({ board: { columns, rows }, rng, home, has, dot, line }) {
       let cells = 2;
-      while (cells * CELL < width) cells *= 2;
-      const shift = Math.floor((width - cells * CELL) / 2);
+      while (cells * CELL < Math.max(columns, rows)) cells *= 2;
+      const [left, above] = [columns, rows].map((tiles) => Math.floor((tiles - cells * CELL) / 2));
       const curve = Array.from({ length: cells * cells }, (_, k) => hilbert(cells, k))
-        .map(([x, y]) => [shift + CELL * x + 1, shift + CELL * y + 1])
+        .map(([x, y]) => [left + CELL * x + 1, above + CELL * y + 1])
         .filter(([x, y]) => has(x, y));
       const away = ([x, y]: number[]) => maths.hypot(x - home.x, y - home.y);
       let at = curve.reduce((best, spot, k) => (away(spot) < away(curve[best]) ? k : best), 0);

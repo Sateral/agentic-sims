@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
-import { createRng, SimRun } from "@reels/core";
+import { createRng, resolveParams, SimRun } from "@reels/core";
 import { mixEvents } from "@reels/audio";
 import { discoverSimulations } from "../src/discover";
+import { barAt } from "../../../simulations/territory-battle/battle";
 import { makeBoard } from "../../../simulations/territory-battle/board";
+import { CRACKS } from "../../../simulations/territory-battle/breakout";
 import { FIGHTER_IDS, fighterOf, wears } from "../../../simulations/territory-battle/fighters";
 import { WEAPON_IDS, weaponOf } from "../../../simulations/territory-battle/weapons";
 
@@ -170,7 +172,7 @@ for (const id of WEAPON_IDS) {
 }
 
 test("territory-battle: weapons do not share names of sounds", () => {
-  const names = [...WEAPON_IDS.flatMap((id) => Object.keys(weaponOf(id).sounds)), "count", "go", "beat", "lead", "rampage", "flood", "out", "clatter", "resolve"];
+  const names = [...WEAPON_IDS.flatMap((id) => Object.keys(weaponOf(id).sounds)), "count", "go", "beat", "lead", "rampage", "flood", "crack", "breakout", "out", "clatter", "resolve"];
   assert.equal(new Set(names).size, names.length);
 });
 
@@ -229,7 +231,7 @@ test("territory-battle: thick lines leave land in pieces that a viewer can follo
 });
 
 test("territory-battle: rampages come to everyone by luck, and open up a gap early on", () => {
-  const none = { size, attack1: "none", attack2: "none", attack3: "none", attack4: "none" };
+  const none = { size, walls: "solid", attack1: "none", attack2: "none", attack3: "none", attack4: "none" };
   const taken = [0, 0, 0, 0];
   /** The gap between first and last after a fifth of the battle, as a share of the circle, on average. */
   const gapOf = (rampages: string) => {
@@ -262,4 +264,41 @@ test("territory-battle: without a cat in the battle the winner breaks out once i
   const floods = run.events.filter(({ type }) => type === "flood");
   assert.equal(floods.length, 1);
   assert.ok(floods[0].time > run.finishTime! && floods[0].time < run.time - 1, `breaks out at ${floods[0].time}`);
+});
+
+test("territory-battle: a circle that breaks open does so once, and then everyone fights over the whole screen", () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const run = new SimRun(def, { seed, params: { size, walls: "break" } });
+    const { state } = run;
+    const circle = state.board;
+    while (state.brokeAt < 0) {
+      run.advanceFrame();
+      assert.ok(!run.done, `seed ${seed}: the circle held`);
+    }
+    const screen = state.board;
+    assert.ok(screen.tiles.length > 2 * circle.tiles.length);
+    const inside = new Set<number>(circle.tiles);
+    assert.ok(circle.tiles.every((t: number) => screen.tiles.includes(t)), "the circle is part of the screen");
+    // The battle holds its breath, so nobody can have painted anything outside yet.
+    assert.ok(screen.tiles.every((t: number) => inside.has(t) || state.owner[t] < 0), `seed ${seed}: someone got out early`);
+    // Nobody is in more danger than before.
+    const needed = (board: typeof circle, brokeOn: number) => barAt(state.breakout.turn, board, state.schedule, brokeOn) * board.tiles.length;
+    assert.ok(Math.abs(needed(screen, state.breakout.turn) - needed(circle, -1)) < 1e-6);
+
+    run.runToEnd();
+    const times = (type: string) => run.events.filter((e) => e.type === type).map((e) => e.time);
+    assert.equal(times("breakout").length, 1);
+    assert.equal(times("crack").length, CRACKS.length);
+    assert.ok(times("crack").every((time) => time < times("breakout")[0]));
+    assert.equal(times("flood").length, 0, "the winner cannot break out of a circle that is gone");
+    const [min, max] = def.finishWindow!;
+    assert.ok(run.finishTime! >= min && run.finishTime! <= max, `seed ${seed} ends at ${run.finishTime}`);
+    if (state.ending !== "cat") assert.equal(Math.max(...state.fighters.map((f: { land: number }) => f.land)), screen.tiles.length);
+  }
+});
+
+test("territory-battle: the circle breaks open in some automatic videos, but not in most", () => {
+  let breaks = 0;
+  for (let seed = 1; seed <= 300; seed++) if (resolveParams(def, seed).walls === "break") breaks++;
+  assert.ok(breaks > 60 && breaks < 150, `${breaks} of 300`);
 });

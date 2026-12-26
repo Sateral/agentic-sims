@@ -88,19 +88,19 @@ export type Canvas = ReturnType<typeof makeCanvas>;
 
 /** The board to draw on, in tiles, with the shapes that strokes are made of. Each adds its tiles to a path. */
 function makeCanvas(board: Board, start: number, rng: Rng, thick: boolean) {
-  const { width } = board;
-  const inside = new Uint8Array(width * width);
+  const { width, columns, rows } = board;
+  const inside = new Uint8Array(columns * rows);
   for (const t of board.tiles) inside[t] = 1;
-  const xOf = (t: number) => t % width;
-  const yOf = (t: number) => Math.floor(t / width);
+  const xOf = (t: number) => t % columns;
+  const yOf = (t: number) => Math.floor(t / columns);
   /** Where the fighter started. */
   const home = { x: xOf(start), y: yOf(start) };
-  const has = (x: number, y: number) => x >= 0 && y >= 0 && x < width && y < width && inside[y * width + x] === 1;
+  const has = (x: number, y: number) => x >= 0 && y >= 0 && x < columns && y < rows && inside[y * columns + x] === 1;
 
   /** The tile at a point, if there is one. */
   const dot = (path: number[], x: number, y: number) => {
     const [cx, cy] = [Math.round(x), Math.round(y)];
-    const t = cy * width + cx;
+    const t = cy * columns + cx;
     if (has(cx, cy) && path[path.length - 1] !== t) path.push(t);
   };
   const line = (path: number[], x0: number, y0: number, x1: number, y1: number) => {
@@ -121,7 +121,7 @@ function makeCanvas(board: Board, start: number, rng: Rng, thick: boolean) {
       for (let dy = -around; dy <= around; dy++) {
         for (let dx = -around; dx <= around; dx++) {
           const [x, y] = [xOf(t) + dx, yOf(t) + dy];
-          const near = y * width + x;
+          const near = y * columns + x;
           if (maths.hypot(dx, dy) > half || !has(x, y) || drawn.has(near)) continue;
           drawn.add(near);
           path.push(near);
@@ -137,7 +137,7 @@ function makeCanvas(board: Board, start: number, rng: Rng, thick: boolean) {
         const ring = Math.round(maths.hypot(dx, dy));
         const [cx, cy] = [Math.round(x) + dx, Math.round(y) + dy];
         if (ring > radius || !has(cx, cy)) continue;
-        spots.push({ t: cy * width + cx, ring, angle: (maths.atan2(dy, dx) - from + 2 * TURN) % TURN });
+        spots.push({ t: cy * columns + cx, ring, angle: (maths.atan2(dy, dx) - from + 2 * TURN) % TURN });
       }
     }
     spots.sort((a, b) => (inwards ? b.ring - a.ring : a.ring - b.ring) || a.angle - b.angle);

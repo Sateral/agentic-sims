@@ -34,7 +34,7 @@ export class Ground {
 
   /** `changed` hears of every held tile around which something changed, and whether its owner has nothing left to do there. */
   constructor(
-    private readonly board: Board,
+    private board: Board,
     private readonly rng: Rng,
     private readonly rules: GroundRules,
     private readonly changed: (owner: number, tile: number, done: boolean) => void,
@@ -52,7 +52,7 @@ export class Ground {
     const before = this.owner[tile];
     this.owner[tile] = to;
     this.recount(tile);
-    if (before !== FREE && this.rules.safe) this.safeUntil[tile] = this.turn + SAFE * this.board.tiles.length;
+    if (before !== FREE && this.rules.safe) this.safeUntil[tile] = this.turn + SAFE * this.board.area;
     return before;
   }
 
@@ -62,12 +62,18 @@ export class Ground {
     for (const tile of tiles) this.recount(tile);
   }
 
+  /** The circle breaks open: there is more to paint next to its edge. */
+  open(board: Board): void {
+    this.board = board;
+    for (const tile of board.tiles) this.edges[tile] = this.count(tile);
+  }
+
   /** Nobody can paint this tile for so many turns, unless someone still holds it. */
   burn(tile: number, turns: number): void {
     this.burnsUntil[tile] = this.turn + turns;
   }
 
-  /** Whether a fighter can paint a tile now. -1, which lies outside the circle, is nobody's target. */
+  /** Whether a fighter can paint a tile now. -1, which lies outside the board, is nobody's target. */
   isTarget(fighter: number, tile: number): boolean {
     return tile >= 0 && this.owner[tile] !== fighter && this.heldUntil(tile) <= this.turn;
   }
@@ -136,19 +142,24 @@ export class Ground {
   /** Works out everything that follows from a tile changing hands, for it and the tiles next to it. */
   private recount(tile: number): void {
     const { owner, edges, turn } = this;
-    const { next, tiles } = this.board;
+    const { next, area } = this.board;
     for (let k = -1; k < 4; k++) {
       const t = k < 0 ? tile : next[tile][k];
       if (t < 0) continue;
       if (this.rules.falls && !this.besieged[t] && this.besieger(t) !== FREE) {
-        const holds = ((this.rules.thick ? HOLDS_OUT.thick : HOLDS_OUT.thin) * tiles.length) / Math.min(1, Math.max(0.1, turn / tiles.length));
+        const holds = ((this.rules.thick ? HOLDS_OUT.thick : HOLDS_OUT.thin) * area) / Math.min(1, Math.max(0.1, turn / area));
         this.besiege(t, turn + Math.ceil(holds * this.rng.range(0.5, 1.5)));
       }
       if (owner[t] === FREE) continue;
-      let count = 0;
-      for (const n of next[t]) if (n >= 0 && owner[n] !== owner[t]) count++;
-      edges[t] = count;
-      this.changed(owner[t], t, count === 0);
+      edges[t] = this.count(t);
+      this.changed(owner[t], t, edges[t] === 0);
     }
+  }
+
+  /** How many tiles next to a tile its owner could still paint, now or later. */
+  private count(tile: number): number {
+    let count = 0;
+    for (const n of this.board.next[tile]) if (n >= 0 && this.owner[n] !== this.owner[tile]) count++;
+    return count;
   }
 }

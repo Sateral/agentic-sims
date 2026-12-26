@@ -1,11 +1,11 @@
 /** Finds the battle that a video shows. */
 import { maths, type Rng } from "@reels/core";
 import { fight, shuffle, type Battle } from "./battle";
-import type { Board } from "./board";
+import { makeBoard, makeBreakable, type Board } from "./board";
 import { attacksOf, castOf, SLOTS, type Params } from "./settings";
 
 /**
- * Starting spots to try when looking for a good battle on a coarse board without weapons, as in the oldest videos.
+ * Starting spots to try when looking for a good battle on a coarse board where nothing strikes or breaks, as in the oldest videos.
  * Everywhere else there is one battle for each seed, and `casting` skips the dull ones.
  */
 const ATTEMPTS = 60;
@@ -31,37 +31,47 @@ function score(b: Battle, tiles: number): number {
   return s;
 }
 
+/** A battle, the circle it starts in, and what that opens up to if it is to break. */
+interface Found {
+  battle: Battle;
+  board: Board;
+  open: Board | null;
+}
+
 /** The last battle that was looked for. The dashboard plays the same one several times, and finding it takes seconds. */
-let latest: { key: string; battle: Battle } | null = null;
+let latest: { key: string; found: Found } | null = null;
 
 /** The battle for these settings and this luck, played to its end. */
-export function findBattle(p: Params, board: Board, rng: Rng): Battle {
+export function findBattle(p: Params, screen: { width: number; height: number }, rng: Rng): Found {
   const ids = castOf(p);
   const wanted = p.winner === "any" ? -1 : SLOTS.indexOf(p.winner);
   // The first number stands for the seed.
   let turned = rng.range(0, Math.PI * 2);
-  const key = JSON.stringify([turned, ids, wanted, p.size, attacksOf(p), p.cats, p.taken, p.duel, p.lines, p.rampages]);
-  if (latest?.key === key) return latest.battle;
+  const key = JSON.stringify([turned, ids, wanted, p.size, attacksOf(p), p.cats, p.taken, p.duel, p.lines, p.rampages, p.walls, screen]);
+  if (latest?.key === key) return latest.found;
+  const { board, open } = p.walls === "break" ? makeBreakable(p.size, screen) : { board: makeBoard(p.size), open: null };
+  const { columns, rows } = board;
   const middle = (p.size - 1) / 2;
   let best: Battle | null = null;
   let least = Infinity;
-  const attempts = board.tiles.length < FINE && !attacksOf(p).length ? ATTEMPTS : 1;
+  const attempts = board.area < FINE && !attacksOf(p).length && !open ? ATTEMPTS : 1;
   for (let i = 0; !best || (i < attempts && least > 0.25); i++) {
     if (i > 0) turned = rng.range(0, Math.PI * 2);
     const places = shuffle(ids.map((_, k) => k), rng);
     const out = rng.range(0.5, 0.75) * middle;
     const starts = places.map((k) => {
       const angle = turned + (k * Math.PI * 2) / ids.length;
-      return Math.round(middle + out * maths.sin(angle)) * p.size + Math.round(middle + out * maths.cos(angle));
+      const [x, y] = [maths.cos(angle), maths.sin(angle)].map((way) => Math.round(middle + out * way));
+      return (y + (rows - p.size) / 2) * columns + x + (columns - p.size) / 2;
     });
     const battle = fight(board, ids, starts, rng.fork(`battle${i}`), i < GIVE_UP ? wanted : -1, {
       weapons: attacksOf(p), cats: p.cats, safe: p.taken === "safe", surges: p.duel === "surges",
-      rampages: p.rampages === "on", thick: p.lines === "thick",
+      rampages: p.rampages === "on", thick: p.lines === "thick", open,
     });
     if (!battle) continue;
-    const s = score(battle, board.tiles.length);
+    const s = score(battle, board.area);
     if (s < least) [least, best] = [s, battle];
   }
-  latest = { key, battle: best };
-  return best;
+  latest = { key, found: { battle: best, board, open } };
+  return latest.found;
 }

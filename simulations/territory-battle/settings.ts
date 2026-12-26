@@ -10,6 +10,8 @@ export const SLOTS = ["first", "second", "third", "fourth"] as const;
 export const ATTACKS = ["attack1", "attack2", "attack3", "attack4"] as const;
 /** How many weapons an automatic video gets, each as likely as the others: usually one or two. */
 const WEAPON_COUNTS = [0, 1, 1, 1, 2, 2, 2, 3];
+/** One in so many automatic videos has a circle that breaks open. */
+const BREAKS = 3;
 const PAINT_STYLES = ["grow", "fade", "instant"] as const;
 const CAST = FIGHTER_IDS.filter((id) => fighterOf(id).automatic);
 export const THEMES = ["embers", "graphite", "bright", "dark"] as const;
@@ -44,9 +46,15 @@ export const params = z.object({
   attack4: attack("Attack 4"),
   /** Only for videos from before there were weapons, which had a cat that always came at the same times. */
   cats: z.number().int().min(0).max(2).default(0).meta({ title: "Cat attacks", hidden: true }),
+  walls: z.enum(["solid", "break"]).default("solid").meta({
+    title: "Circle",
+    description: "It can break open in the middle of the battle, and then everyone fights over the whole screen. When is luck.",
+    labels: { solid: "Holds", break: "Breaks open" },
+    before: "solid",
+  }),
   ending: z.enum(["cat", "plain", "flood"]).default("plain").meta({
     title: "Ending",
-    description: "Once the winner owns the circle, a giant paw can come down on it, or the winner breaks out and covers the whole screen.",
+    description: "Once the winner owns the circle, a giant paw can come down on it, or the winner breaks out and covers the whole screen, unless the circle broke open long before.",
     labels: { cat: "The cat wins", plain: "The winner celebrates", flood: "The winner breaks out" },
   }),
   duel: z.enum(["surges", "even"]).default("surges").meta({
@@ -117,6 +125,7 @@ export function vary(rng: Rng): Partial<Params> {
     paint: rng.pick(PAINT_STYLES),
     music: pickBand(rng),
     ...varyAttacks(rng),
+    walls: rng.int(1, BREAKS) === 1 ? "break" : "solid",
   };
 }
 
@@ -133,9 +142,12 @@ function varyAttacks(rng: Rng): Partial<Params> {
 
 export function fit(params: Params, keep: ReadonlySet<string>): Params {
   const p = { ...params };
-  // A video from before there were weapons gets none when it is made again. Without a cat in the battle, one at
-  // the end would come from nowhere, so the winner gets the last word.
-  if (keep.has("cats")) for (const key of ATTACKS) if (!keep.has(key)) p[key] = "none";
+  // A video from before there were weapons gets none when it is made again, and a circle that holds.
+  if (keep.has("cats")) {
+    for (const key of ATTACKS) if (!keep.has(key)) p[key] = "none";
+    if (!keep.has("walls")) p.walls = "solid";
+  }
+  // Without a cat in the battle, one at the end would come from nowhere, so the winner gets the last word.
   if (!p.cats && !attacksOf(p).includes("cat") && p.ending === "cat" && !keep.has("ending")) p.ending = "flood";
   if (p.winner !== "any" && SLOTS.indexOf(p.winner) >= p.fighters) {
     if (!keep.has("winner")) p.winner = "any";

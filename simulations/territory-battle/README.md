@@ -2,7 +2,8 @@
 
 Fighters paint a circle square by square and over each other. Whoever holds too little of it is out, until one owns it all.
 Now and then a weapon strikes: automatic videos have usually one or two, sometimes none or three. And now and then a fighter
-goes on a rampage and paints four times as fast, so that somebody is ahead early on.
+goes on a rampage and paints four times as fast, so that somebody is ahead early on. In one of three automatic videos the circle does not hold: it cracks, bursts, and everyone
+fights on over the whole screen.
 
 ## How a video comes about
 
@@ -19,20 +20,32 @@ All luck comes from the seed, so the same seed and settings always give the same
 | `settings.ts` | What can be chosen, and what a seed chooses |
 | `search.ts` | Finds the battle for the settings: where everyone starts |
 | `battle.ts` | The rules: whose turn it is, when weapons strike and who is out |
-| `ground.ts`, `board.ts` | Who holds which square and what can be painted, on the circle |
+| `ground.ts`, `board.ts` | Who holds which square and what can be painted, on the circle or the whole screen |
 | `fighters/fighter.ts` | What a fighter has to say about itself |
 | `fighters/index.ts` | The list of fighters |
 | `fighters/strokes.ts`, `walk.ts`, `nearest.ts` | Three ways to move that fighters share: drawing shapes, going on from a tile, taking the nearest |
 | `fighters/border.ts` | A fast way to find the nearest tile |
 | `rampage.ts` | Who goes on a rampage, and when: luck |
+| `breakout.ts` | When the circle breaks open: luck. How fast everyone paints after that, and what it sounds like |
 | `logic.ts` | The clock |
 | `view.ts`, `fire.ts`, `glow.ts` | The picture, ground that burns, and light on new land |
+| `wall.ts` | The wall around a circle that breaks: cracks, light, and pieces that fly off |
 | `flood.ts` | The ending of a battle without the cat: the winner breaks out of the circle and covers the screen |
 | `weapons/weapon.ts` | What a weapon has to say about itself |
 | `weapons/index.ts` | The list of weapons |
 | `weapons/cat.ts`, `nuke.ts`, ... | One file for each weapon (the cat's paw is drawn in `paw.ts`) |
 | `weapons/effects.ts` | Glow, sparks and smoke from `@reels/drawing`, and target marks for weapons to share |
 | `weapons/schedule.ts` | When weapons strike |
+
+## When the circle breaks open
+
+- There are two boards, the circle and the screen, on one grid, so a square has the same number on both. `battle.ts` goes over
+  from one to the other between two turns, and `logic.ts` does so when the clock gets there. Always ask the board what is on it.
+- `board.width` is the width of the circle on both, and lengths follow from it. `board.area` is the number of squares in the
+  circle, and times are counted in it. Only shares of the land use `board.tiles.length`.
+- Every fighter `enter`s once more, with the land it has, and draws on the bigger board as if it were new. So a fighter does not
+  need to know about any of this.
+- The land needed to stay in goes on from the same number of squares, so nobody goes out because the circle broke.
 
 ## Adding a fighter
 

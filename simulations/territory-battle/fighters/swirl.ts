@@ -14,7 +14,9 @@ export const swirl: Fighter = {
       const band = Math.max(4, width * 0.1);
       // The arm goes around so many times before the sweep.
       const gap = band / (thick ? 2 : 4);
-      const middle = (width - 1) / 2;
+      const middle = { x: (board.columns - 1) / 2, y: (board.rows - 1) / 2 };
+      /** How far it may get from the middle. On an open board it just goes on outside the screen, and comes back. */
+      const edge = board.tiles.length > board.area ? Infinity : (width - 1) / 2 - 0.5;
       const way = rng.sign();
       let inner = 0;
       let angle = rng.range(0, TURN);
@@ -22,9 +24,9 @@ export const swirl: Fighter = {
         const path: number[] = [];
         for (let r = inner; r < inner + band; ) {
           // Along the edge of the circle where it would leave.
-          const [x, y] = [home.x + r * maths.cos(angle) - middle, home.y + r * maths.sin(angle) - middle];
-          const shrink = Math.min(1, (middle - 0.5) / maths.hypot(x, y));
-          dot(path, middle + x * shrink, middle + y * shrink);
+          const [x, y] = [home.x + r * maths.cos(angle) - middle.x, home.y + r * maths.sin(angle) - middle.y];
+          const shrink = Math.min(1, edge / maths.hypot(x, y));
+          dot(path, middle.x + x * shrink, middle.y + y * shrink);
           const turn = 0.7 / Math.max(1, r);
           angle += way * turn;
           r += (gap * turn) / TURN;
