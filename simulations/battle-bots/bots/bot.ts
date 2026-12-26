@@ -1,6 +1,6 @@
 import type { Rng, SoundRule } from "@reels/core";
-import type { Layer, Lights, Pixi, Shape } from "@reels/drawing";
 import type { Blade, Bot, Fight } from "../fight";
+import type { Scene } from "../scene";
 
 export interface Turn<Own> {
   fight: Fight;
@@ -8,18 +8,6 @@ export interface Turn<Own> {
   /** The nearest rival, or null once the fight is over. */
   target: Bot | null;
   dt: number;
-}
-
-/** What a bot may draw with. All of it is relative to the arena, not to the bot. */
-export interface Scene {
-  pixi: Pixi;
-  /** Behind the bot's body. */
-  layer: Layer;
-  /** Lines and shapes that shine. Empty at the start of every picture. */
-  shine: Shape;
-  lights: Lights;
-  /** A picture painted once, that can then be moved and turned. Its middle is at `[0, 0]` for the painter. */
-  picture(width: number, height: number, paint: (pen: CanvasRenderingContext2D) => void): InstanceType<Pixi["Sprite"]>;
 }
 
 /**

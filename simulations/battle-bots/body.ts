@@ -1,9 +1,9 @@
 import { maths } from "@reels/core";
 import type { Layer, Lights, Shape } from "@reels/drawing";
 import { along, RADIUS } from "./arena";
-import type { Scene } from "./bots/bot";
-import { bar, shades } from "./bots/steel";
 import type { Bot } from "./fight";
+import type { Scene } from "./scene";
+import { bar, shades } from "./steel";
 
 const RING = 72;
 const FACE = 46;

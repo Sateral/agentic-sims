@@ -1,10 +1,11 @@
 import type { SimView, ViewContext } from "@reels/core";
 import { CHALK, clamp, easeOut, fitted, label, makeLights } from "@reels/drawing";
 import { ARENA } from "./arena";
-import type { Scene } from "./bots/bot";
 import { makeBody } from "./body";
 import { makeEffects } from "./effects";
 import type { Params, State } from "./logic";
+import type { Scene } from "./scene";
+import type { Surprise } from "./surprises/surprise";
 
 const BACK = 0x08090a;
 const FLOOR = 0x0e0f11;
@@ -13,6 +14,10 @@ const WALL = 0x34373e;
 const DARKEST = 0.42;
 /** Painted pictures are made this much larger than shown, so that they stay sharp when turned. */
 const SHARP = 2;
+/** Size of the hook, and of the headline for a surprise and for the winner. */
+const HOOK = 66;
+const NEWS = 104;
+const WINS = 124;
 const BAR = { y: 338, width: 222, height: 20, step: 246 };
 
 export function view({ pixi, stage, width, height, rng, hook }: ViewContext<Params>): SimView<State> {
@@ -24,11 +29,11 @@ export function view({ pixi, stage, width, height, rng, hook }: ViewContext<Para
     .roundRect(ARENA.left - 6, ARENA.top - 6, ARENA.right - ARENA.left + 12, ARENA.bottom - ARENA.top + 12, 34)
     .fill(FLOOR)
     .stroke({ color: WALL, width: 6 });
-  const [scrap, crowd, front, above] = Array.from({ length: 4 }, () => new pixi.Container());
+  const [ground, scrap, crowd, front, sky, above] = Array.from({ length: 6 }, () => new pixi.Container());
   const dark = new pixi.Graphics().rect(-width, -height, 3 * width, 3 * height).fill(0x040506);
   const shine = new pixi.Graphics();
   shine.blendMode = "add";
-  world.addChild(floor, scrap, crowd, dark, front, shine, above);
+  world.addChild(floor, ground, scrap, crowd, dark, front, sky, shine, above);
   stage.addChild(back, world);
   const effects = makeEffects(pixi, scrap, above, rng);
   const lights = makeLights(pixi, above, true);
@@ -47,10 +52,9 @@ export function view({ pixi, stage, width, height, rng, hook }: ViewContext<Para
     return sprite;
   };
 
-  const title = label(pixi, hook, 66, CHALK);
+  const title = label(pixi, hook, HOOK, CHALK);
   title.anchor.set(0.5);
   title.position.set(width / 2, 200);
-  title.scale.set(fitted(title, 960));
   const bars = new pixi.Graphics();
   stage.addChild(title, bars);
 
@@ -73,15 +77,45 @@ export function view({ pixi, stage, width, height, rng, hook }: ViewContext<Para
     });
   }
 
+  /** Pictures of the surprises that have come so far. */
+  const drawn = new Map<Surprise, ReturnType<typeof makeSurprise>>();
+
+  function makeSurprise(kind: Surprise) {
+    const layers = { ground: new pixi.Container(), layer: new pixi.Container() };
+    ground.addChild(layers.ground);
+    sky.addChild(layers.layer);
+    return { ...layers, draw: kind.view({ pixi, ...layers, shine, lights, picture }) };
+  }
+
+  function drawVisit({ fight }: State): void {
+    const { visit } = fight;
+    for (const [kind, { ground, layer }] of drawn) ground.visible = layer.visible = kind === visit?.kind;
+    if (!visit) return;
+    if (!drawn.has(visit.kind)) drawn.set(visit.kind, makeSurprise(visit.kind));
+    drawn.get(visit.kind)!.draw(visit, fight);
+  }
+
+  /** The headline pops up when its words change. */
+  let saidAt = 0;
+  function say(words: string, size: number, color: number, time: number): void {
+    if (title.text !== words) {
+      Object.assign(title.style, { fontSize: size, fill: color });
+      title.text = words;
+      saidAt = time;
+    }
+    const t = clamp((time - saidAt) / 0.25);
+    title.alpha = saidAt ? t : 1;
+    title.scale.set((saidAt ? 1.5 - 0.5 * easeOut(t) : 1) * fitted(title, 960));
+  }
+
   return {
     update(state, { events, time, finishTime }) {
       const { fight } = state;
       bots ??= makeBots(state);
-      const colors = fight.bots.map(({ kind }) => kind.color);
       lights.clear();
       shine.clear();
 
-      let darkness = 0;
+      let darkness = fight.visit?.kind.spotlight?.(fight.visit) ?? 0;
       for (const { bot, layer, weapon, body } of bots) {
         layer.visible = bot.health > 0;
         if (!layer.visible) continue;
@@ -93,13 +127,14 @@ export function view({ pixi, stage, width, height, rng, hook }: ViewContext<Para
         body(lights, fight.health);
       }
       dark.alpha = DARKEST * darkness;
+      drawVisit(state);
       for (const { x, y, vx, vy, by } of fight.bullets) {
         const color = by.kind.color;
         shine.moveTo(x - vx * 0.045, y - vy * 0.045).lineTo(x, y).stroke({ color, width: 15, alpha: 0.55, cap: "round" });
         shine.moveTo(x - vx * 0.02, y - vy * 0.02).lineTo(x, y).stroke({ color: CHALK, width: 6, cap: "round" });
       }
 
-      for (const event of events) effects.react(event, colors);
+      for (const event of events) effects.react(event);
       const shake = effects.draw(fight.time - fought, lights);
       fought = fight.time;
       world.position.set(middle.x + Math.sin(time * 126) * shake, middle.y + Math.cos(time * 162) * shake);
@@ -117,17 +152,10 @@ export function view({ pixi, stage, width, height, rng, hook }: ViewContext<Para
         line(bot.health / fight.health, bot.kind.color, 1);
       });
 
-      if (fight.winner && finishTime !== null) {
-        const wins = `${fight.winner.kind.name} wins!`;
-        if (title.text !== wins) {
-          title.text = wins;
-          title.style.fontSize = 124;
-          title.style.fill = fight.winner.kind.color;
-        }
-        const t = clamp((time - finishTime) / 0.25);
-        title.alpha = t;
-        title.scale.set(1.5 - 0.5 * easeOut(t));
-      }
+      const { winner, visit } = fight;
+      if (winner && finishTime !== null) say(`${winner.kind.name} wins!`, WINS, winner.kind.color, time);
+      else if (visit) say(visit.kind.news, NEWS, visit.kind.color, time);
+      else say(hook, HOOK, CHALK, time);
     },
   };
 }

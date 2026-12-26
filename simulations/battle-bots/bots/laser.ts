@@ -2,7 +2,7 @@ import { maths } from "@reels/core";
 import { along, angleTo, closest, distance, push, RADIUS, toWall, turnTo } from "../arena";
 import { announce, rivals, strike } from "../fight";
 import { defineBot } from "./bot";
-import { bar, css, plate, shades } from "./steel";
+import { bar, css, plate, shades } from "../steel";
 
 const COLOR = 0x3fc4ff;
 /** Seconds it charges, and how long before the shot it stops turning, which is the chance to get away. */

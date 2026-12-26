@@ -35,32 +35,38 @@ export function makeEffects(pixi: Pixi, below: Layer, above: Layer, rng: Rng) {
       sparks.push({ x, y, ...fling(speed * rng.range(0.2, 1)), left: life, life, width: rng.range(3, 7), color: rng.next() < 0.35 ? CHALK : color });
     }
   };
+  const pop = (x: number, y: number, words: string, color: number, size: number) => {
+    const text = label(pixi, words, 64, color);
+    text.style.stroke = { color: 0x08090a, width: 12, join: "round" };
+    text.anchor.set(0.5);
+    numbers.addChild(text);
+    pops.push({ x, y, age: 0, size, text });
+  };
   const wave = (x: number, y: number, size: number, color: number) => waves.push({ x, y, age: 0, size, color });
 
   return {
-    /** `colors` holds the colour of every bot. */
-    react({ type, data = {} }: SimEvent, colors: number[]): void {
-      const [x, y] = [Number(data.x), Number(data.y)];
-      const color = colors[Number(data.bot)];
-      if (data.ring) wave(x, y, 240, color);
+    /** Any event may ask for a `ring`, `sparks` and a `shake` of its own; see `Impact` in `surprises/surprise.ts`. */
+    react({ type, data = {} }: SimEvent): void {
+      const [x, y, color] = [Number(data.x), Number(data.y), Number(data.color)];
+      if (data.ring) wave(x, y, Number(data.ring), color);
+      if (data.sparks) spray(x, y, color, Number(data.sparks), 1300);
+      if (data.shake) shake = Math.max(shake, Number(data.shake));
       if (type === "hit") {
-        const by = colors[Number(data.by)];
-        if (data.force === "light") return spray(x, y, by, 5, 600);
+        if (data.force === "light") return spray(x, y, color, 5, 600);
         const huge = data.force === "huge";
-        spray(x, y, by, 28, 1150);
-        wave(x, y, 150, by);
+        spray(x, y, color, 28, 1150);
+        wave(x, y, 150, color);
         shake = Math.max(shake, huge ? 14 : 8);
-        const text = label(pixi, String(Math.round(Number(data.damage))), 64, by);
-        text.style.stroke = { color: 0x08090a, width: 12, join: "round" };
-        text.anchor.set(0.5);
-        numbers.addChild(text);
-        pops.push({ x, y: y - 40, age: 0, size: huge ? 1.4 : 1, text });
+        pop(x, y - 40, String(Math.round(Number(data.damage))), color, huge ? 1.4 : 1);
       } else if (type === "clash") {
         spray(x, y, SPARK_COLOR, 36, 1300);
         wave(x, y, 190, CHALK);
         shake = Math.max(shake, 8);
+      } else if (type === "mend") {
+        pop(x, y - 120, `+${Math.round(Number(data.amount))}`, color, 1.5);
+        wave(x, y, 170, color);
       } else if (type === "bump") spray(x, y, SPARK_COLOR, 9, 600);
-      else if (type === "miss") spray(x, y, colors[Number(data.by)], 3, 420, 0.25);
+      else if (type === "miss") spray(x, y, color, 3, 420, 0.25);
       else if (type === "out") {
         spray(x, y, color, 90, 1700, 0.9);
         wave(x, y, 240, color);

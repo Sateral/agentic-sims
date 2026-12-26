@@ -1,8 +1,8 @@
 import { along, angleTo, push, RADIUS, turnTo } from "../arena";
 import { announce } from "../fight";
 import { defineBot } from "./bot";
-import { bar, css, gunmetal, plate, shades } from "./steel";
-import { streak, sweep } from "./sweep";
+import { bar, css, gunmetal, plate, shades } from "../steel";
+import { streak, sweep } from "../sweep";
 
 const COLOR = 0xffc53d;
 const REACH = 270;

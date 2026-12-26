@@ -1,5 +1,5 @@
 import type { Shape } from "@reels/drawing";
-import { along, type Point } from "../arena";
+import { along, type Point } from "./arena";
 
 const STEPS = 12;
 

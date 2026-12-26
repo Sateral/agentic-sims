@@ -2,7 +2,7 @@ import { maths } from "@reels/core";
 import { along, angleTo, push, turnTo } from "../arena";
 import { announce } from "../fight";
 import { defineBot } from "./bot";
-import { bar, css, gunmetal } from "./steel";
+import { bar, css, gunmetal } from "../steel";
 
 const COLOR = 0x5dff8f;
 const BURST = { shots: 16, every: 0.055, rest: [1.2, 1.8] };

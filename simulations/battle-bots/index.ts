@@ -1,19 +1,19 @@
 import { defineSimulation } from "@reels/core";
 import { beat } from "@reels/tunes";
 import { fit, init, isFinished, params, step, vary } from "./logic";
-import { bump, clash, hit, ofBots, out, win } from "./sounds";
+import { bump, clash, hit, mend, out, own, win } from "./sounds";
 import { view } from "./view";
 
 export default defineSimulation({
   id: "battle-bots",
   name: "Battle bots",
-  description: "Steel bots with an axe, a sword, a gun and a laser fight in a closed arena until one is left.",
+  description: "Steel bots with an axe, a sword, a gun and a laser fight in a closed arena until one is left. Now and then something stupid comes in and gets in the way.",
   params,
   vary,
   fit,
   video: { maxSeconds: 59, tailSeconds: 2.4 },
-  finishWindow: [11, 34],
-  casting: { dull: 0.2, keep: ["first", "second", "third", "fourth"] },
+  finishWindow: [28, 46],
+  casting: { dull: 0.3, keep: ["first", "second", "third", "fourth"] },
   init,
   step,
   isFinished,
@@ -22,5 +22,5 @@ export default defineSimulation({
   view,
   ownsHook: true,
   hooks: ["Last bot standing", "Pick your bot", "Only one survives", "Who takes this?"],
-  sounds: { beat, hit, clash, bump, out, win, ...ofBots },
+  sounds: { beat, hit, clash, bump, out, mend, win, ...own },
 });

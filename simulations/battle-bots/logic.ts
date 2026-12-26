@@ -3,14 +3,26 @@ import type { InitContext, Rng, StepContext } from "@reels/core";
 import { music, pickBand } from "@reels/tunes";
 import { BOT_IDS, BOTS, type BotId } from "./bots";
 import { startFight, standing, stepFight, type Fight } from "./fight";
+import { SURPRISE_IDS, SURPRISES, type SurpriseId } from "./surprises";
 
 /** Seconds between two sixteenth notes at 120 BPM. */
 const PULSE = 0.125;
 /** Bots there is room for. */
 const PLACES = ["first", "second", "third", "fourth"] as const;
+/** The settings that say what comes in, in this order. */
+export const VISITS = ["surprise1", "surprise2", "surprise3"] as const;
+/** How many surprises an automatic video gets, each as likely as the others: usually one or two. */
+const VISIT_COUNTS = [0, 1, 1, 1, 2, 2, 2, 3];
 
 const fighter = (id: BotId, title: string) =>
   z.enum(BOT_IDS).default(id).meta({ title, labels: Object.fromEntries(BOT_IDS.map((key) => [key, BOTS[key].name])) });
+
+const surprise = (title: string, description?: string) =>
+  z.enum(["none", ...SURPRISE_IDS]).default("none").meta({
+    title,
+    description,
+    labels: { none: "Nothing", ...Object.fromEntries(SURPRISE_IDS.map((id) => [id, SURPRISES[id].name])) },
+  });
 
 export const params = z.object({
   bots: z.number().int().min(2).max(PLACES.length).default(4).meta({ title: "Bots", description: "The last one standing wins." }),
@@ -18,7 +30,22 @@ export const params = z.object({
   second: fighter("sword", "Bot 2"),
   third: fighter("gun", "Bot 3"),
   fourth: fighter("laser", "Bot 4"),
-  health: z.number().int().min(60).max(250).default(110).meta({ title: "Health", step: 10, description: "More health makes a longer fight." }),
+  health: z.number().int().min(60).max(250).default(200).meta({ title: "Health", step: 10, description: "More health makes a longer fight." }),
+  late: z.number().int().min(10).max(38).default(36).meta({
+    title: "Sudden death",
+    unit: "s",
+    description: "From then on hits hurt more and more, so that every fight ends.",
+    before: 24,
+  }),
+  repair: z.number().min(0).max(1).default(0.6).meta({
+    title: "Repair",
+    step: 0.1,
+    description: "The share of its full health a bot gets back for knocking another one out.",
+    before: 0,
+  }),
+  surprise1: surprise("Surprise 1", "Something stupid comes in and gets in the way. When, and whom it hits, is luck."),
+  surprise2: surprise("Surprise 2"),
+  surprise3: surprise("Surprise 3"),
   music,
 });
 export type Params = z.infer<typeof params>;
@@ -26,7 +53,14 @@ export type Params = z.infer<typeof params>;
 export function vary(rng: Rng): Partial<Params> {
   const left = [...BOT_IDS];
   const picked = PLACES.map(() => left.splice(rng.int(0, left.length - 1), 1)[0]);
-  return { ...Object.fromEntries(PLACES.map((place, i) => [place, picked[i]])), music: pickBand(rng) };
+  return { ...Object.fromEntries(PLACES.map((place, i) => [place, picked[i]])), music: pickBand(rng), ...varySurprises(rng) };
+}
+
+/** A few surprises or none, all different. */
+function varySurprises(rng: Rng): Partial<Params> {
+  const count = rng.pick(VISIT_COUNTS);
+  const bag = [...SURPRISE_IDS];
+  return Object.fromEntries(VISITS.map((key, i) => [key, i < count ? bag.splice(rng.int(0, bag.length - 1), 1)[0] : "none"]));
 }
 
 /** No kind fights itself: a place that repeats another gets one that is still free. */
@@ -51,12 +85,14 @@ export interface State {
 
 export function init(p: Params, { rng }: InitContext): State {
   const kinds = PLACES.slice(0, p.bots).map((place) => BOTS[p[place]]);
-  return { fight: startFight(kinds, p.health, rng.fork("fight")), song: rng.int(0, 1e6), pulse: 0 };
+  const surprises = VISITS.map((key) => p[key]).filter((id): id is SurpriseId => id !== "none").map((id) => SURPRISES[id]);
+  return { fight: startFight(kinds, { health: p.health, late: p.late, repair: p.repair, surprises }, rng.fork("fight")), song: rng.int(0, 1e6), pulse: 0 };
 }
 
 export function step(state: State, { dt, time, emit }: StepContext): void {
   const { fight } = state;
   fight.emit = emit;
+  fight.beat = time / (4 * PULSE);
   const before = fight.winner;
   if (!before && time >= state.pulse * PULSE) {
     // The fewer are left, the wilder the music.
