@@ -18,8 +18,8 @@ const LASTS = [0.035, 0.06] as const;
 const QUIET = [0.03, 0.14] as const;
 
 /** Call the result once per turn, with whoever is still in. It says who is on a rampage, or -1, and adds each one to `all`. */
-export function makeRampages(tiles: number, all: Rampage[], rng: Rng): (turn: number, alive: number[]) => number {
-  const wait = () => Math.round(tiles * rng.range(...QUIET));
+export function makeRampages(area: number, all: Rampage[], rng: Rng): (turn: number, alive: number[]) => number {
+  const wait = () => Math.round(area * rng.range(...QUIET));
   let next = wait();
   return (turn, alive) => {
     const last = all.at(-1);
@@ -31,7 +31,7 @@ export function makeRampages(tiles: number, all: Rampage[], rng: Rng): (turn: nu
     if (turn < next) return -1;
     // Not the same one twice in a row, so that every rampage is news.
     const fighter = rng.pick(alive.filter((i) => i !== last?.fighter));
-    const until = turn + Math.round(tiles * rng.range(...LASTS));
+    const until = turn + Math.round(area * rng.range(...LASTS));
     all.push({ fighter, from: turn, until });
     next = until + wait();
     return fighter;
