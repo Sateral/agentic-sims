@@ -1,8 +1,8 @@
 import { along, angleTo, push } from "../arena";
 import { announce } from "../fight";
 import { defineBot } from "./bot";
-import { bar, css, gunmetal, plate, polished } from "./steel";
-import { sweep } from "./sweep";
+import { block, css, disc, IRON, polygon, solid, STEEL } from "../paint";
+import { sweep } from "../sweep";
 
 const COLOR = 0xff4a3a;
 const REACH = 165;
@@ -25,6 +25,7 @@ export const axe = defineBot<Own>({
   name: "Axe",
   color: COLOR,
   speed: 470,
+  duel: 1.4,
   start: (rng) => ({ reach: REACH, whirl: 0, rest: rng.range(2.4, 3.1) }),
 
   act({ fight, me, target, dt }) {
@@ -50,32 +51,21 @@ export const axe = defineBot<Own>({
     }),
 
   view({ layer, shine, picture }) {
-    const poles = picture(2 * WHIRL.reach, 20, (pen) => bar(pen, -WHIRL.reach, -8, 2 * WHIRL.reach, 16, gunmetal(pen, -8, 8), 8));
+    const poles = picture(2 * WHIRL.reach, 40, (pen) => block(pen, -WHIRL.reach, -8, 2 * WHIRL.reach, 16, IRON, { corner: 0, lit: 0.35 }));
     const heads = [0, 1].map(() =>
-      picture(150, 200, (pen) => {
+      picture(170, 220, (pen) => {
         for (const side of [1, -1]) {
           pen.save();
           pen.scale(1, side);
-          pen.beginPath();
-          pen.moveTo(-17, 8);
-          pen.lineTo(-24, 24);
-          pen.quadraticCurveTo(-52, 36, -58, HEAD);
-          pen.quadraticCurveTo(0, 96, 58, HEAD);
-          pen.quadraticCurveTo(52, 36, 24, 24);
-          pen.lineTo(17, 8);
-          pen.closePath();
-          pen.fillStyle = polished(pen, 8, 84);
-          pen.fill();
-          pen.beginPath();
-          pen.moveTo(-58, HEAD);
-          pen.quadraticCurveTo(0, 96, 58, HEAD);
-          pen.strokeStyle = css(COLOR);
-          pen.lineWidth = 8;
-          pen.stroke();
+          const blade = new Path2D("M -15 6 L -20 26 Q -44 38 -62 58 Q -36 88 0 90 Q 36 88 62 58 Q 44 38 20 26 L 15 6 Z");
+          // The sharpened edge, in the colour of the bot.
+          const edge = new Path2D("M -70 52 Q -34 72 0 73 Q 34 72 70 52 L 70 100 L -70 100 Z");
+          solid(pen, blade, STEEL, { shade: polygon([0, 0], [90, 0], [90, 100], [0, 100]) });
+          solid(pen, blade, { ...STEEL, base: "transparent", light: css(COLOR) }, { light: edge, ink: 0 });
           pen.restore();
         }
-        bar(pen, -20, -15, 40, 30, "#17181c", 7);
-        plate(pen, [[0, -8], [8, 0], [0, 8], [-8, 0]], css(COLOR));
+        block(pen, -24, -17, 48, 34, IRON);
+        solid(pen, disc(0, 0, 7), { ...STEEL, base: css(COLOR) }, { ink: 0 });
       }),
     );
     layer.addChild(poles, ...heads);

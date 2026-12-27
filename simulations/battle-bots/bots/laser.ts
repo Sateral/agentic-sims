@@ -2,7 +2,7 @@ import { maths } from "@reels/core";
 import { along, angleTo, closest, distance, push, RADIUS, toWall, turnTo } from "../arena";
 import { announce, rivals, strike } from "../fight";
 import { defineBot } from "./bot";
-import { bar, css, plate, shades } from "./steel";
+import { block, box, css, IRON, polygon, solid, STEEL } from "../paint";
 
 const COLOR = 0x3fc4ff;
 /** Seconds it charges, and how long before the shot it stops turning, which is the chance to get away. */
@@ -58,9 +58,15 @@ export const laser = defineBot<Own>({
   spotlight: ({ own }) => (own.doing === "charge" ? Math.min(1, (CHARGE - own.left) / 0.35) : own.doing === "beam" ? Math.min(1, own.left / 0.2) : 0),
 
   view({ layer, shine, lights, picture }) {
-    const cannon = picture(2 * MUZZLE, 80, (pen) => {
-      plate(pen, [[52, -34], [128, -26], [168, -30], [168, 30], [128, 26], [52, 34]], shades(pen, -34, 34, ["#a6adba", "#3a3e47", "#111215"]));
-      for (let i = 0; i < 4; i++) bar(pen, 84 + i * 19, -24, 9, 48, css(COLOR, 0.4), 4);
+    const cannon = picture(2 * MUZZLE + 20, 110, (pen) => {
+      // Two rails with the light between them.
+      solid(pen, box(100, -9, MUZZLE - 108, 18, 4), { ...STEEL, base: css(COLOR) }, { ink: 0 });
+      for (const side of [-1, 1]) {
+        const y = side * 24;
+        solid(pen, polygon([96, y - 13], [MUZZLE - 14, y - 13], [MUZZLE + 2, y - side * 3], [MUZZLE - 14, y + 13], [96, y + 13]), STEEL, { shade: box(90, y + 2, 100, 20, 0) });
+      }
+      block(pen, 50, -38, 62, 76, IRON, { corner: 8 });
+      solid(pen, box(92, -38, 11, 76, 0), { ...STEEL, base: css(COLOR) }, { ink: 0 });
     });
     layer.addChild(cannon);
     return (me) => {
@@ -73,7 +79,7 @@ export const laser = defineBot<Own>({
       const line = (width: number, color: number, alpha: number) => shine.moveTo(muzzle.x, muzzle.y).lineTo(end.x, end.y).stroke({ width, color, alpha, cap: "round" });
       const charge = own.doing === "charge" ? 1 - Math.max(0, own.left) / CHARGE : 1;
       // The coils light up one after the other.
-      for (let i = 0; i < 4; i++) if (charge * 4 > i) lights.add({ ...along(me, me.angle, 88 + i * 19), size: 110, color: COLOR, alpha: 0.75 });
+      for (let i = 0; i < 3; i++) if (charge * 3 > i) lights.add({ ...along(me, me.angle, 88 + i * 19), size: 110, color: COLOR, alpha: 0.75 });
       if (own.doing === "charge") {
         line(3 + 3 * charge, COLOR, 0.25 + 0.55 * charge);
         lights.add({ ...muzzle, size: 80 + 200 * charge, color: COLOR, alpha: 0.5 + 0.5 * charge });

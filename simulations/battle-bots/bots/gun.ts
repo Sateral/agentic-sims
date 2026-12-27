@@ -2,7 +2,7 @@ import { maths } from "@reels/core";
 import { along, angleTo, push, turnTo } from "../arena";
 import { announce } from "../fight";
 import { defineBot } from "./bot";
-import { bar, css, gunmetal } from "./steel";
+import { block, box, css, IRON, solid, STEEL } from "../paint";
 
 const COLOR = 0x5dff8f;
 const BURST = { shots: 16, every: 0.055, rest: [1.2, 1.8] };
@@ -29,6 +29,7 @@ export const gun = defineBot<Own>({
   name: "Gun",
   color: COLOR,
   speed: 470,
+  duel: 0.93,
   start: (rng) => ({ shots: 0, wait: rng.range(0.8, 1.4), side: 1, firedAt: -1 }),
 
   act({ fight, me, target, dt }) {
@@ -54,10 +55,11 @@ export const gun = defineBot<Own>({
 
   view({ layer, shine, lights, picture }) {
     const barrels = [1, -1].map(() =>
-      picture(2 * MUZZLE, 40, (pen) => {
-        bar(pen, 56, -15, 74, 30, gunmetal(pen, -15, 15));
-        bar(pen, 124, -9, MUZZLE - 126, 18, gunmetal(pen, -9, 9), 4);
-        for (const x of [84, 97, 110]) bar(pen, x, -9, 5, 18, css(COLOR), 1);
+      picture(2 * MUZZLE + 20, 60, (pen) => {
+        block(pen, 100, -10, MUZZLE - 110, 20, STEEL, { corner: 0 });
+        block(pen, MUZZLE - 20, -14, 20, 28, IRON, { corner: 4 });
+        block(pen, 52, -17, 56, 34, IRON);
+        solid(pen, box(88, -17, 10, 34, 0), { ...STEEL, base: css(COLOR) }, { ink: 0 });
       }),
     );
     layer.addChild(...barrels);

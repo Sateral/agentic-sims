@@ -1,6 +1,7 @@
 import type { SimEvent, SoundCue, SoundRule } from "@reels/core";
 import { resolve } from "@reels/tunes";
 import { BOTS } from "./bots";
+import { SURPRISES } from "./surprises";
 
 const pan = (ev: SimEvent) => (Number(ev.data?.x ?? 540) - 540) / 900;
 
@@ -20,13 +21,16 @@ export const bump = placed(({ data }) => [{ preset: "wood", note: 48, gain: Math
 /** The music holds its breath for a knockout. */
 export const out = placed(() => [{ hush: 0.6 }, { preset: "boom", gain: 0.9, reverb: 0.3 }, { preset: "shatter", gain: 0.4 }]);
 
+/** Bolted back together. */
+export const mend = placed(() => [0, 1, 2].map((i) => ({ preset: "chime", note: 74 + 5 * i, gain: 0.35, delay: 0.35 + i * 0.09 })));
+
 /** The winner's chord waits until the last explosion is over. */
 export const win: SoundRule = (ev, index, params) => {
   const cues = typeof resolve === "function" ? resolve(ev, index, params) : resolve;
   return [cues ?? []].flat().map((cue) => ("hush" in cue ? cue : { ...cue, delay: (cue.delay ?? 0) + 0.5 }));
 };
 
-/** What each kind of bot says for itself. */
-export const ofBots = Object.fromEntries(
-  Object.values(BOTS).flatMap(({ id, sounds }) => Object.entries(sounds).map(([what, rule]) => [`${id}:${what}`, rule])),
+/** What each kind of bot and each surprise says for itself. */
+export const own = Object.fromEntries(
+  [...Object.values(BOTS), ...Object.values(SURPRISES)].flatMap(({ id, sounds }) => Object.entries(sounds).map(([what, rule]) => [`${id}:${what}`, rule])),
 );

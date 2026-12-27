@@ -1,5 +1,7 @@
 import { maths } from "@reels/core";
 
+/** The whole picture. What comes in from outside comes from beyond this. */
+export const PICTURE = { left: 0, right: 1080, top: 0, bottom: 1920 };
 /** The floor the bots fight on, in pixels of the video. */
 export const ARENA = { left: 50, right: 1030, top: 420, bottom: 1540 };
 /** Every bot is the same size; only their weapons differ. */
@@ -52,13 +54,18 @@ export function toWall(from: Point, angle: number): number {
 
 export const inside = (p: Point) => p.x > ARENA.left && p.x < ARENA.right && p.y > ARENA.top && p.y < ARENA.bottom;
 
+/** Puts a bot back that something shoved into a wall. */
+export function keepIn(body: Point): void {
+  body.x = Math.max(ARENA.left + RADIUS, Math.min(ARENA.right - RADIUS, body.x));
+  body.y = Math.max(ARENA.top + RADIUS, Math.min(ARENA.bottom - RADIUS, body.y));
+}
+
 /** Moves a body, and says whether it bounced off a wall. */
 export function move(body: Body, dt: number): boolean {
   body.x += body.vx * dt;
   body.y += body.vy * dt;
   const [x, y] = [body.x, body.y];
-  body.x = Math.max(ARENA.left + RADIUS, Math.min(ARENA.right - RADIUS, x));
-  body.y = Math.max(ARENA.top + RADIUS, Math.min(ARENA.bottom - RADIUS, y));
+  keepIn(body);
   if (body.x !== x) body.vx = Math.abs(body.vx) * (body.x > x ? 1 : -1);
   if (body.y !== y) body.vy = Math.abs(body.vy) * (body.y > y ? 1 : -1);
   return body.x !== x || body.y !== y;

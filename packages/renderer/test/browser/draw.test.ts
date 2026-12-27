@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { SURPRISE_IDS } from "../../../../simulations/battle-bots/surprises";
 import { ATTACKS } from "../../../../simulations/territory-battle/settings";
 import { WEAPON_IDS } from "../../../../simulations/territory-battle/weapons";
 import { discoverSimulations } from "../../src/discover";
@@ -33,6 +34,13 @@ for (let from = 0; from < WEAPON_IDS.length; from += ATTACKS.length) {
   const weapons = WEAPON_IDS.slice(from, from + ATTACKS.length);
   test(`territory-battle: ${weapons.join(", ")} can be drawn`, async () => {
     await render({ sim: "territory-battle", seed: 1, params: { size: 121, ...Object.fromEntries(weapons.map((id, k) => [ATTACKS[k], id])) } });
+  });
+}
+
+for (const id of SURPRISE_IDS) {
+  test(`battle-bots: ${id} can be drawn`, async () => {
+    const { timeline } = await render({ sim: "battle-bots", seed: 4, params: { surprise1: id, surprise2: "none", surprise3: "none" } });
+    assert.ok(Object.keys(timeline).some((type) => type.startsWith(`${id}:`)), "it never came");
   });
 }
 

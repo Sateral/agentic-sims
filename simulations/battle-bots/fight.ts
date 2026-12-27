@@ -1,9 +1,9 @@
 import type { Rng, StepContext } from "@reels/core";
-import { angleTo, ARENA, bump, closest, distance, inside, move, push, RADIUS, turnTo, type Body, type Point } from "./arena";
+import { angleTo, ARENA, bump, closest, distance, inside, keepIn, move, push, RADIUS, turnTo, type Body, type Point } from "./arena";
 import type { BotKind } from "./bots/bot";
+import { planVisits, type Planned } from "./surprises/schedule";
+import type { Surprise, Visit } from "./surprises/surprise";
 
-/** Seconds after which hits start to hurt more and more, so that every fight ends. */
-const LATE = 24;
 /** Seconds before the same blade can hurt the same bot again. */
 const AGAIN = 0.36;
 /** Blades closer than this knock each other away. */
@@ -51,8 +51,20 @@ export interface Bullet extends Body {
 export interface Hit extends Point {
   damage: number;
   push: number;
-  /** Direction of the push; away from the attacker when left out. */
+  /** Direction of the push. When left out it is away from the attacking bot, or from the place of the hit. */
   angle?: number;
+}
+
+/** What is settled before a fight begins. */
+export interface Rules {
+  health: number;
+  /** Seconds after which hits start to hurt more and more, so that every fight ends. */
+  late: number;
+  /** Share of its full health that a bot gets back for knocking another one out. */
+  repair: number;
+  /** Whether two bots alone are matched, see `duel` in `bots/bot.ts`. */
+  matched: boolean;
+  surprises: Surprise[];
 }
 
 export interface Fight {
@@ -61,7 +73,13 @@ export interface Fight {
   bots: Bot[];
   bullets: Bullet[];
   health: number;
+  late: number;
+  repair: number;
+  matched: boolean;
   winner: Bot | null;
+  /** What will come in and get in the way, in order of time, and what is there right now. */
+  coming: Planned[];
+  visit: Visit | null;
   /** Seconds left to stand still, and to run slowly. */
   freeze: number;
   slow: number;
@@ -70,7 +88,7 @@ export interface Fight {
   emit: StepContext["emit"];
 }
 
-export function startFight(kinds: BotKind[], health: number, rng: Rng): Fight {
+export function startFight(kinds: BotKind[], { health, late, repair, matched, surprises }: Rules, rng: Rng): Fight {
   const [x, y] = [180, 220];
   const corners = [
     { x: ARENA.left + x, y: ARENA.top + y },
@@ -88,7 +106,10 @@ export function startFight(kinds: BotKind[], health: number, rng: Rng): Fight {
     push(bot, rng.range(0, 2 * Math.PI), kind.speed);
     return bot;
   });
-  return { time: 0, bots, bullets: [], health, winner: null, freeze: 0, slow: 0, clashAt: -1, rng, emit: () => {} };
+  return {
+    time: 0, bots, bullets: [], health, late, repair, matched: matched && kinds.length === 2, winner: null, coming: planVisits(surprises, rng), visit: null, freeze: 0, slow: 0, clashAt: -1,
+    rng, emit: () => {},
+  };
 }
 
 function shuffled<T>(items: T[], rng: Rng): T[] {
@@ -101,25 +122,34 @@ export const rivals = (fight: Fight, me: Bot) => fight.bots.filter((bot) => bot 
 
 /** A sound, and with `ring` a wave around the bot, for something only this kind does. */
 export function announce(fight: Fight, me: Bot, what: string, ring = false): void {
-  fight.emit(`${me.kind.id}:${what}`, { bot: me.index, x: me.x, y: me.y, ring });
+  fight.emit(`${me.kind.id}:${what}`, { x: me.x, y: me.y, color: me.kind.color, ring: ring ? 240 : 0 });
 }
 
-/** `me` hits `target`. */
-export function strike(fight: Fight, me: Bot, target: Bot, { x, y, damage, push: speed, angle = angleTo(me, target) }: Hit): void {
+/** A bot, or something that came in from outside, hits `target`. */
+export function strike(fight: Fight, by: Bot | Visit, target: Bot, { x, y, damage, push: speed, angle = angleTo("x" in by ? by : { x, y }, target) }: Hit): void {
   if (fight.winner || target.health <= 0) return;
-  const dealt = damage * (1 + Math.max(0, fight.time - LATE) / 8);
+  const edge = fight.matched && "x" in by ? (by.kind.duel ?? 1) : 1;
+  const dealt = damage * edge * (1 + Math.max(0, fight.time - fight.late) / 8);
   target.health = Math.max(0, target.health - dealt);
   push(target, angle, speed);
   const force = damage > 14 ? "huge" : damage > 5 ? "heavy" : "light";
   // A burst of bullets makes a bot glow, not blink.
   target.hurt = Math.max(target.hurt, force === "light" ? 0.35 : 1);
   fight.freeze = Math.max(fight.freeze, FREEZE[force]);
-  fight.emit("hit", { x, y, damage: dealt, force, by: me.index, bot: target.index });
+  fight.emit("hit", { x, y, damage: dealt, force, color: by.kind.color, bot: target.index });
   if (target.health > 0) return;
   fight.slow = SLOW.seconds;
-  fight.emit("out", { x: target.x, y: target.y, bot: target.index });
+  fight.emit("out", { x: target.x, y: target.y, color: target.kind.color, bot: target.index });
+  if ("x" in by) mend(fight, by);
   const left = standing(fight);
   if (left.length === 1) fight.winner = left[0];
+}
+
+/** Whoever knocks another one out repairs itself with what is left of it. */
+function mend(fight: Fight, me: Bot): void {
+  const before = me.health;
+  if (before > 0) me.health = Math.min(fight.health, before + fight.repair * fight.health);
+  if (me.health > before) fight.emit("mend", { x: me.x, y: me.y, color: me.kind.color, amount: me.health - before });
 }
 
 export function stepFight(fight: Fight, real: number): void {
@@ -140,6 +170,21 @@ export function stepFight(fight: Fight, real: number): void {
   });
   swing(fight);
   fly(fight, dt);
+  interfere(fight, dt);
+}
+
+/** Lets in what is due, one at a time, and lets it do what it came for. Nothing new comes once there is a winner. */
+function interfere(fight: Fight, dt: number): void {
+  if (!fight.visit) {
+    if (fight.winner || !(fight.coming[0]?.at <= fight.time)) return;
+    const { kind } = fight.coming.shift()!;
+    fight.visit = { kind, time: 0, own: kind.start(fight) };
+  }
+  const { visit } = fight;
+  visit.time += dt;
+  visit.kind.act({ fight, visit, dt });
+  fight.bots.forEach(keepIn);
+  if (visit.time >= visit.kind.seconds) fight.visit = null;
 }
 
 /** One bot decides what to do, and moves. */
@@ -207,7 +252,7 @@ function fly(fight: Fight, dt: number): void {
     bullet.y += bullet.vy * dt;
     const { x, y, by, damage } = bullet;
     if (!inside(bullet)) {
-      fight.emit("miss", { x: Math.max(ARENA.left, Math.min(ARENA.right, x)), y: Math.max(ARENA.top, Math.min(ARENA.bottom, y)), by: by.index });
+      if (!fight.winner) fight.emit("miss", { x: Math.max(ARENA.left, Math.min(ARENA.right, x)), y: Math.max(ARENA.top, Math.min(ARENA.bottom, y)), color: by.kind.color });
       return false;
     }
     const target = rivals(fight, by).find((bot) => distance(bot, bullet) < RADIUS);

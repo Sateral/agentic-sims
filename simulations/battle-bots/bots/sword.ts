@@ -1,8 +1,8 @@
 import { along, angleTo, push, RADIUS, turnTo } from "../arena";
 import { announce } from "../fight";
 import { defineBot } from "./bot";
-import { bar, css, gunmetal, plate, shades } from "./steel";
-import { streak, sweep } from "./sweep";
+import { block, box, BRASS, IRON, polygon, solid, STEEL } from "../paint";
+import { streak, sweep } from "../sweep";
 
 const COLOR = 0xffc53d;
 const REACH = 270;
@@ -23,6 +23,7 @@ export const sword = defineBot<Own>({
   name: "Sword",
   color: COLOR,
   speed: 470,
+  duel: 1.06,
   start: (rng) => ({ doing: "swing", left: rng.range(1.8, 2.5) }),
 
   act({ fight, me, target, dt }) {
@@ -64,15 +65,13 @@ export const sword = defineBot<Own>({
   }],
 
   view({ layer, shine, lights, picture }) {
-    const blade = picture(2 * REACH + 30, 100, (pen) => {
-      const edge: [number, number][] = [[98, -19], [REACH - 34, -13], [REACH + 8, 0], [REACH - 34, 13], [98, 19]];
-      plate(pen, edge, shades(pen, -19, 19, ["#ffffff", "#b4bac5", "#5a5f6b", "#e6e9ef"]));
-      pen.strokeStyle = css(COLOR);
-      pen.lineWidth = 4;
-      pen.stroke();
-      bar(pen, 106, -2, REACH - 156, 4, "rgba(10,11,13,.6)", 2);
-      bar(pen, 60, -9, 40, 18, gunmetal(pen, -9, 9));
-      bar(pen, 88, -42, 15, 84, shades(pen, -42, 42, [css(COLOR), "#5a3d08"]), 7);
+    const blade = picture(2 * REACH + 40, 120, (pen) => {
+      // Two faces that meet in the middle: one in the light, one in the shade.
+      const outline = polygon([96, -21], [REACH - 40, -17], [REACH + 8, 0], [REACH - 40, 17], [96, 21]);
+      solid(pen, outline, { ...STEEL, base: STEEL.light }, { shade: polygon([90, 0], [REACH + 20, 0], [REACH + 20, 40], [90, 40]) });
+      solid(pen, box(104, -4, REACH - 176, 8, 4), { ...STEEL, base: STEEL.base }, { ink: 0 });
+      block(pen, 58, -10, 40, 20, IRON);
+      block(pen, 88, -46, 18, 92, BRASS, { corner: 8, lit: 0.3 });
     });
     layer.addChild(blade);
     return (me) => {
