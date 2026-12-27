@@ -3,7 +3,7 @@ import type { Layer, Lights, Shape } from "@reels/drawing";
 import { along, RADIUS } from "./arena";
 import type { Bot } from "./fight";
 import type { Scene } from "./scene";
-import { bar, shades } from "./steel";
+import { disc, INK, IRON, solid, STEEL } from "./paint";
 
 const RING = 72;
 const FACE = 46;
@@ -15,27 +15,24 @@ const GLINT = [[12, 5], [26, -5], [25, 3], [14, 9]];
 export function makeBody({ pixi, picture }: Pick<Scene, "pixi" | "picture">, layer: Layer, bot: Bot) {
   const { color } = bot.kind;
   const hull = picture(200, 200, (pen) => {
-    const disc = (radius: number, fill: string | CanvasGradient) => {
-      pen.beginPath();
-      pen.arc(0, 0, radius, 0, 2 * Math.PI);
-      pen.fillStyle = fill;
-      pen.fill();
-    };
-    disc(RADIUS, "#050506");
-    disc(77, shades(pen, -77, 77, ["#8d929c", "#3a3d45", "#17181c", "#2b2d33"]));
-    disc(70, shades(pen, -70, 70, ["#4a4e57", "#24262b", "#101114"]));
-    // Six plates, with a bolt in the middle of each.
-    for (let i = 0; i < 6; i++) {
-      pen.save();
-      pen.rotate((i * Math.PI) / 3 + 0.26);
-      bar(pen, FACE, -2, 32, 4, "#08090a", 0);
-      pen.rotate(Math.PI / 6);
-      bar(pen, 56, -5, 10, 10, "#0b0c0e", 5);
-      bar(pen, 57, -4, 7, 7, "#a9aeb8", 4);
-      pen.restore();
+    // A thick shell, lit from above: the shade is the same circle, moved up.
+    const under = new Path2D();
+    under.rect(-100, -100, 200, 200);
+    under.addPath(disc(0, -27, 82));
+    pen.fillStyle = INK;
+    pen.fill(disc(0, 0, RADIUS + 4));
+    solid(pen, disc(0, 0, 77), IRON, { ink: 0 });
+    pen.save();
+    pen.clip(disc(0, 0, 77));
+    pen.fillStyle = IRON.shade;
+    pen.fill(under, "evenodd");
+    pen.restore();
+    for (let i = 0; i < 4; i++) {
+      const at = along({ x: 0, y: 0 }, (i * Math.PI) / 2 + Math.PI / 4, 58);
+      solid(pen, disc(at.x, at.y, 5), STEEL, { ink: 3 });
     }
-    disc(49, "#060607");
-    disc(FACE, shades(pen, -FACE, FACE, ["#1c1e23", "#0a0b0d"]));
+    pen.fillStyle = INK;
+    pen.fill(disc(0, 0, FACE));
   });
   const paint: Shape = new pixi.Graphics();
   const flash: Shape = new pixi.Graphics().circle(0, 0, 78).fill({ color });

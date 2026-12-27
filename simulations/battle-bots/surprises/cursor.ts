@@ -91,7 +91,6 @@ export const cursor = defineSurprise<Own>({
       pen.translate(12, 18);
       outline();
       pen.fillStyle = "rgba(0,0,0,.45)";
-      pen.filter = "blur(10px)";
       pen.fill();
       pen.restore();
       outline();

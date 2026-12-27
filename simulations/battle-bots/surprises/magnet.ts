@@ -2,7 +2,7 @@ import { maths, scatter } from "@reels/core";
 import { clamp, easeOut, ramp, smooth, type Shape } from "@reels/drawing";
 import { angleTo, ARENA, distance, push, type Point } from "../arena";
 import { standing, strike } from "../fight";
-import { bar, css, shades } from "../steel";
+import { block, INK, IRON, RED, STEEL } from "../paint";
 import { defineSurprise, due, tell } from "./surprise";
 
 const COLOR = 0xc08bff;
@@ -78,8 +78,8 @@ export const magnet = defineSurprise<Own>({
       shoe.position.set(x, y);
       chain.clear();
       for (let link = y + top - 24; link > -40; link -= 46) {
-        chain.roundRect(x - 13, link - 30, 26, 46, 13).stroke({ color: 0x8d929c, width: 9 });
-        chain.roundRect(x - 4, link - 50, 8, 34, 4).fill(0xc3c8d1);
+        chain.roundRect(x - 14, link - 32, 28, 50, 14).stroke({ color: 0x7d8798, width: 10 });
+        chain.roundRect(x - 5, link - 52, 10, 36, 5).fill(0xb9c1ce);
       }
 
       const poles = [-1, 1].map((side) => ({ x: x + side * SHOE.bend, y: y + tips }));
@@ -104,16 +104,15 @@ export const magnet = defineSurprise<Own>({
       if (!on) return;
       // Rings close in on the poles, and a line of force holds every bot.
       const middle = heap(own);
-      for (let k = 0; k < 3; k++) {
-        const t = (time * 1.5 + k / 3) % 1;
-        shine.circle(middle.x, middle.y, 620 * (1 - t) + 60).stroke({ color: COLOR, width: 3 + 5 * t, alpha: 0.4 * maths.sin(Math.PI * t) });
+      for (let k = 0; k < 2; k++) {
+        const t = (time * 1.5 + k / 2) % 1;
+        shine.circle(middle.x, middle.y, 620 * (1 - t) + 60).stroke({ color: COLOR, width: 4 + 14 * t, alpha: 0.4 * maths.sin(Math.PI * t) });
       }
       for (const bot of standing(fight)) {
-        for (const pole of poles) {
-          const bend = { x: (pole.x + bot.x) / 2 + (pole.x - x) * 1.1, y: (pole.y + bot.y) / 2 };
-          for (const [width, alpha] of [[16, 0.1], [4, 0.5]]) {
-            shine.moveTo(pole.x, pole.y).quadraticCurveTo(bend.x, bend.y, bot.x, bot.y).stroke({ color: COLOR, width, alpha, cap: "round" });
-          }
+        const pole = poles[bot.x < x ? 0 : 1];
+        const bend = { x: bot.x, y: (pole.y + bot.y) / 2 + 60 };
+        for (const [width, alpha] of [[18, 0.14], [6, 0.6]]) {
+          shine.moveTo(pole.x, pole.y).quadraticCurveTo(bend.x, bend.y, bot.x, bot.y).stroke({ color: COLOR, width, alpha, cap: "round" });
         }
       }
     };
@@ -129,36 +128,29 @@ export const magnet = defineSurprise<Own>({
 /** A red horseshoe that opens downwards, with steel poles. The middle of its bend is the middle of the picture. */
 function paintShoe(pen: CanvasRenderingContext2D): void {
   const { bend, steel, legs } = SHOE;
-  const outline = (from: number, width: number, color: string | CanvasGradient) => {
+  /** One line along the shoe. `aside` moves it from the middle of the steel, to the outer edge or the inner one. */
+  const along = (aside: number, width: number, color: string) => {
+    const radius = bend + aside;
     pen.beginPath();
-    pen.moveTo(-bend, from);
-    pen.lineTo(-bend, 0);
-    pen.arc(0, 0, bend, Math.PI, 2 * Math.PI);
-    pen.lineTo(bend, from);
+    pen.moveTo(-radius, legs);
+    pen.lineTo(-radius, 0);
+    pen.arc(0, 0, radius, Math.PI, 2 * Math.PI);
+    pen.lineTo(radius, legs);
     pen.strokeStyle = color;
     pen.lineWidth = width;
     pen.stroke();
   };
-  outline(legs, 2 * steel + 14, "#08090a");
-  const red = pen.createLinearGradient(-bend - steel, 0, bend + steel, 0);
-  for (const [at, color] of [[0, "#ff6a52"], [0.12, "#ff4a3a"], [0.3, "#8c1710"], [0.5, "#c92a1e"], [0.7, "#ff4a3a"], [0.85, "#c92a1e"], [1, "#5e0d08"]] as const) red.addColorStop(at, color);
-  outline(legs, 2 * steel, red);
-  // Light along the upper edge.
+  block(pen, -30, -bend - steel - 24, 60, 44, IRON);
+  along(0, 2 * steel + 14, INK);
+  along(0, 2 * steel, RED.base);
+  along(-steel * 0.68, steel * 0.64, RED.shade);
+  // One clean streak of light on the bend.
   pen.beginPath();
-  pen.arc(0, 0, bend + steel * 0.5, Math.PI * 1.08, Math.PI * 1.62);
-  pen.strokeStyle = "rgba(255,226,214,.75)";
-  pen.lineWidth = 10;
+  pen.arc(0, 0, bend + steel * 0.5, Math.PI * 1.1, Math.PI * 1.5);
+  pen.strokeStyle = RED.light;
+  pen.lineWidth = 15;
   pen.lineCap = "round";
   pen.stroke();
   pen.lineCap = "butt";
-  for (const side of [-1, 1]) {
-    const left = side * bend - steel;
-    bar(pen, left - 7, legs - 62, 2 * steel + 14, 69, "#08090a", 4);
-    const steelFill = pen.createLinearGradient(left, 0, left + 2 * steel, 0);
-    for (const [at, color] of [[0, "#8d929c"], [0.25, "#f4f6fa"], [0.55, "#aab0bb"], [1, "#565b66"]] as const) steelFill.addColorStop(at, color);
-    bar(pen, left, legs - 56, 2 * steel, 56, steelFill, 3);
-    bar(pen, left, legs - 12, 2 * steel, 6, css(COLOR, 0.9), 0);
-  }
-  // What the chain holds on to.
-  bar(pen, -34, -bend - steel - 26, 68, 44, shades(pen, -bend - steel - 26, -bend - steel + 18, ["#c3c8d1", "#3a3e47"]), 8);
+  for (const side of [-1, 1]) block(pen, side * bend - steel, legs - 60, 2 * steel, 60, STEEL, { corner: 2, ink: 7, lit: 0, dark: 0.3 });
 }

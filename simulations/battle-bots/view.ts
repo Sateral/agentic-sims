@@ -18,7 +18,8 @@ const SHARP = 2;
 const HOOK = 66;
 const NEWS = 104;
 const WINS = 124;
-const BAR = { y: 338, width: 222, height: 20, step: 246 };
+/** The health bars share this width, however many there are. */
+const BARS = { y: 338, height: 20, width: 960, gap: 24 };
 
 export function view({ pixi, stage, width, height, rng, hook }: ViewContext<Params>): SimView<State> {
   const world = new pixi.Container();
@@ -63,14 +64,16 @@ export function view({ pixi, stage, width, height, rng, hook }: ViewContext<Para
   let shown: number[] = [];
   let fought = 0;
 
+  /** Width of one health bar. */
+  const bar = ({ bots }: State["fight"]) => (BARS.width + BARS.gap) / bots.length - BARS.gap;
+
   function makeBots({ fight }: State) {
-    const left = (width - (fight.bots.length - 1) * BAR.step - BAR.width) / 2;
     return fight.bots.map((bot, i) => {
       const layer = new pixi.Container();
       crowd.addChild(layer);
       const name = label(pixi, bot.kind.name, 42, bot.kind.color);
       name.anchor.set(0, 0.5);
-      name.position.set(left + i * BAR.step, 306);
+      name.position.set((width - BARS.width) / 2 + i * (bar(fight) + BARS.gap), 306);
       stage.addChild(name);
       const weapon = bot.kind.view({ pixi, layer, shine, lights, picture });
       return { bot, layer, name, weapon, body: makeBody({ pixi, picture }, layer, bot) };
@@ -145,7 +148,7 @@ export function view({ pixi, stage, width, height, rng, hook }: ViewContext<Para
         shown[i] = (shown[i] ?? fight.health) + (bot.health - (shown[i] ?? fight.health)) * 0.12;
         name.alpha = alive ? 1 : 0.28;
         const line = (share: number, color: number, alpha: number) => {
-          if (share > 0.01) bars.roundRect(name.x, BAR.y, BAR.width * share, BAR.height, 6).fill({ color, alpha });
+          if (share > 0.01) bars.roundRect(name.x, BARS.y, bar(fight) * share, BARS.height, 6).fill({ color, alpha });
         };
         line(1, CHALK, alive ? 0.12 : 0.05);
         line(shown[i] / fight.health, CHALK, 1);

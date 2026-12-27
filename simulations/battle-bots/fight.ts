@@ -62,6 +62,8 @@ export interface Rules {
   late: number;
   /** Share of its full health that a bot gets back for knocking another one out. */
   repair: number;
+  /** Whether two bots alone are matched, see `duel` in `bots/bot.ts`. */
+  matched: boolean;
   surprises: Surprise[];
 }
 
@@ -73,14 +75,11 @@ export interface Fight {
   health: number;
   late: number;
   repair: number;
+  matched: boolean;
   winner: Bot | null;
   /** What will come in and get in the way, in order of time, and what is there right now. */
   coming: Planned[];
   visit: Visit | null;
-  /** While it lasts, bots see no rivals and nothing hurts. */
-  truce: boolean;
-  /** Beats of the music since the video began, for whoever wants to dance. */
-  beat: number;
   /** Seconds left to stand still, and to run slowly. */
   freeze: number;
   slow: number;
@@ -89,7 +88,7 @@ export interface Fight {
   emit: StepContext["emit"];
 }
 
-export function startFight(kinds: BotKind[], { health, late, repair, surprises }: Rules, rng: Rng): Fight {
+export function startFight(kinds: BotKind[], { health, late, repair, matched, surprises }: Rules, rng: Rng): Fight {
   const [x, y] = [180, 220];
   const corners = [
     { x: ARENA.left + x, y: ARENA.top + y },
@@ -108,7 +107,7 @@ export function startFight(kinds: BotKind[], { health, late, repair, surprises }
     return bot;
   });
   return {
-    time: 0, bots, bullets: [], health, late, repair, winner: null, coming: planVisits(surprises, rng), visit: null, truce: false, beat: 0, freeze: 0, slow: 0, clashAt: -1,
+    time: 0, bots, bullets: [], health, late, repair, matched: matched && kinds.length === 2, winner: null, coming: planVisits(surprises, rng), visit: null, freeze: 0, slow: 0, clashAt: -1,
     rng, emit: () => {},
   };
 }
@@ -120,8 +119,6 @@ function shuffled<T>(items: T[], rng: Rng): T[] {
 
 export const standing = (fight: Fight) => fight.bots.filter((bot) => bot.health > 0);
 export const rivals = (fight: Fight, me: Bot) => fight.bots.filter((bot) => bot !== me && bot.health > 0);
-/** Nobody can be hurt any more, or for now. */
-export const peace = (fight: Fight) => fight.truce || fight.winner !== null;
 
 /** A sound, and with `ring` a wave around the bot, for something only this kind does. */
 export function announce(fight: Fight, me: Bot, what: string, ring = false): void {
@@ -130,8 +127,9 @@ export function announce(fight: Fight, me: Bot, what: string, ring = false): voi
 
 /** A bot, or something that came in from outside, hits `target`. */
 export function strike(fight: Fight, by: Bot | Visit, target: Bot, { x, y, damage, push: speed, angle = angleTo("x" in by ? by : { x, y }, target) }: Hit): void {
-  if (peace(fight) || target.health <= 0) return;
-  const dealt = damage * (1 + Math.max(0, fight.time - fight.late) / 8);
+  if (fight.winner || target.health <= 0) return;
+  const edge = fight.matched && "x" in by ? (by.kind.duel ?? 1) : 1;
+  const dealt = damage * edge * (1 + Math.max(0, fight.time - fight.late) / 8);
   target.health = Math.max(0, target.health - dealt);
   push(target, angle, speed);
   const force = damage > 14 ? "huge" : damage > 5 ? "heavy" : "light";
@@ -186,15 +184,13 @@ function interfere(fight: Fight, dt: number): void {
   visit.time += dt;
   visit.kind.act({ fight, visit, dt });
   fight.bots.forEach(keepIn);
-  if (visit.time < visit.kind.seconds) return;
-  fight.visit = null;
-  fight.truce = false;
+  if (visit.time >= visit.kind.seconds) fight.visit = null;
 }
 
 /** One bot decides what to do, and moves. */
 function act(fight: Fight, me: Bot, dt: number): void {
   let target: Bot | null = null;
-  if (!fight.truce) for (const bot of rivals(fight, me)) if (!target || distance(me, bot) < distance(me, target)) target = bot;
+  for (const bot of rivals(fight, me)) if (!target || distance(me, bot) < distance(me, target)) target = bot;
   if (target) me.look = turnTo(me.look, angleTo(me, target), 9 * dt);
   me.hurt = Math.max(0, me.hurt - 5 * dt);
   const { speed, grip = 3.2 } = me.kind.act({ fight, me, target, dt });
@@ -211,7 +207,7 @@ function act(fight: Fight, me: Bot, dt: number): void {
 
 /** Blades cut whoever they touch, and knock each other away. */
 function swing(fight: Fight): void {
-  if (peace(fight)) return;
+  if (fight.winner) return;
   const armed = standing(fight).map((me) => ({ me, blades: me.kind.blades?.(me) ?? [] }));
   armed.forEach(({ me, blades }, i) => {
     for (const other of armed.slice(i + 1)) {

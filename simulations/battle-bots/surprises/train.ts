@@ -1,8 +1,8 @@
-import { maths } from "@reels/core";
-import { CHALK, clamp, easeOut, FONT, ramp, type Shape } from "@reels/drawing";
+import { maths, scatter } from "@reels/core";
+import { clamp, easeOut, FONT, ramp, type Shape } from "@reels/drawing";
 import { ARENA, PICTURE, RADIUS } from "../arena";
 import { standing, strike, type Bot } from "../fight";
-import { bar, css, gunmetal, plate, shades } from "../steel";
+import { block, box, BRASS, COAL, disc, INK, IRON, ORANGE, polygon, solid, STEEL, type Tones } from "../paint";
 import { defineSurprise, due, tell } from "./surprise";
 
 const COLOR = 0xffb04a;
@@ -12,16 +12,16 @@ const SPEED = 2300;
 const WARNING = 2;
 const HORN = 1.15;
 /** Half of its height, from the middle to the rails. */
-const HALF = 125;
-const ENGINE = 680;
-const WAGON = 540;
+const HALF = 140;
+const ENGINE = 650;
+const WAGON = 480;
 const WAGONS = 4;
 const LENGTH = ENGINE + WAGONS * WAGON;
 /** What a hit takes, as a share of full health, and how fast whoever is in the way is shoved aside. */
 const HIT = { share: 0.22, push: 700, aside: 1500 };
 /** Driving wheels along the engine, seen from its middle. */
-const WHEELS = [-150, -40, 70];
-const WHEEL = 48;
+const WHEELS = [-148, -16, 116];
+const WHEEL = 62;
 
 interface Own {
   /** The height of the rails' middle, and 1 for a train that comes from the left. */
@@ -89,26 +89,21 @@ export const train = defineSurprise<Own>({
     const rails: Shape = new pixi.Graphics();
     ground.addChild(rails);
     const signals: Shape = new pixi.Graphics();
-    const smoke = Array.from({ length: 30 }, () =>
-      picture(200, 200, (pen) => {
-        const soft = pen.createRadialGradient(0, 0, 10, 0, 0, 100);
-        for (const [at, alpha] of [[0, 0.75], [0.5, 0.45], [1, 0]]) soft.addColorStop(at, `rgba(116,122,136,${alpha})`);
-        bar(pen, -100, -100, 200, 200, soft, 100);
-      }),
-    );
-    const wagons = Array.from({ length: WAGONS }, (_, i) => picture(WAGON, 320, (pen) => paintWagon(pen, i)));
-    const engine = picture(ENGINE + 60, 340, paintEngine);
+    const smoke: Shape = new pixi.Graphics();
+    const wagons = Array.from({ length: WAGONS }, (_, i) => picture(WAGON + 20, 340, (pen) => paintWagon(pen, i)));
+    const engine = picture(ENGINE + 100, 420, paintEngine);
     // One that comes from the right looks the other way, but its writing must not.
-    const words = picture(420, 130, (pen) => {
-      pen.font = `800 122px ${FONT}`;
+    const words = picture(420, 140, (pen) => {
+      pen.font = `800 112px ${FONT}`;
       pen.textAlign = "center";
       pen.textBaseline = "middle";
-      pen.fillStyle = css(CHALK, 0.92);
+      pen.fillStyle = "#fff3df";
       pen.fillText("SORRY", 0, 6);
     });
-    const wheels = WHEELS.map(() => picture(2 * WHEEL + 8, 2 * WHEEL + 8, paintWheel));
+    const wheels = WHEELS.map(() => picture(2 * WHEEL + 20, 2 * WHEEL + 20, paintWheel));
     const rod: Shape = new pixi.Graphics();
-    layer.addChild(signals, ...smoke, ...wagons, words, engine, ...wheels, rod);
+    ground.addChild(smoke);
+    layer.addChild(signals, ...wagons, words, engine, ...wheels, rod);
 
     return ({ time, own }) => {
       const along = (far: number) => (own.way > 0 ? far : PICTURE.right - far);
@@ -128,8 +123,8 @@ export const train = defineSurprise<Own>({
       for (const x of [ARENA.left + 92, ARENA.right - 92]) {
         const y = own.y - HALF - 74;
         const up = easeOut(time / 0.3);
-        signals.rect(x - 5, y, 10, (HALF * 2 + 70) * up).fill(0x3a3e47);
-        signals.roundRect(x - 78, y - 36, 156, 72, 36).fill(0x101114).stroke({ color: 0x4b505b, width: 5 });
+        signals.rect(x - 5, y, 10, (HALF * 2 + 70) * up).fill(0x596274);
+        signals.roundRect(x - 78, y - 36, 156, 72, 36).fill(0x2f3542).stroke({ color: 0x07080b, width: 6 });
         for (const side of [-1, 1]) {
           // One lamp comes on as the other goes out.
           const lit = clamp(0.5 + side * 1.4 * maths.sin((time * 2 * Math.PI) / 0.52));
@@ -151,36 +146,36 @@ export const train = defineSurprise<Own>({
         wheel.rotation = (own.way * front) / WHEEL;
       });
       const crank = (own.way * front) / WHEEL;
-      const pin = (x: number) => [at + own.way * x + maths.cos(crank) * 27, bottom - WHEEL + maths.sin(crank) * 27] as const;
-      rod.clear().moveTo(...pin(WHEELS[0])).lineTo(...pin(WHEELS[2])).stroke({ color: 0xc3c8d1, width: 11, cap: "round" });
+      const pin = (x: number) => [at + own.way * x + maths.cos(crank) * 34, bottom - WHEEL + maths.sin(crank) * 34] as const;
+      rod.clear().moveTo(...pin(WHEELS[0])).lineTo(...pin(WHEELS[2])).stroke({ color: INK, width: 26, cap: "round" }).moveTo(...pin(WHEELS[0])).lineTo(...pin(WHEELS[2])).stroke({ color: STEEL.light, width: 14, cap: "round" });
       wagons.forEach((wagon, i) => face(wagon, along(front - ENGINE - WAGON * (i + 0.5)), own.y + 3 * maths.sin(time * 74 + i + 1)));
-      words.position.set(wagons[WAGONS - 1].x, wagons[WAGONS - 1].y - 22);
+      words.position.set(wagons[WAGONS - 1].x, wagons[WAGONS - 1].y - 26);
 
       // Long enough to cross the picture, also while the train is still far away.
       const reach = 1500 - Math.min(0, front);
-      const lamp = { x: along(front - 52), y: own.y - 92 };
+      const lamp = { x: along(front - 22), y: own.y - 116 };
       const near = clamp(1 + front / (SPEED * 0.9));
       const passing = 1 - ramp(front, PICTURE.right * 1.1, PICTURE.right * 1.8);
       if (passing > 0 && near > 0) {
         const far = (length: number, spread: number) => [lamp.x + own.way * length, lamp.y + spread];
-        for (const [spread, alpha] of [[330, 0.1], [210, 0.13], [110, 0.18]]) {
+        for (const [spread, alpha] of [[300, 0.13], [150, 0.2]]) {
           shine.poly([lamp.x, lamp.y - 16, ...far(reach, -spread), ...far(reach, spread + 60), lamp.x, lamp.y + 16]).fill({ color: 0xffe3ad, alpha: alpha * near * passing });
         }
-        lights.add({ ...lamp, size: 620 * near, color: 0xffd58c, alpha: passing });
+        lights.add({ ...lamp, size: 420 * near, color: 0xffd58c, alpha: 0.8 * passing });
       }
 
-      const chimney = front - 110;
-      smoke.forEach((puff, i) => {
-        // Every puff stays where it was let out, and grows and fades there.
-        const age = i * 0.034 + (time % 0.034);
-        const far = chimney - age * SPEED * 0.94;
-        puff.visible = front > 0 && far > -200 && far < PICTURE.right + 200;
-        puff.position.set(along(far), own.y - 175 - 150 * easeOut(age) + 12 * maths.sin(Math.floor(time / 0.034) - i));
-        puff.scale.set((0.35 + 0.95 * easeOut(age)) / 2);
-        puff.alpha = 0.8 * (1 - clamp(age / 1.02));
-      });
+      smoke.clear();
       if (front > 0) {
-        lights.add({ x: along(chimney), y: own.y - 170, size: 260, color: COLOR, alpha: 0.7 });
+        const chimney = front - 118;
+        const puffs = Array.from({ length: 34 }, (_, i) => {
+          // Every puff stays where it was let out, swells there and shrinks away.
+          const age = i * 0.03 + (time % 0.03);
+          const luck = scatter(Math.floor(time / 0.03) - i, 3);
+          return { x: along(chimney - age * SPEED), y: own.y - 222 - 80 * easeOut(age) - 34 * luck, r: (36 + 44 * luck) * easeOut(age * 9) * (1 - clamp(age)) };
+        });
+        for (const [color, up] of [[0x3a4150, 0], [0x596274, 0.24]]) {
+          for (const { x, y, r } of puffs) if (r > 14) smoke.circle(x - up * r * 0.5, y - up * r, r * (1 - up)).fill(color);
+        }
         for (let far = front - 60; far > front - LENGTH; far -= 135) {
           if (far > -60 && far < PICTURE.right + 60) lights.add({ x: along(far) - own.way * 30, y: bottom - 4, size: 44, stretch: 4.5, color: COLOR, alpha: 0.55 + 0.35 * maths.sin(time * 90 + far) });
         }
@@ -202,118 +197,87 @@ export const train = defineSurprise<Own>({
 
 type Pen = CanvasRenderingContext2D;
 
+/** A solid wheel with a rim, a few thick spokes and the weight that balances the rod. */
 function paintWheel(pen: Pen): void {
-  const disc = (radius: number, fill: string | CanvasGradient) => {
-    pen.beginPath();
-    pen.arc(0, 0, radius, 0, 2 * Math.PI);
-    pen.fillStyle = fill;
-    pen.fill();
-  };
-  disc(WHEEL, "#c3c8d1");
-  disc(WHEEL - 5, "#17181c");
-  for (let i = 0; i < 5; i++) {
-    pen.rotate(Math.PI / 5);
-    bar(pen, -WHEEL + 6, -4, 2 * WHEEL - 12, 8, css(RED), 0);
+  solid(pen, disc(0, 0, WHEEL), STEEL, { ink: 7 });
+  solid(pen, disc(0, 0, WHEEL - 9), COAL, { ink: 0 });
+  for (let i = 0; i < 3; i++) {
+    solid(pen, box(-WHEEL + 9, -7, 2 * WHEEL - 18, 14, 0), ORANGE, { ink: 0 });
+    pen.rotate(Math.PI / 3);
   }
-  disc(15, "#8d929c");
-  disc(7, "#17181c");
+  pen.rotate(Math.PI);
+  const weight = new Path2D();
+  weight.arc(0, 0, WHEEL - 9, Math.PI * 0.72, Math.PI * 1.28);
+  weight.closePath();
+  solid(pen, weight, ORANGE, { ink: 0 });
+  solid(pen, disc(0, 0, 17), STEEL, { ink: 5 });
 }
 
-/** A steam engine that looks to the right, with the teeth of a shark. Its wheels come on top. */
+/** Small wheels that only roll along. */
+function smallWheel(pen: Pen, x: number, radius: number): void {
+  solid(pen, disc(x, HALF - radius, radius), STEEL);
+  solid(pen, disc(x, HALF - radius, radius - 8), COAL, { ink: 0 });
+  solid(pen, disc(x, HALF - radius, 8), STEEL, { ink: 0 });
+}
+
+/** A short, heavy steam engine that looks to the right. The driving wheels come on top. */
 function paintEngine(pen: Pen): void {
   const back = -ENGINE / 2;
-  const rail = HALF;
-  // Frame, with a red beam along it.
-  bar(pen, back + 6, 34, ENGINE - 90, 40, gunmetal(pen, 34, 74), 6);
-  bar(pen, back + 6, 40, ENGINE - 90, 11, css(RED), 3);
-  for (const [x, radius] of [[back + 62, 32], [180, 29], [246, 29]]) {
-    pen.beginPath();
-    pen.arc(x, rail - radius, radius, 0, 2 * Math.PI);
-    pen.fillStyle = "#0b0c0e";
-    pen.fill();
-    pen.lineWidth = 6;
-    pen.strokeStyle = "#9aa0ab";
-    pen.stroke();
-  }
-  // Chimney and domes.
-  plate(pen, [[214, -84], [204, -150], [258, -150], [248, -84]], shades(pen, -150, -84, ["#565b66", "#1b1c20"]));
-  bar(pen, 196, -164, 70, 20, shades(pen, -164, -144, ["#c3c8d1", "#4a4e57"]), 6);
-  for (const x of [-60, 80]) bar(pen, x, -116, 62, 50, shades(pen, -116, -70, ["#ffcf7a", "#a8661c", "#4a2a0a"]), 24);
-  // Boiler.
-  bar(pen, -160, -88, 460, 126, shades(pen, -88, 38, ["#5a5f6b", "#a6adba", "#3a3e47", "#17181c", "#0c0d0f"]), 26);
-  for (const x of [-96, -10, 76, 150]) bar(pen, x, -88, 9, 126, shades(pen, -88, 38, ["#e6e9ef", "#8d929c", "#2b2d33"]), 2);
-  // Teeth.
-  pen.beginPath();
-  pen.moveTo(304, -22);
-  pen.quadraticCurveTo(230, -34, 172, 8);
-  pen.quadraticCurveTo(236, 34, 304, 22);
-  pen.closePath();
-  pen.fillStyle = "#7a120c";
-  pen.fill();
-  pen.save();
-  pen.clip();
-  for (let i = 0; i < 7; i++) {
-    const x = 184 + i * 19;
-    const [upper, lower] = [-4 - i * 3.6, 12 + i * 2.6];
-    plate(pen, [[x - 11, upper - 14], [x + 11, upper - 14], [x, upper + 15]], "#f2f1ee");
-    plate(pen, [[x - 1, lower + 13], [x + 21, lower + 13], [x + 10, lower - 12]], "#d8dae0");
-  }
-  pen.restore();
-  pen.lineWidth = 5;
-  pen.strokeStyle = "#08090a";
-  pen.stroke();
-  // An eye like those of the bots.
-  plate(pen, [[186, -44], [252, -66], [246, -36], [204, -30]], "#08090a");
-  plate(pen, [[196, -43], [244, -58], [240, -39], [208, -34]], css(COLOR));
-  // Cab with a lit window.
-  bar(pen, back + 14, -134, 186, 176, shades(pen, -134, 42, ["#4a4e57", "#24262b", "#101114"]), 10);
-  bar(pen, back, -154, 214, 26, shades(pen, -154, -128, ["#c3c8d1", "#4a4e57"]), 10);
-  bar(pen, back + 44, -108, 116, 74, "#08090a", 10);
-  bar(pen, back + 51, -101, 102, 60, shades(pen, -101, -41, ["#ffe08a", "#ff9a2e", "#c2410c"]), 6);
-  bar(pen, back + 98, -101, 8, 60, "#08090a", 0);
-  bar(pen, back + 14, -14, 186, 12, css(RED), 2);
-  // Lamp and cowcatcher.
-  bar(pen, 262, -112, 48, 42, gunmetal(pen, -112, -70), 8);
-  bar(pen, 294, -106, 18, 30, "#fff0c2", 6);
-  plate(pen, [[262, 46], [300, 46], [ENGINE / 2 + 18, rail - 2], [262, rail - 2]], shades(pen, 46, rail, ["#f4f6fa", "#8d929c", "#3a3d45"]));
-  for (const x of [276, 294, 312]) plate(pen, [[x - 6, 52], [x, 52], [x + 16, rail - 6], [x + 4, rail - 6]], "#17181c");
+  const front = ENGINE / 2;
+  // Under the boiler.
+  block(pen, back + 20, 40, ENGINE - 70, 44, COAL, { lit: 0 });
+  smallWheel(pen, back + 52, 34);
+  smallWheel(pen, 214, 34);
+  // The plough.
+  solid(pen, polygon([246, 52], [front - 34, 52], [front + 28, HALF - 4], [246, HALF - 4]), ORANGE, {
+    light: polygon([246, 52], [front, 52], [front, 64], [246, 64]),
+    shade: polygon([246, 108], [front + 40, 108], [front + 40, HALF], [246, HALF]),
+  });
+  for (const x of [262, 284, 306]) solid(pen, polygon([x, 72], [x + 8, 72], [x + 8 + (x - 246) * 0.5, HALF - 14], [x + (x - 246) * 0.4, HALF - 14]), COAL, { ink: 0 });
+  // Chimney, wide at the top, and the dome.
+  solid(pen, polygon([184, -96], [190, -142], [152, -196], [272, -196], [234, -142], [240, -96]), IRON, {
+    light: polygon([140, -200], [280, -200], [280, -184], [140, -184]),
+    shade: polygon([222, -200], [280, -200], [250, -90], [222, -90]),
+  });
+  block(pen, 142, -210, 140, 22, ORANGE, { corner: 8 });
+  for (const x of [-92, 40]) block(pen, x, -142, 78, 70, BRASS, { corner: [36, 36, 0, 0], lit: 0, dark: 0.34 });
+  // Boiler, with its bands, and the black front of it.
+  block(pen, -180, -104, 400, 128, IRON, { corner: 0, ink: 7, lit: 0.16, dark: 0.36 });
+  for (const x of [-124, 10, 142]) block(pen, x, -104, 15, 128, BRASS, { corner: 0, ink: 0, lit: 0.16, dark: 0.36 });
+  block(pen, 208, -114, 82, 148, COAL, { corner: [6, 26, 26, 6], ink: 7, lit: 0.14 });
+  // Lamp.
+  block(pen, 254, -142, 48, 52, BRASS, { corner: 8 });
+  solid(pen, box(292, -136, 18, 40, 9), { light: "", base: "#fff3cf", shade: "" });
+  // Cab.
+  block(pen, back + 14, -150, 158, 190, ORANGE, { corner: 4, ink: 7, lit: 0, dark: 0.3 });
+  solid(pen, box(back + 42, -120, 102, 74, 10), { light: "#fff3cf", base: "#ffd977", shade: "" }, { light: polygon([back + 90, -120], [back + 126, -120], [back + 82, -46], [back + 46, -46]) });
+  block(pen, back - 8, -176, 206, 32, IRON, { corner: [16, 16, 4, 4], ink: 7, lit: 0.3 });
+  // The running board, which covers the tops of the wheels.
+  block(pen, back + 14, 22, 548, 24, ORANGE, { corner: 4, lit: 0.34, dark: 0 });
+  // The cylinder that drives it.
+  block(pen, 160, 48, 92, 52, IRON, { corner: 10 });
 }
 
-/** The first wagons carry glowing coal, the last one is a box. */
+/** The first wagons carry coal, the last one is a box. */
 function paintWagon(pen: Pen, index: number): void {
-  const [left, right] = [-WAGON / 2 + 12, WAGON / 2 - 12];
-  const box = index === WAGONS - 1;
-  bar(pen, -WAGON / 2 - 4, 52, WAGON + 8, 13, "#4a4e57", 3);
-  if (box) {
-    bar(pen, left, -128, right - left, 180, shades(pen, -128, 52, ["#b3261b", "#8c1d14", "#4d0f0a"]), 10);
-    for (let x = left + 26; x < right - 10; x += 34) bar(pen, x, -118, 4, 160, "rgba(0,0,0,.28)", 0);
-    bar(pen, left - 6, -138, right - left + 12, 18, shades(pen, -138, -120, ["#c3c8d1", "#4a4e57"]), 6);
-  } else {
-    pen.beginPath();
-    pen.moveTo(left + 20, -70);
-    for (let i = 0; i <= 12; i++) pen.lineTo(left + 26 + (i * (right - left - 52)) / 12, -88 - 26 * maths.sin((i / 12) * Math.PI) - (i % 2 ? 14 : 0));
-    pen.lineTo(right - 20, -70);
-    pen.closePath();
-    pen.fillStyle = shades(pen, -128, -70, ["#ffe08a", "#ff7a1f", "#8c2218"]);
-    pen.fill();
-    plate(pen, [[left, -78], [right, -78], [right - 34, 52], [left + 34, 52]], shades(pen, -78, 52, ["#7b818d", "#363940", "#121316"]));
-    bar(pen, left - 6, -86, right - left + 12, 16, shades(pen, -86, -70, ["#e6e9ef", "#6a6f7a"]), 5);
-    // Warning stripes.
-    pen.save();
-    pen.beginPath();
-    pen.rect(left + 30, 14, right - left - 60, 22);
-    pen.clip();
-    for (let x = left - 20; x < right + 20; x += 44) plate(pen, [[x, 36], [x + 22, 14], [x + 44, 14], [x + 22, 36]], css(0xffc53d));
-    pen.restore();
-    for (let x = left + 44; x < right - 30; x += 62) bar(pen, x, -52, 9, 56, "rgba(0,0,0,.4)", 3);
+  const [left, right] = [-WAGON / 2 + 14, WAGON / 2 - 14];
+  block(pen, -WAGON / 2 - 6, 66, WAGON + 12, 16, COAL, { corner: 0, lit: 0 });
+  for (const x of [left + 56, left + 128, right - 128, right - 56]) smallWheel(pen, x, 33);
+  if (index === WAGONS - 1) {
+    block(pen, left, -128, right - left, 196, ORANGE, { corner: 4, ink: 7, lit: 0, dark: 0.22 });
+    block(pen, left - 8, -146, right - left + 16, 26, IRON, { corner: 6, ink: 7, lit: 0.3 });
+    return;
   }
-  for (const x of [left + 58, left + 122, right - 122, right - 58]) {
-    pen.beginPath();
-    pen.arc(x, HALF - 29, 29, 0, 2 * Math.PI);
-    pen.fillStyle = "#0b0c0e";
-    pen.fill();
-    pen.lineWidth = 6;
-    pen.strokeStyle = "#9aa0ab";
-    pen.stroke();
-  }
+  const lump = (x: number, y: number, radius: number, tones: Tones) => {
+    const sides = Array.from({ length: 7 }, (_, i) => {
+      const angle = (i * 2 * Math.PI) / 7 + x;
+      return [x + radius * maths.cos(angle), y + radius * maths.sin(angle)] as [number, number];
+    });
+    solid(pen, polygon(...sides), tones, { ink: 5, light: polygon([x - radius, y - radius], [x + radius, y - radius], [x - radius * 0.4, y]) });
+  };
+  for (let i = 0; i < 9; i++) lump(left + 42 + i * 46, -78 - 24 * maths.sin((i / 8) * Math.PI) - 12 * scatter(i, index), 34 + 8 * scatter(i, index + 5), COAL);
+  const tub = polygon([left, -74], [right, -74], [right - 36, 68], [left + 36, 68]);
+  solid(pen, tub, IRON, { ink: 7, shade: box(left, 22, right - left, 60, 0) });
+  for (let i = 0; i < 4; i++) block(pen, left + 72 + i * 92, -60, 16, 128, { ...IRON, base: IRON.shade }, { corner: 0, ink: 0, lit: 0, dark: 0 });
+  block(pen, left - 8, -84, right - left + 16, 24, ORANGE, { corner: 5, ink: 7, lit: 0.34 });
 }

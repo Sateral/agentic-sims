@@ -21,6 +21,11 @@ export interface BotKind<Own = unknown> {
   color: number;
   /** Pixels per second at the start. */
   speed: number;
+  /**
+   * How much harder it hits in a fight of only two. Some weapons live off a crowd: an axe that just turns finds
+   * somebody among three rivals, but a gun keeps a single one away from it. 1 when left out.
+   */
+  duel?: number;
   start(rng: Rng): Own;
   /** Called at every step. Turns the weapon, fires it, and says how fast the bot wants to go. A strong `grip` gets it there sooner. */
   act(turn: Turn<Own>): { speed: number; grip?: number };
